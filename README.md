@@ -64,6 +64,7 @@ this repo: it is extracted from the original APKs.
 
 - **Charliebear31**: porter
 - **DarkTemple32**: beta tester
+- **Claude** (AI by Anthropic): wrote the port's code
 - The original Beat the Boss games are by Game Hive Corporation.
 
 This is an unofficial fan project and is not affiliated with or endorsed by the original developers.
