@@ -25,13 +25,6 @@ Get the latest **`Beat the Boss Collection.zip`** from the [Releases](../../rele
 
 ## New features
 
-**Launcher**
-- Animated launcher: hover a game's name and the background fades to that game's trailer
-- An info panel for each game: maker, release date, engine, the original app icon, screenshots and facts
-- Each game has its own loading screen
-- Heart button opens the credits (with the revive sound); gear button opens the settings
-- One single exe, with all four app icons in its icon
-
 **Settings**
 - FPS unlocked or locked (30 / 60 / 120 / 144), with an FPS counter (press **F** in game)
 - Fullscreen and volume
