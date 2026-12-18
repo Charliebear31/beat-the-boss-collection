@@ -23,11 +23,30 @@ Get the latest **`Beat the Boss Collection.zip`** from the [Releases](../../rele
 | Beat the Boss 3 | **Still in the works** |
 | Beat the Boss 4 | **Still in the works** |
 
-- An animated launcher with a page for each game: info, screenshots, facts and trailers
-- Events and shops work offline, and in-app purchases are free
-- Settings for FPS (unlocked or locked), fullscreen, volume and controller controls
-- Overrides (for example, no item drop limit) and cheats
-- Mouse, scroll wheel, drag and tap, plus controller support
+## New features
+
+**Launcher**
+- Animated launcher: hover a game's name and the background fades to that game's trailer
+- An info panel for each game: maker, release date, engine, the original app icon, screenshots and facts
+- Each game has its own loading screen
+- Heart button opens the credits (with the revive sound); gear button opens the settings
+- One single exe, with all four app icons in its icon
+
+**Settings**
+- FPS unlocked or locked (30 / 60 / 120 / 144), with an FPS counter (press **F** in game)
+- Fullscreen and volume
+- Events: turn each game's special events (crown, sale, promo) on, off or automatic, all offline
+- Overrides: lift the old phone limits, like the item drop limit and the coin, diamond and object caps
+- Cheats
+- A controls page showing the PC and controller controls
+
+**In the games**
+- Events and shops work offline, and in-app purchases are free (fake buying, real in-game prices)
+- Custom boss face works
+- Mouse, scroll wheel, drag and tap, plus full controller support with a boss-hand cursor
+- Widescreen for Beat the Boss 1, with a decorative frame
+- Leave buttons that take you back to the launcher (with the quit message)
+- Physics and weapons matched to the phone games
 
 ## Coming soon
 
