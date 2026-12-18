@@ -5,6 +5,10 @@
 A fan-made PC port of the Beat the Boss phone games, all in one launcher. The games' code is ported from the
 Android versions to Rust and plays the way it did on phone, with mouse, wheel and controller support.
 
+> **Made with AI, and it's a recomp.** This port was made with AI (Claude). It is a recompilation of the original
+> games: their Unity C# code was taken from the Android APKs and ported line by line to Rust, which runs on a small
+> engine of its own. It is not a remake.
+
 ## Download
 
 Get the latest **`Beat the Boss Collection.zip`** from the [Releases](../../releases) page, unzip it and run
