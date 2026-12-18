@@ -11,6 +11,10 @@ use crate::engine::Gc;
 use crate::engine::Vec3;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::ez_animation::{EZAnimation_ANIM_TYPE, EZAnimation_ANIM_MODE};
+use crate::engine::random;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== SmoothCrash
 /// C# class `SmoothCrash : EZAnimation` (Assembly-CSharp\SmoothCrash.cs:4).
@@ -62,7 +66,9 @@ impl SmoothCrash {
     //     return smoothCrash;
     // }
     pub fn do_(sub: Option<Gc<GameObject>>, mag: Vec3, oscill: Vec3, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) -> Option<Gc<SmoothCrash>> {
-        todo_port!("SmoothCrash.Do")
+        let smooth_crash = get_anim::<SmoothCrash>(EZAnimation_ANIM_TYPE::SmoothCrash).expect("InvalidCastException: (SmoothCrash)GetAnimation");
+        smooth_crash.start_1(sub, mag, oscill, dur, delay, start_del, del);
+        Some(smooth_crash)
     }
 
     // public void Start(GameObject sub, Vector3 mag, Vector3 oscill, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -73,7 +79,10 @@ impl SmoothCrash {
     //     }
     // }
     pub fn start_1(self: &Gc<Self>, sub: Option<Gc<GameObject>>, mag: Vec3, oscill: Vec3, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("SmoothCrash.Start")
+        if !go_null(&sub) {
+            let lp = sub.as_ref().unwrap().transform.local_position;
+            self.start_2(sub, lp, mag, oscill, dur, delay, start_del, del);
+        }
     }
 
     // public void Start(GameObject sub, Vector3 begin, Vector3 mag, Vector3 oscill, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -145,7 +154,13 @@ impl EZAnimationVirtual for SmoothCrash {
     //     base._end();
     // }
     fn _end(self: Gc<Self>) {
-        todo_port!("SmoothCrash._end")
+        let s = self.m();
+        if let Some(t) = live_trans(&s.sub_trans) {
+            t.m().local_position = s.start;
+            broadcast_message(&t, "OnEZTranslated");
+        }
+        // base._end() = EZAnimation._end: _stop()
+        EZAnimation::_stop(&self);
     }
 
     // protected override void WaitDone()
@@ -157,7 +172,11 @@ impl EZAnimationVirtual for SmoothCrash {
     //     }
     // }
     fn wait_done(self: Gc<Self>) {
-        todo_port!("SmoothCrash.WaitDone")
+        // base.WaitDone() is empty in EZAnimation.
+        let s = self.m();
+        if let Some(t) = live_trans(&s.sub_trans) {
+            s.start = t.local_position;
+        }
     }
 
     // protected override void DoAnim()
@@ -177,7 +196,19 @@ impl EZAnimationVirtual for SmoothCrash {
     //     subTrans.BroadcastMessage("OnEZTranslated", SendMessageOptions.DontRequireReceiver);
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("SmoothCrash.DoAnim")
+        let s = self.m();
+        let Some(t) = live_trans(&s.sub_trans) else {
+            EZAnimation::_stop(&self);
+            return;
+        };
+        s.factor = s.base_class.time_elapsed / s.base_class.interval;
+        s.inv_factor = 1.0 - s.factor;
+        s.factor *= std::f32::consts::PI * 2.0;
+        s.temp.x = s.start.x + sin(s.factor * s.oscillations.x) * s.magnitude.x * s.inv_factor;
+        s.temp.y = s.start.y + sin(s.factor * s.oscillations.y) * s.magnitude.y * s.inv_factor;
+        s.temp.z = s.start.z + sin(s.factor * s.oscillations.z) * s.magnitude.z * s.inv_factor;
+        t.m().local_position = s.temp;
+        broadcast_message(&t, "OnEZTranslated");
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)
@@ -193,7 +224,17 @@ impl EZAnimationVirtual for SmoothCrash {
     //     return true;
     // }
     fn start(self: Gc<Self>, sub: Option<Gc<GameObject>>, parms: Option<Gc<AnimParams>>) -> bool {
-        todo_port!("SmoothCrash.Start")
+        if go_null(&sub) {
+            return false;
+        }
+        let parms = parms.expect("NullReferenceException: parms");
+        let s = self.m();
+        s.base_class.ping_pong = parms.ping_pong;
+        s.base_class.restart_on_repeat = parms.restart_on_repeat;
+        s.base_class.repeat_delay = parms.repeat_delay;
+        let lp = sub.as_ref().unwrap().transform.local_position;
+        self.start_2(sub, lp, parms.vec, parms.vec2, parms.duration, parms.delay, None, on_anim_end_del(&parms));
+        true
     }
 }
 

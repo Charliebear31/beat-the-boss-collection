@@ -87,13 +87,13 @@ impl Default for GHConstStatics {
         Self {
             lwf_sprite_scale: Vec3::new(0.0032, 0.0032, 1E-05),
             // PORT: init Enum.GetNames(typeof(BodyPartType)).Length
-            body_part_type_count: Default::default(),
+            body_part_type_count: 6, // PORT: Enum.GetNames(typeof(body_part_type)).Length
             // PORT: init Enum.GetNames(typeof(WoundID)).Length
-            wound_id_count: Default::default(),
+            wound_id_count: 10, // PORT: Enum.GetNames(typeof(wound_id)).Length
             // PORT: init Enum.GetNames(typeof(IAPItem)).Length
-            iap_type_count: Default::default(),
+            iap_type_count: 12, // PORT: Enum.GetNames(typeof(iap_item)).Length
             // PORT: init Enum.GetNames(typeof(Language)).Length
-            language_count: Default::default(),
+            language_count: 15, // PORT: Enum.GetNames(typeof(language)).Length
             color_regular: Vec4::new(1.0, 1.0, 1.0, 1.0),
             color_disabled: Vec4::new(1.0, 1.0, 1.0, 0.5),
             color_hidden: Vec4::new(1.0, 1.0, 1.0, 0.0),
@@ -137,25 +137,25 @@ impl Default for GHConstStatics {
             tag_wall: "Wall".to_string(),
             tag_remains: "Remains".to_string(),
             // PORT: init Enum.GetNames(typeof(WeaponCategory)).Length
-            weapon_category_count: Default::default(),
+            weapon_category_count: 5, // PORT: Enum.GetNames(typeof(weapon_category)).Length
             // PORT: init Enum.GetNames(typeof(BossCustomizationCategory)).Length
-            customize_boss_category_count: Default::default(),
+            customize_boss_category_count: 11, // PORT: Enum.GetNames(typeof(boss_customization_category)).Length
             // PORT: init Enum.GetNames(typeof(BossVoiceID)).Length
-            boss_voice_count: Default::default(),
+            boss_voice_count: 2, // PORT: Enum.GetNames(typeof(boss_voice_id)).Length
             // PORT: init Enum.GetNames(typeof(WeaponID)).Length
-            weapon_id_count: Default::default(),
+            weapon_id_count: 162, // PORT: Enum.GetNames(typeof(weapon_id)).Length
             // PORT: init Enum.GetNames(typeof(WeaponPartID)).Length
-            weapon_part_id_count: Default::default(),
+            weapon_part_id_count: 21, // PORT: Enum.GetNames(typeof(weapon_part_id)).Length
             // PORT: init Enum.GetNames(typeof(StageID)).Length
-            stage_id_count: Default::default(),
+            stage_id_count: 9, // PORT: Enum.GetNames(typeof(stage_id)).Length
             // PORT: init Enum.GetNames(typeof(BankItemID)).Length
-            bank_item_id_count: Default::default(),
+            bank_item_id_count: 15, // PORT: Enum.GetNames(typeof(bank_item_id)).Length
             // PORT: init Enum.GetNames(typeof(NarratorMessageID)).Length
-            narrator_message_id_count: Default::default(),
+            narrator_message_id_count: 59, // PORT: Enum.GetNames(typeof(narrator_message_id)).Length
             // PORT: init Enum.GetNames(typeof(ObjectiveID)).Length
-            objective_id_count: Default::default(),
+            objective_id_count: 183, // PORT: Enum.GetNames(typeof(objective_id)).Length
             // PORT: init Enum.GetNames(typeof(IAPItem)).Length
-            iap_item_count: Default::default(),
+            iap_item_count: 12, // PORT: Enum.GetNames(typeof(iap_item)).Length
             default_diamonds_on_ground: 10,
             default_coins_on_ground: 20,
         }

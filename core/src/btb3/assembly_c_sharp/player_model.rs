@@ -15,6 +15,24 @@ use crate::engine::assets::Value;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+use crate::engine::coroutine;
+use crate::btb3::compat_q9::c7;
+use crate::btb3::compat_q17 as cq;
+use crate::btb3::compat_q23 as cp;
+use crate::btb3::compat_q23::gm;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::boss_script::{BossScript, BossScript_BossDeathDelegate};
+use crate::btb3::assembly_c_sharp::rank_info::RankInfo;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::objective_model::ObjectiveModel;
+use crate::btb3::assembly_c_sharp::play_scene::PlayScene;
+use crate::btb3::assembly_c_sharp::iap_controller::IAPController;
+use crate::btb3::assembly_c_sharp::iap_convert_type::IAPConvertType;
+use crate::btb3::assembly_c_sharp::sound_manager::SoundManager;
+use crate::btb3::assembly_c_sharp::sound_enum::SoundEnum;
+use crate::btb3::assembly_c_sharp::web_model::{WebModel, WebModel_ConnectionSuccessfulDelegate, WebModel_ConnectionFailedDelegate};
+use crate::btb3::assembly_c_sharp_mini_json::json::Json;
 
 // ==================================================================== PlayerModel
 /// C# MonoBehaviour `PlayerModel : UnityEngine.MonoBehaviour` (Assembly-CSharp\PlayerModel.cs:7).
@@ -60,6 +78,9 @@ impl PlayerModel {
     pub fn player_synced_delegate() -> PlayerModel_PlayerSyncedDelegate { Self::statics().player_synced_delegate.clone() }
     pub fn set_player_synced_delegate(v: PlayerModel_PlayerSyncedDelegate) { Self::statics().m().player_synced_delegate = v; }
 
+    /// PORT: `playerInfo` (throws NullReferenceException when it is not loaded yet).
+    fn pi(self: &Gc<Self>) -> Gc<PlayerInfo> { self.player_info().expect("NullReferenceException") }
+
     // public void InitializePlayerModel(SaveFile iSaveFile)
     // {
     //     LoadPlayerInfo(iSaveFile);
@@ -72,7 +93,13 @@ impl PlayerModel {
     //     playerInfoSynced = false;
     // }
     pub fn initialize_player_model(self: &Gc<Self>, i_save_file: Option<Gc<SaveFile>>) {
-        todo_port!("PlayerModel.InitializePlayerModel")
+        self.load_player_info(i_save_file);
+        self.load_all_rank_info();
+        self.sync_player_model(true);
+        if self.need_to_set_to_save_file_hacker {
+            self.pi().set_is_hacker("save_file");
+        }
+        self.set_player_info_synced(false);
     }
 
     // protected void LoadPlayerInfo(SaveFile iSaveFile)
@@ -81,7 +108,11 @@ impl PlayerModel {
     //     BossScript.bossDeathDelegate = (BossScript.BossDeathDelegate)Delegate.Combine(BossScript.bossDeathDelegate, new BossScript.BossDeathDelegate(BossDeathHandler));
     // }
     pub fn load_player_info(self: &Gc<Self>, i_save_file: Option<Gc<SaveFile>>) {
-        todo_port!("PlayerModel.LoadPlayerInfo")
+        let f = i_save_file.expect("NullReferenceException");
+        self.set_player_info(Some(PlayerInfo::new(&f.player_info_save_string)));
+        let me = self.clone();
+        let add: BossScript_BossDeathDelegate = Some(std::rc::Rc::new(move |a, b, c, d| me.boss_death_handler(a, b, c, d)));
+        BossScript::set_boss_death_delegate(c7::combine(&BossScript::boss_death_delegate(), &add, |v| std::rc::Rc::new(move |a, b, c, d| { for f in &v { f(a, b, c.clone(), d); } })));
     }
 
     // private void LoadAllRankInfo()
@@ -127,7 +158,40 @@ impl PlayerModel {
     //     playerInfo.SetAllRankInfoByGameModel(dictionary);
     // }
     pub fn load_all_rank_info(self: &Gc<Self>) {
-        todo_port!("PlayerModel.LoadAllRankInfo")
+        let path = "Documents/RankInfo";
+        let text_asset = cq::resources_load_text(path);
+        if text_asset.is_none() {
+            crate::error!("Can't load RankInfo.txt");
+        }
+        let text = text_asset.expect("NullReferenceException").text();
+        let array = cq::split(&text, '\n');
+        let mut dictionary = uc::Dictionary::<i32, Option<Gc<RankInfo>>>::default();
+        let lc = GHConst::language_count() as usize;
+        for i in 1..array.len() {
+            let text2 = &array[i];
+            if text2.trim().is_empty() {
+                continue;
+            }
+            let array2 = GHTool::parse_row(text2);
+            if array2[0].trim() != "Level" && !array2[0].trim().is_empty() {
+                let result = cq::int_try_parse(array2[0].trim());
+                let mut array3 = vec![String::new(); lc];
+                let mut array4 = vec![String::new(); lc];
+                array3[0] = array2[1].trim().to_string();
+                array4[0] = array2[1].trim().to_string();
+                let num = 13;
+                for j in 1..lc {
+                    array3[j] = array2[j + num - 1].trim().to_string();
+                    array4[j] = array2[j + num - 1].trim().to_string();
+                }
+                let i_reward_diamonds = 0;
+                let i_level_up_cost_diamonds = cq::float_parse(array2[5].trim());
+                let i_xp_to_level_up = cq::float_parse(array2[7].trim());
+                let value = RankInfo::new(result, &mut array4, &mut array3, i_reward_diamonds, i_level_up_cost_diamonds, i_xp_to_level_up);
+                dictionary.set(result, Some(value));
+            }
+        }
+        self.pi().set_all_rank_info_by_game_model(&mut dictionary);
     }
 
     // public bool HasEnoughCoins(float iCoins)
@@ -135,7 +199,8 @@ impl PlayerModel {
     //     return true;
     // }
     pub fn has_enough_coins(self: &Gc<Self>, i_coins: f32) -> bool {
-        todo_port!("PlayerModel.HasEnoughCoins")
+        // PORT: un-modded. The APK's build was patched to `return true`; the game's check is the coin balance.
+        self.pi().get_coins() >= i_coins
     }
 
     // public void AddCoins(float iTotalCoins, IncomeType iIncomeType)
@@ -143,7 +208,7 @@ impl PlayerModel {
     //     AddCoins(iTotalCoins, 0f, iIncomeType);
     // }
     pub fn add_coins(self: &Gc<Self>, i_total_coins: f32, i_income_type: IncomeType) {
-        todo_port!("PlayerModel.AddCoins")
+        self.add_coins_1(i_total_coins, 0.0, i_income_type);
     }
 
     // public void SpendCoins(float iTotalCoins)
@@ -155,7 +220,10 @@ impl PlayerModel {
     //     }
     // }
     pub fn spend_coins(self: &Gc<Self>, i_total_coins: f32) {
-        todo_port!("PlayerModel.SpendCoins")
+        self.pi().add_coins(-1.0 * i_total_coins);
+        if let Some(d) = GameModel::update_coins_delegate() {
+            d(-1.0 * i_total_coins);
+        }
     }
 
     // public void AddCoins(float iTotalCoins, float iCoinsOnGround, IncomeType iIncomeType)
@@ -196,7 +264,32 @@ impl PlayerModel {
     //     }
     // }
     pub fn add_coins_1(self: &Gc<Self>, i_total_coins: f32, i_coins_on_ground: f32, i_income_type: IncomeType) {
-        todo_port!("PlayerModel.AddCoins")
+        if i_total_coins < 0.0 {
+            crate::error!("Use SpendCoins() instead");
+        }
+        // C#: (a != Ads || a != IAP || a != 0) is always true, so only the ObjectiveModel check counts.
+        let _ = i_income_type;
+        if let Some(om) = ObjectiveModel::instance().filter(|o| !o.base.is_destroyed()) {
+            om.add_to_money_objectives(i_total_coins);
+        }
+        let mut num = i_total_coins;
+        if i_total_coins > 0.0 && i_coins_on_ground > 0.0 {
+            let mut num2 = i_coins_on_ground;
+            if i_total_coins < 0.0 {
+                num = i_total_coins;
+            } else if i_total_coins < i_coins_on_ground {
+                num2 = i_total_coins;
+            } else {
+                num = i_total_coins - i_coins_on_ground;
+            }
+            if num2 >= 1.0 {
+                PlayScene::instance().expect("NullReferenceException").drop_coins_on_ground(num2);
+            }
+        }
+        self.pi().add_coins(num);
+        if let Some(d) = GameModel::update_coins_delegate() {
+            d(num);
+        }
     }
 
     // public void AddCoinsViaWeapon(float iTotalCoins)
@@ -204,7 +297,7 @@ impl PlayerModel {
     //     AddCoins(iTotalCoins * coinEarnRate * (float)playerInfo.multiplier, IncomeType.Weapon);
     // }
     pub fn add_coins_via_weapon(self: &Gc<Self>, i_total_coins: f32) {
-        todo_port!("PlayerModel.AddCoinsViaWeapon")
+        self.add_coins(i_total_coins * self.coin_earn_rate() * self.pi().multiplier() as f32, IncomeType::Weapon);
     }
 
     // public void UpdateCoinsRate()
@@ -217,7 +310,11 @@ impl PlayerModel {
     //     coinEarnRate = num;
     // }
     pub fn update_coins_rate(self: &Gc<Self>) {
-        todo_port!("PlayerModel.UpdateCoinsRate")
+        let mut num = 1.0f32;
+        if self.pi().total_weapons_bought() < gm().server_vars().expect("NullReferenceException").initial_boost_weapons_unlocked {
+            num *= 1.5;
+        }
+        self.set_coin_earn_rate(num);
     }
 
     // public void SpendDiamonds(float iTotalDiamonds)
@@ -229,7 +326,10 @@ impl PlayerModel {
     //     }
     // }
     pub fn spend_diamonds(self: &Gc<Self>, i_total_diamonds: f32) {
-        todo_port!("PlayerModel.SpendDiamonds")
+        self.pi().add_diamonds(-1.0 * i_total_diamonds, true);
+        if let Some(d) = GameModel::update_diamonds_delegate() {
+            d(self.pi().get_diamonds());
+        }
     }
 
     // public void AddDiamonds(float iTotalDiamonds, IncomeType iIncomeType)
@@ -237,7 +337,7 @@ impl PlayerModel {
     //     AddDiamonds(iTotalDiamonds, 0f, iIncomeType);
     // }
     pub fn add_diamonds(self: &Gc<Self>, i_total_diamonds: f32, i_income_type: IncomeType) {
-        todo_port!("PlayerModel.AddDiamonds")
+        self.add_diamonds_1(i_total_diamonds, 0.0, i_income_type);
     }
 
     // public void AddDiamonds(float iTotalDiamonds, float iDiamondsOnGround, IncomeType iIncomeType)
@@ -270,7 +370,24 @@ impl PlayerModel {
     //     }
     // }
     pub fn add_diamonds_1(self: &Gc<Self>, i_total_diamonds: f32, i_diamonds_on_ground: f32, i_income_type: IncomeType) {
-        todo_port!("PlayerModel.AddDiamonds")
+        let _ = i_income_type;
+        let mut i_diamonds = i_total_diamonds;
+        if i_diamonds_on_ground > 0.0 && i_total_diamonds > 0.0 {
+            let mut num = i_diamonds_on_ground;
+            if i_total_diamonds < i_diamonds_on_ground {
+                num = i_total_diamonds;
+                i_diamonds = 0.0;
+            } else {
+                i_diamonds = i_total_diamonds - i_diamonds_on_ground;
+            }
+            if num >= 1.0 {
+                PlayScene::instance().expect("NullReferenceException").drop_diamonds_on_ground(num);
+            }
+        }
+        self.pi().add_diamonds(i_diamonds, false);
+        if let Some(d) = GameModel::update_diamonds_delegate() {
+            d(self.pi().get_diamonds());
+        }
     }
 
     // public void AddXP(float iAmount)
@@ -278,7 +395,7 @@ impl PlayerModel {
     //     playerInfo.AddXP(iAmount);
     // }
     pub fn add_xp(self: &Gc<Self>, i_amount: f32) {
-        todo_port!("PlayerModel.AddXP")
+        self.pi().add_xp(i_amount);
     }
 
     // public void SpendHearts(int iAmount)
@@ -293,7 +410,12 @@ impl PlayerModel {
     //     }
     // }
     pub fn spend_hearts(self: &Gc<Self>, i_amount: i32) {
-        todo_port!("PlayerModel.SpendHearts")
+        if i_amount == 1 {
+            self.pi().decrement_revives();
+        }
+        if let Some(d) = GameModel::update_hearts_delegate() {
+            d(self.pi().get_revives());
+        }
     }
 
     // public void BuyHeart()
@@ -306,7 +428,11 @@ impl PlayerModel {
     //     }
     // }
     pub fn buy_heart(self: &Gc<Self>) {
-        todo_port!("PlayerModel.BuyHeart")
+        if IAPController::instance().expect("NullReferenceException").check_if_have_enough_to_spend(true, 35.0, IAPConvertType::Revive, "Buy Heart button") {
+            self.spend_diamonds(35.0);
+            self.add_hearts(15, IncomeType::None);
+            SoundManager::instance().expect("NullReferenceException").play_sound(SoundEnum::soundPurchase);
+        }
     }
 
     // public void BuyLevelUp()
@@ -327,7 +453,18 @@ impl PlayerModel {
     //     }
     // }
     pub fn buy_level_up(self: &Gc<Self>) {
-        todo_port!("PlayerModel.BuyLevelUp")
+        let player_info = gm().player_model().expect("NullReferenceException").pi();
+        let rank_info = player_info.get_rank_info(player_info.get_level());
+        let Some(rank_info) = rank_info else {
+            crate::error!("rank info is null!");
+            return;
+        };
+        let level_up_cost_diamonds = rank_info.level_up_cost_diamonds();
+        if IAPController::instance().expect("NullReferenceException").check_if_have_enough_to_spend(true, level_up_cost_diamonds, IAPConvertType::FastLevelUp, "Buy Level Up") {
+            self.spend_diamonds(level_up_cost_diamonds);
+            self.pi().level_up();
+            SoundManager::instance().expect("NullReferenceException").play_sound(SoundEnum::soundPurchase);
+        }
     }
 
     // public void AddHearts(int iAmount, IncomeType iIncomeType)
@@ -346,7 +483,16 @@ impl PlayerModel {
     //     }
     // }
     pub fn add_hearts(self: &Gc<Self>, i_amount: i32, i_income_type: IncomeType) {
-        todo_port!("PlayerModel.AddHearts")
+        let _ = i_income_type;
+        if i_amount <= 0 {
+            crate::error!("GH: use SpendHearts() instead");
+        }
+        if i_amount > 0 {
+            self.pi().increment_revives(i_amount);
+        }
+        if let Some(d) = GameModel::update_hearts_delegate() {
+            d(self.pi().get_revives());
+        }
     }
 
     // public void SetIsSaveFileHacker()
@@ -354,7 +500,7 @@ impl PlayerModel {
     //     needToSetToSaveFileHacker = true;
     // }
     pub fn set_is_save_file_hacker(self: &Gc<Self>) {
-        todo_port!("PlayerModel.SetIsSaveFileHacker")
+        self.m().need_to_set_to_save_file_hacker = true;
     }
 
     // public Hashtable GetSyncPlayerInfoHashTable(bool iIsNewUser)
@@ -378,7 +524,22 @@ impl PlayerModel {
     //     return hashtable;
     // }
     pub fn get_sync_player_info_hash_table(self: &Gc<Self>, i_is_new_user: bool) -> Option<Gc<uc::Hashtable>> {
-        todo_port!("PlayerModel.GetSyncPlayerInfoHashTable")
+        fn bx<T: 'static>(v: T) -> uc::Object { Some(std::rc::Rc::new(v)) }
+        let pi = self.pi();
+        let hashtable = cp::ht_new();
+        cp::ht_set(&hashtable, cp::box_string("is_test_user"), bx(GameModel::is_test_mode()));
+        cp::ht_set(&hashtable, cp::box_string("level"), bx(pi.get_level()));
+        cp::ht_set(&hashtable, cp::box_string("game_minutes"), bx(pi.total_game_time().total_minutes() as i32));
+        cp::ht_set(&hashtable, cp::box_string("kill_count"), bx(pi.total_kill_count()));
+        cp::ht_set(&hashtable, cp::box_string("num_coin_weapons"), bx(pi.coin_weapons_bought()));
+        cp::ht_set(&hashtable, cp::box_string("num_unique_weapons"), bx(pi.unique_weapons_bought()));
+        if i_is_new_user {
+            cp::ht_set(&hashtable, cp::box_string("device_id"), bx(pi.device_id()));
+            cp::ht_set(&hashtable, cp::box_string("time_offset"), bx(gm().player_model().expect("NullReferenceException").pi().initial_time_offset()));
+        } else if pi.is_hacker() {
+            cp::ht_set(&hashtable, cp::box_string("hacker_type"), pi.hacker_type().map(|s| std::rc::Rc::new(s) as std::rc::Rc<dyn std::any::Any>));
+        }
+        Some(hashtable)
     }
 
     // public void SyncPlayerModel(bool iForceToSync)
@@ -405,7 +566,25 @@ impl PlayerModel {
     //     }
     // }
     pub fn sync_player_model(self: &Gc<Self>, i_force_to_sync: bool) {
-        todo_port!("PlayerModel.SyncPlayerModel")
+        let mut flag = false;
+        if i_force_to_sync {
+            flag = true;
+        } else {
+            let g = gm();
+            if (g.get_current_utc_date_time() - g.player_model().expect("NullReferenceException").pi().last_sync_time()).total_minutes() >= g.server_vars().expect("NullReferenceException").sync_player_model_wait as f64 {
+                flag = true;
+            }
+            if !self.player_info_synced() {
+                flag = true;
+            }
+        }
+        if flag {
+            let me = self.clone();
+            let ok: WebModel_ConnectionSuccessfulDelegate = Some(std::rc::Rc::new(move |mut r, s| me.sync_player_model_successful_hander(&mut r, s)));
+            let me = self.clone();
+            let fail: WebModel_ConnectionFailedDelegate = Some(std::rc::Rc::new(move |c, m, mut r, s| me.sync_player_model_failedful_hander(&c, &m, &mut r, s)));
+            WebModel::instance().expect("NullReferenceException").sync_player_model(ok, fail, None);
+        }
     }
 
     // private void SyncPlayerModelSuccessfulHander(Dictionary<string, object> iResult, object iSenderID)
@@ -429,7 +608,22 @@ impl PlayerModel {
     //     }
     // }
     pub fn sync_player_model_successful_hander(self: &Gc<Self>, i_result: &mut uc::Dictionary<String, uc::Object>, i_sender_id: uc::Object) {
-        todo_port!("PlayerModel.SyncPlayerModelSuccessfulHander")
+        let _ = i_sender_id;
+        let g = gm();
+        self.pi().set_last_sync_time(g.get_current_utc_date_time());
+        if GameModel::is_test_mode() {
+            crate::info!("{}", "GH: SyncPlayerModelSuccessfulHander:".to_string() + &Json::serialize(cp::box_dictionary(Some(i_result.clone()))));
+        }
+        if i_result.contains_key(&"auth_token".to_string()) {
+            self.pi().set_game_hive_token(Some(GHTool::get_string_from_dict_1("auth_token", i_result)));
+        }
+        self.set_player_info_synced(true);
+        g.set_is_connected_to_gh_server(true);
+        coroutine::stop_coroutine_named(&self.base, "SyncPLayerModelSoon");
+        coroutine::start_coroutine_named(&self.base, "SyncPLayerModelSoon", PlayerModel::sync_p_layer_model_soon(self.clone()));
+        if let Some(d) = PlayerModel::player_synced_delegate() {
+            d(!self.player_info_synced());
+        }
     }
 
     // private void SyncPlayerModelFailedfulHander(string iErrorCode, string iErrorMessage, Dictionary<string, object> iResult, object iSenderID)
@@ -439,7 +633,10 @@ impl PlayerModel {
     //     StartCoroutine("SyncPLayerModelSoon");
     // }
     pub fn sync_player_model_failedful_hander(self: &Gc<Self>, i_error_code: &str, i_error_message: &str, i_result: &mut uc::Dictionary<String, uc::Object>, i_sender_id: uc::Object) {
-        todo_port!("PlayerModel.SyncPlayerModelFailedfulHander")
+        let _ = (i_result, i_sender_id);
+        crate::error!("{}", "GH: SyncPlayerModelFailedfulHander(".to_string() + i_error_code + ")" + i_error_message);
+        coroutine::stop_coroutine_named(&self.base, "SyncPLayerModelSoon");
+        coroutine::start_coroutine_named(&self.base, "SyncPLayerModelSoon", PlayerModel::sync_p_layer_model_soon(self.clone()));
     }
 
     // private IEnumerator SyncPLayerModelSoon()
@@ -448,7 +645,8 @@ impl PlayerModel {
     //     SyncPlayerModel(iForceToSync: false);
     // }
     pub async fn sync_p_layer_model_soon(this: Gc<Self>) {
-        todo_port!("PlayerModel.SyncPLayerModelSoon")
+        coroutine::wait_seconds((gm().server_vars().expect("NullReferenceException").sync_player_model_wait * 60) as f32).await;
+        this.sync_player_model(false);
     }
 
     // private void BossDeathHandler(bool iIsDramaticKill, WeaponID iWeaponID, BodyPart iBodyPart, bool iHadCrown)
@@ -456,7 +654,8 @@ impl PlayerModel {
     //     playerInfo.IncrementTotalKillCount();
     // }
     pub fn boss_death_handler(self: &Gc<Self>, i_is_dramatic_kill: bool, i_weapon_id: WeaponID, i_body_part: Option<Gc<dyn BodyPartVirtual>>, i_had_crown: bool) {
-        todo_port!("PlayerModel.BossDeathHandler")
+        let _ = (i_is_dramatic_kill, i_weapon_id, i_body_part, i_had_crown);
+        self.pi().increment_total_kill_count();
     }
 
     pub fn player_info(self: &Gc<Self>) -> Option<Gc<PlayerInfo>> {

@@ -40,6 +40,24 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+use crate::engine::coroutine;
+use crate::engine::{Quat, Vec3};
+use crate::btb3::compat_q23 as cp;
+use crate::btb3::compat_q9::c7 as c7;
+use crate::btb3::assembly_c_sharp_mini_json::json::Json;
+use crate::btb3::assembly_c_sharp::ads_model::AdsModel;
+use crate::btb3::assembly_c_sharp::notification_model::NotificationModel;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::hud::HUD;
+use crate::btb3::assembly_c_sharp::loading_model::LoadingModel;
+use crate::btb3::assembly_c_sharp::boss_script::{BossScript, BossScript_BossDeathDelegate};
+use crate::btb3::assembly_c_sharp::play_scene::PlayScene;
+use crate::btb3::assembly_c_sharp::localization::Localization;
+use crate::btb3::assembly_c_sharp::web_model::{WebModel, WebModel_ConnectionSuccessfulDelegate, WebModel_ConnectionFailedDelegate};
+use crate::btb3::assembly_c_sharp::sound_manager::SoundManager;
+use crate::btb3::assembly_c_sharp::weapon_script::WeaponScript;
+use crate::btb3::assembly_c_sharp::panel_script::PanelScript_YesButtonDelegate;
 
 // ==================================================================== GameModel
 /// C# MonoBehaviour `GameModel : UnityEngine.MonoBehaviour` (Assembly-CSharp\GameModel.cs:7).
@@ -229,6 +247,11 @@ impl GameModel {
     pub fn g_h_connection_state_changed_delegate() -> GameModel_GHConnectionStateChangedDelegate { Self::statics().g_h_connection_state_changed_delegate.clone() }
     pub fn set_g_h_connection_state_changed_delegate(v: GameModel_GHConnectionStateChangedDelegate) { Self::statics().m().g_h_connection_state_changed_delegate = v; }
 
+    // PORT: shorthands for the C# `weaponModel.` / `playerModel.` / `saveModel.` member accesses (null -> NRE).
+    fn wm(self: &Gc<Self>) -> Gc<WeaponModel> { self.weapon_model().expect("NullReferenceException") }
+    fn pm(self: &Gc<Self>) -> Gc<PlayerModel> { self.player_model().expect("NullReferenceException") }
+    fn sm(self: &Gc<Self>) -> Gc<SaveModel> { self.save_model().expect("NullReferenceException") }
+
     // private void Awake()
     // {
     //     Application.targetFrameRate = 60;
@@ -295,7 +318,64 @@ impl GameModel {
     //     }
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("GameModel.Awake")
+        crate::engine::application::set_target_frame_rate(60);
+        GameModel::set_shared_instance(Some(self.clone()));
+        self.set_is_game_loaded(false);
+        self.set_is_new_game(false);
+        let go = self.base.game_object();
+        self.set_weapon_model(go.get_component::<WeaponModel>());
+        self.set_player_model(go.get_component::<PlayerModel>());
+        self.set_stage_model(go.get_component::<StageModel>());
+        self.set_save_model(go.get_component::<SaveModel>());
+        self.set_boss_model(go.get_component::<BossModel>());
+        self.set_objective_model(go.get_component::<ObjectiveModel>());
+        self.set_narrator_model(go.get_component::<NarratorModel>());
+        self.set_skin_model(go.get_component::<SkinModel>());
+        self.set_server_vars(go.get_component::<ServerVars>());
+        self.set_instant_battle_model(go.get_component::<InstantBattleModel>());
+        let mut save_file = self.get_latest_save_file();
+        if save_file.is_none() {
+            self.set_is_new_game(true);
+            save_file = Some(SaveFile::new());
+        }
+        let sf = save_file.clone().unwrap();
+        let mut flag = false;
+        if sf.last_saved_version != GameModel::app_version() {
+            flag = true;
+        }
+        self.init_static_vars(&sf.game_model_save_string);
+        self.server_vars().expect("NullReferenceException").load_from_json(&sf.server_vars_save_string, true);
+        self.init_enum_id_arrays();
+        self.wm().initialize_weapon_model(&sf.weapon_model_save_string);
+        self.pm().initialize_player_model(save_file.clone());
+        self.objective_model().expect("NullReferenceException").initialize_objective_model(&sf.objective_model_save_string);
+        self.stage_model().expect("NullReferenceException").initialize(&sf.stage_model_save_string);
+        self.boss_model().expect("NullReferenceException").initialize(&sf.boss_model_save_string);
+        self.narrator_model().expect("NullReferenceException").initialize(&sf.narrator_model_save_string);
+        self.skin_model().expect("NullReferenceException").initialize(save_file.clone());
+        self.instant_battle_model().expect("NullReferenceException").load_from_json(&sf.instant_battle_model_save_string);
+        AdsModel::instance().expect("NullReferenceException").initialize(&sf.ads_model_save_string);
+        NotificationModel::instance().expect("NullReferenceException").initialize();
+        if flag {
+            let mut result = crate::engine::clr::try_parse_f32(&GHTool::convert_version_to2_digits(&sf.last_saved_version)).unwrap_or(0.0);
+            result += 1E-06f32;
+            let _ = result;
+            AdsModel::instance().expect("NullReferenceException").reset_rate_game_count();
+            coroutine::start_coroutine(&self.base, GameModel::prompt_update_message_soon(self.clone()));
+        }
+        if self.is_new_game() {
+            self.load_default_language();
+            let pi = self.pm().player_info().expect("NullReferenceException");
+            pi.set_installed_date_time(self.get_current_utc_date_time());
+            pi.m().bk_installed_version = GameModel::app_version();
+            if GameModel::is_rated_r() {
+                self.add_hearts(8, IncomeType::None);
+                self.add_coins(3500.0, IncomeType::None);
+            } else {
+                self.add_hearts(5, IncomeType::None);
+                self.add_coins(1000.0, IncomeType::None);
+            }
+        }
     }
 
     // private void Start()
@@ -331,7 +411,25 @@ impl GameModel {
     //     }
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("GameModel.Start")
+        let game_object = cp::find_go("LoadingModel");
+        if game_object.is_none() {
+            let y = HUD::instance().expect("NullReferenceException").base.transform().position().y;
+            let prefab = cp::resources_load_go("HUD/LoadingModel");
+            let transform = cp::instantiate_at(&prefab, Vec3::ZERO, Quat::IDENTITY).expect("NullReferenceException").transform.clone();
+            transform.m().set_position(Vec3::new(0.0, y, -45.0));
+        }
+        let me = self.clone();
+        let add: BossScript_BossDeathDelegate = Some(std::rc::Rc::new(move |a, b, c, d| me.boss_death_handler(a, b, c, d)));
+        BossScript::set_boss_death_delegate(c7::combine(&BossScript::boss_death_delegate(), &add, |v| std::rc::Rc::new(move |a, b, c, d| { for f in &v { f(a, b, c.clone(), d); } })));
+        self.load_game();
+        self.m().last_time_elapsed_update_time = self.get_current_utc_date_time();
+        self.sync_server_time_offset();
+        // C# `if (false) { ...screen stats string... }` is dead code.
+        coroutine::start_coroutine(&self.base, GameModel::set_language_soon(self.clone()));
+        coroutine::start_coroutine(&self.base, GameModel::check_banner_soon(self.clone()));
+        LoadingModel::instance().expect("NullReferenceException").done_loading_game();
+        if !self.sm().prompt_copy_regular_save_files {
+        }
     }
 
     // public static bool IsRatedR()
@@ -339,7 +437,7 @@ impl GameModel {
     //     return isRatedR;
     // }
     pub fn is_rated_r() -> bool {
-        todo_port!("GameModel.IsRatedR")
+        GameModel::is_rated_r_1()
     }
 
     // private void ToggleDoNotShowPanel(bool iValue)
@@ -354,7 +452,11 @@ impl GameModel {
     //     }
     // }
     pub fn toggle_do_not_show_panel(self: &Gc<Self>, i_value: bool) {
-        todo_port!("GameModel.ToggleDoNotShowPanel")
+        if i_value {
+        self.sm().m().prompt_copy_regular_save_files = false;
+        } else {
+        self.sm().m().prompt_copy_regular_save_files = true;
+        }
     }
 
     // private IEnumerator SetLanguageSoon()
@@ -363,7 +465,8 @@ impl GameModel {
     //     ChangeLanguage(language);
     // }
     pub async fn set_language_soon(this: Gc<Self>) {
-        todo_port!("GameModel.SetLanguageSoon")
+        coroutine::wait_seconds(0.1).await;
+        this.change_language(GameModel::language());
     }
 
     // private IEnumerator CheckBannerSoon()
@@ -377,7 +480,14 @@ impl GameModel {
     //     }
     // }
     pub async fn check_banner_soon(this: Gc<Self>) {
-        todo_port!("GameModel.CheckBannerSoon")
+        coroutine::wait_seconds(0.5).await;
+        #[allow(unused_assignments)]
+        let mut hud2: Option<Gc<HUD>> = None;
+        let temp_go = cp::find_go("HUD");
+        if let Some(t) = temp_go {
+            hud2 = t.get_component::<HUD>();
+        }
+        let _ = hud2;
     }
 
     // private void Update()
@@ -444,7 +554,44 @@ impl GameModel {
     //     }
     // }
     pub fn update(self: &Gc<Self>) {
-        todo_port!("GameModel.Update")
+        use crate::engine::input::{get_key_down, get_key_down_named, key_code};
+        if get_key_down(key_code::ESCAPE) {
+            let me = self.clone();
+            let yes: PanelScript_YesButtonDelegate = Some(std::rc::Rc::new(move |p| me.confirm_android_quit_app_yes_handler(p)));
+            HUD::instance().expect("NullReferenceException").panel_model.clone().expect("NullReferenceException")
+                .create_confirmation_panel(yes, None, None, &Localization::get_localized_string(131), &Localization::get_localized_string(132));
+        }
+        if GameModel::is_test_mode() {
+            if get_key_down_named("k") {
+                let pi = self.pm().player_info().expect("NullReferenceException");
+                crate::info!("Multiplier: {}%, or {} ( level {} upgraded {})", pi.get_multiplier_as_int(), crate::engine::clr::f64_to_string(pi.bk_multiplier), pi.get_level(), pi.bk_total_weapons_upgraded);
+            } else if get_key_down_named("x") {
+                PlayScene::instance().expect("NullReferenceException").get_current_boss().expect("NullReferenceException").kill_boss_1(false);
+            } else if get_key_down_named("1") {
+                let text = "You are rewarded with ".to_string() + &crate::engine::clr::f32_to_string(GameModel::instance().expect("NullReferenceException").server_vars().expect("NullReferenceException").instant_battle_bonus_diamonds) + " diamonds. Come back tomorrow for the next Crown Boss!";
+                HUD::instance().expect("NullReferenceException").narrator.clone().expect("NullReferenceException").play_message_1(&text);
+            } else if get_key_down_named("2") {
+                PlayScene::instance().expect("NullReferenceException").select_weapon(WeaponID::AA12);
+            } else if get_key_down_named("3") {
+                PlayScene::instance().expect("NullReferenceException").select_weapon(WeaponID::AK47);
+            } else if get_key_down_named("4") {
+                self.change_language(Language::English);
+            } else if get_key_down_named("5") {
+                coroutine::start_coroutine(&self.base, GameModel::prompt_update_message_soon(self.clone()));
+            } else if get_key_down_named("6") {
+                self.test_all_weapons(0);
+            } else if get_key_down_named("7") {
+                self.test_all_weapons(1);
+            } else if get_key_down_named("8") {
+                coroutine::start_coroutine(&self.base, GameModel::prompt_update_message_soon(self.clone()));
+            } else if get_key_down_named("9") {
+                self.test_all_weapons(3);
+            } else if get_key_down_named("0") {
+                self.test_all_weapons(4);
+            } else if get_key_down(key_code::A) {
+                PlayScene::instance().expect("NullReferenceException").select_stage(StageID::Secret);
+            }
+        }
     }
 
     // private void TestAllWeapons(int iSection)
@@ -505,7 +652,56 @@ impl GameModel {
     //     }
     // }
     pub fn test_all_weapons(self: &Gc<Self>, i_section: i32) {
-        todo_port!("GameModel.TestAllWeapons")
+        let num = 0.2f32;
+        let num2 = 15i32;
+        let mut num3 = 0i32;
+        let mut num4 = 0i32;
+        // PORT: Resources.LoadAll("Weapons/") -> the prefab roots of every Resources entry under that folder.
+        let array: Vec<Option<Gc<GameObject>>> = crate::engine::assets::resources_find("Weapons/").into_iter()
+            .map(|e| uc::prefab_asset(e).and_then(|a| a.loaded.roots.first().cloned())).collect();
+        let num5 = array.len() as i32;
+        crate::error!("num prefabs in total:{}", num5);
+        let num6 = 5;
+        let num7 = num5 / num6;
+        let num8 = num7 * i_section;
+        let mut num9 = num7 * (i_section + 1);
+        if num9 >= num5 {
+            num9 = num5 - 1;
+        }
+        let mut i = num8;
+        while i < num9 {
+            let game_object = array[i as usize].clone();
+            if game_object.is_none() {
+                i += 1;
+                continue;
+            }
+            // Object.Instantiate(original): keeps the original's position and rotation.
+            let game_object2 = cp::instantiate_at(&game_object, game_object.as_ref().unwrap().transform.position(), game_object.as_ref().unwrap().transform.rotation());
+            if let Some(game_object2) = game_object2 {
+                num3 += 1;
+                let component = game_object2.get_component::<WeaponScript>();
+                let mut weapon_id = WeaponID::None;
+                if let Some(c) = component.clone() {
+                    weapon_id = c.weapon_id;
+                }
+                let local_position = Vec3::new((num3 - num2 / 2) as f32 * num, num4 as f32 * num, -0.5);
+                match weapon_id {
+                    WeaponID::FireExtinguisher | WeaponID::FlameThrowerGun => {
+                        crate::engine::scene::destroy(&component.unwrap().base.game_object());
+                    }
+                    _ => {}
+                }
+                game_object2.transform.m().local_position = local_position;
+                if num3 >= num2 {
+                    num3 = 0;
+                    num4 += 1;
+                }
+                if let Some(rb) = game_object2.get_component::<crate::engine::physics::Rigidbody>() {
+                    rb.m().is_kinematic = true;
+                }
+            }
+            i += 1;
+        }
     }
 
     // private void ConfirmAndroidQuitAppYesHandler(PanelScript iPanelScript)
@@ -513,7 +709,7 @@ impl GameModel {
     //     Application.Quit();
     // }
     pub fn confirm_android_quit_app_yes_handler(self: &Gc<Self>, i_panel_script: Option<Gc<dyn PanelScriptVirtual>>) {
-        todo_port!("GameModel.ConfirmAndroidQuitAppYesHandler")
+        crate::engine::application::quit();
     }
 
     // private void TestYesButtonHandler(PanelScript iPanelScript)
@@ -521,7 +717,7 @@ impl GameModel {
     //     Debug.LogError("test yes in GM");
     // }
     pub fn test_yes_button_handler(self: &Gc<Self>, i_panel_script: Option<Gc<dyn PanelScriptVirtual>>) {
-        todo_port!("GameModel.TestYesButtonHandler")
+        crate::error!("{}", "test yes in GM");
     }
 
     // private void TestNoButtonHandler(PanelScript iPanelScript)
@@ -529,7 +725,7 @@ impl GameModel {
     //     Debug.LogError("test no in GM");
     // }
     pub fn test_no_button_handler(self: &Gc<Self>, i_panel_script: Option<Gc<dyn PanelScriptVirtual>>) {
-        todo_port!("GameModel.TestNoButtonHandler")
+        crate::error!("{}", "test no in GM");
     }
 
     // private void OnApplicationQuit()
@@ -538,7 +734,8 @@ impl GameModel {
     //     SaveGame();
     // }
     pub fn on_application_quit(self: &Gc<Self>) {
-        todo_port!("GameModel.OnApplicationQuit")
+        crate::info!("{}", "GH: application quitting!");
+        self.save_game();
     }
 
     // private void OnApplicationPause(bool iPause)
@@ -553,7 +750,11 @@ impl GameModel {
     //     }
     // }
     pub fn on_application_pause(self: &Gc<Self>, i_pause: bool) {
-        todo_port!("GameModel.OnApplicationPause")
+        if i_pause {
+        self.on_enter_background_action();
+        } else {
+        self.on_enter_foreground_action();
+        }
     }
 
     // private void OnEnterForegroundAction()
@@ -568,7 +769,13 @@ impl GameModel {
     //     }
     // }
     pub fn on_enter_foreground_action(self: &Gc<Self>) {
-        todo_port!("GameModel.OnEnterForegroundAction")
+        if self.is_game_loaded() {
+            self.m().last_time_elapsed_update_time = self.get_current_utc_date_time();
+            self.pm().sync_player_model(false);
+            NotificationModel::instance().expect("NullReferenceException").get_unread_notifications();
+            self.set_is_connected_to_gh_server(false);
+            self.sync_server_time_offset();
+        }
     }
 
     // private void OnEnterBackgroundAction()
@@ -580,14 +787,17 @@ impl GameModel {
     //     }
     // }
     pub fn on_enter_background_action(self: &Gc<Self>) {
-        todo_port!("GameModel.OnEnterBackgroundAction")
+        self.save_game();
+        if GameModel::allow_notification() {
+        self.set_new_local_notification();
+        }
     }
 
     // private void SetNewLocalNotification()
     // {
     // }
     pub fn set_new_local_notification(self: &Gc<Self>) {
-        todo_port!("GameModel.SetNewLocalNotification")
+        
     }
 
     // public TimeSpan UpdateAndGetTotalGameTime()
@@ -600,7 +810,12 @@ impl GameModel {
     //     return playerModel.playerInfo.totalGameTime;
     // }
     pub fn update_and_get_total_game_time(self: &Gc<Self>) -> uc::TimeSpan {
-        todo_port!("GameModel.UpdateAndGetTotalGameTime")
+        let pi = self.pm().player_info();
+        if let Some(pi) = pi.clone() {
+        pi.increment_total_game_time(self.get_current_utc_date_time() - self.m().last_time_elapsed_update_time);
+        self.m().last_time_elapsed_update_time = self.get_current_utc_date_time();
+        }
+        pi.expect("NullReferenceException").total_game_time()
     }
 
     // private IEnumerator PromptUpdateMessageSoon()
@@ -608,7 +823,7 @@ impl GameModel {
     //     yield return new WaitForSeconds(2f);
     // }
     pub async fn prompt_update_message_soon(this: Gc<Self>) {
-        todo_port!("GameModel.PromptUpdateMessageSoon")
+        coroutine::wait_seconds(2.0).await;
     }
 
     // private void BossDeathHandler(bool iIsDramaticKill, WeaponID iWeaponID, BodyPart iBodyPart, bool iHadCrown)
@@ -619,7 +834,9 @@ impl GameModel {
     //     }
     // }
     pub fn boss_death_handler(self: &Gc<Self>, i_is_dramatic_kill: bool, i_weapon_id: WeaponID, i_body_part: Option<Gc<dyn BodyPartVirtual>>, i_had_crown: bool) {
-        todo_port!("GameModel.BossDeathHandler")
+        self.m().session_kill_count += 1;
+        if i_is_dramatic_kill && !self.pm().player_info().expect("NullReferenceException").is_hacker() {
+        }
     }
 
     // private IEnumerator RewardPromotionSoon(DateTime iCurrentTime, DateTime iLastDay, int iCoins, int iDiamonds, int iHearts)
@@ -627,7 +844,7 @@ impl GameModel {
     //     yield return new WaitForSeconds(1f);
     // }
     pub async fn reward_promotion_soon(this: Gc<Self>, i_current_time: uc::DateTime, i_last_day: uc::DateTime, i_coins: i32, i_diamonds: i32, i_hearts: i32) {
-        todo_port!("GameModel.RewardPromotionSoon")
+        coroutine::wait_seconds(1.0).await;
     }
 
     // public WeaponInfo[] GetWeaponList(WeaponCategory category)
@@ -635,7 +852,7 @@ impl GameModel {
     //     return weaponModel.GetWeaponList(category);
     // }
     pub fn get_weapon_list(self: &Gc<Self>, category: WeaponCategory) -> Vec<Option<Gc<WeaponInfo>>> {
-        todo_port!("GameModel.GetWeaponList")
+        self.wm().get_weapon_list(category)
     }
 
     // public WeaponInfo GetWeaponInfo(WeaponID iWeaponID)
@@ -643,7 +860,7 @@ impl GameModel {
     //     return weaponModel.GetWeaponInfo(iWeaponID);
     // }
     pub fn get_weapon_info(self: &Gc<Self>, i_weapon_id: WeaponID) -> Option<Gc<WeaponInfo>> {
-        todo_port!("GameModel.GetWeaponInfo")
+        self.wm().get_weapon_info(i_weapon_id)
     }
 
     // public bool BuyCoinWeapon(WeaponID iWeaponID)
@@ -651,7 +868,7 @@ impl GameModel {
     //     return weaponModel.BuyCoinWeapon(iWeaponID);
     // }
     pub fn buy_coin_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) -> bool {
-        todo_port!("GameModel.BuyCoinWeapon")
+        self.wm().buy_coin_weapon(i_weapon_id)
     }
 
     // public bool UpgradeWeapon(WeaponID iWeaponID)
@@ -659,7 +876,7 @@ impl GameModel {
     //     return weaponModel.UpgradeWeapon(iWeaponID);
     // }
     pub fn upgrade_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) -> bool {
-        todo_port!("GameModel.UpgradeWeapon")
+        self.wm().upgrade_weapon(i_weapon_id)
     }
 
     // public WeaponLevel GetWeaponLevel(WeaponID iWeaponID)
@@ -667,7 +884,7 @@ impl GameModel {
     //     return weaponModel.GetWeaponLevel(iWeaponID);
     // }
     pub fn get_weapon_level(self: &Gc<Self>, i_weapon_id: WeaponID) -> WeaponLevel {
-        todo_port!("GameModel.GetWeaponLevel")
+        self.wm().get_weapon_level(i_weapon_id)
     }
 
     // public void REMOVE_LATER_SetWeaponLevel(WeaponID iWeaponID, WeaponLevel iWeaponLevel)
@@ -675,7 +892,7 @@ impl GameModel {
     //     weaponModel.REMOVE_LATER_SetWeaponLevel(iWeaponID, iWeaponLevel);
     // }
     pub fn remove_later_set_weapon_level(self: &Gc<Self>, i_weapon_id: WeaponID, i_weapon_level: WeaponLevel) {
-        todo_port!("GameModel.REMOVE_LATER_SetWeaponLevel")
+        self.wm().remove_later_set_weapon_level(i_weapon_id, i_weapon_level);
     }
 
     // public WeaponPartInfo GetWeaponPartInfo(WeaponPartID iWeaponPartID)
@@ -683,7 +900,7 @@ impl GameModel {
     //     return weaponModel.GetWeaponPartInfo(iWeaponPartID);
     // }
     pub fn get_weapon_part_info(self: &Gc<Self>, i_weapon_part_id: WeaponPartID) -> Option<Gc<WeaponPartInfo>> {
-        todo_port!("GameModel.GetWeaponPartInfo")
+        self.wm().get_weapon_part_info(i_weapon_part_id)
     }
 
     // public WeaponPartID GetWeaponPartID(WeaponID iWeaponID, int iWeaponPartIndex)
@@ -691,7 +908,7 @@ impl GameModel {
     //     return weaponModel.GetWeaponPartID(iWeaponID, iWeaponPartIndex);
     // }
     pub fn get_weapon_part_id(self: &Gc<Self>, i_weapon_id: WeaponID, i_weapon_part_index: i32) -> WeaponPartID {
-        todo_port!("GameModel.GetWeaponPartID")
+        self.wm().get_weapon_part_id(i_weapon_id, i_weapon_part_index)
     }
 
     // public bool CanAssembleWeapon(WeaponID iWeaponID)
@@ -699,7 +916,7 @@ impl GameModel {
     //     return weaponModel.CanAssembleWeapon(iWeaponID);
     // }
     pub fn can_assemble_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) -> bool {
-        todo_port!("GameModel.CanAssembleWeapon")
+        self.wm().can_assemble_weapon(i_weapon_id)
     }
 
     // public void AssembleWeapon(WeaponID iWeaponID)
@@ -707,7 +924,7 @@ impl GameModel {
     //     weaponModel.AssembleWeapon(iWeaponID);
     // }
     pub fn assemble_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) {
-        todo_port!("GameModel.AssembleWeapon")
+        self.wm().assemble_weapon(i_weapon_id);
     }
 
     // public void StartAssemblingOneWeapon(WeaponInfo iWeaponInfo, bool iResumeAssembling)
@@ -715,7 +932,7 @@ impl GameModel {
     //     weaponModel.StartAssemblingOneWeapon(iWeaponInfo, iResumeAssembling);
     // }
     pub fn start_assembling_one_weapon(self: &Gc<Self>, i_weapon_info: Option<Gc<WeaponInfo>>, i_resume_assembling: bool) {
-        todo_port!("GameModel.StartAssemblingOneWeapon")
+        self.wm().start_assembling_one_weapon(i_weapon_info, i_resume_assembling);
     }
 
     // public bool CollectWeapon(WeaponID iWeaponID)
@@ -723,7 +940,7 @@ impl GameModel {
     //     return weaponModel.CollectWeapon(iWeaponID);
     // }
     pub fn collect_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) -> bool {
-        todo_port!("GameModel.CollectWeapon")
+        self.wm().collect_weapon(i_weapon_id)
     }
 
     // public void BuyWeaponPart(WeaponPartID iWeaponPartID)
@@ -731,7 +948,7 @@ impl GameModel {
     //     weaponModel.BuyWeaponPart(iWeaponPartID);
     // }
     pub fn buy_weapon_part(self: &Gc<Self>, i_weapon_part_id: WeaponPartID) {
-        todo_port!("GameModel.BuyWeaponPart")
+        self.wm().buy_weapon_part(i_weapon_part_id);
     }
 
     // public void SellWeaponPart(WeaponPartID iWeaponPartID)
@@ -739,7 +956,7 @@ impl GameModel {
     //     weaponModel.SellWeaponPart(iWeaponPartID);
     // }
     pub fn sell_weapon_part(self: &Gc<Self>, i_weapon_part_id: WeaponPartID) {
-        todo_port!("GameModel.SellWeaponPart")
+        self.wm().sell_weapon_part(i_weapon_part_id);
     }
 
     // public float GetDiamondCostToSpeedUpAssemble(WeaponID iWeaponID)
@@ -747,7 +964,7 @@ impl GameModel {
     //     return weaponModel.GetDiamondCostToSpeedUpAssemble(iWeaponID);
     // }
     pub fn get_diamond_cost_to_speed_up_assemble(self: &Gc<Self>, i_weapon_id: WeaponID) -> f32 {
-        todo_port!("GameModel.GetDiamondCostToSpeedUpAssemble")
+        self.wm().get_diamond_cost_to_speed_up_assemble(i_weapon_id)
     }
 
     // public void SpeedUpAssemblingWeapon(WeaponID iWeaponID)
@@ -755,7 +972,7 @@ impl GameModel {
     //     weaponModel.SpeedUpAssemblingWeapon(iWeaponID);
     // }
     pub fn speed_up_assembling_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) {
-        todo_port!("GameModel.SpeedUpAssemblingWeapon")
+        self.wm().speed_up_assembling_weapon(i_weapon_id);
     }
 
     // public bool HasEnoughCoins(float iCoins)
@@ -763,7 +980,8 @@ impl GameModel {
     //     return true;
     // }
     pub fn has_enough_coins(self: &Gc<Self>, i_coins: f32) -> bool {
-        todo_port!("GameModel.HasEnoughCoins")
+        // PORT: un-modded. The APK's build was patched to `return true`; the game's check is the coin balance.
+        self.pm().player_info().expect("NullReferenceException").get_coins() >= i_coins
     }
 
     // public void AddCoins(float iTotalCoins, IncomeType iIncomeType)
@@ -771,7 +989,7 @@ impl GameModel {
     //     playerModel.AddCoins(iTotalCoins, iIncomeType);
     // }
     pub fn add_coins(self: &Gc<Self>, i_total_coins: f32, i_income_type: IncomeType) {
-        todo_port!("GameModel.AddCoins")
+        self.pm().add_coins(i_total_coins, i_income_type);
     }
 
     // public void SpendCoins(float iTotalCoins)
@@ -779,7 +997,7 @@ impl GameModel {
     //     playerModel.SpendCoins(iTotalCoins);
     // }
     pub fn spend_coins(self: &Gc<Self>, i_total_coins: f32) {
-        todo_port!("GameModel.SpendCoins")
+        self.pm().spend_coins(i_total_coins);
     }
 
     // public void AddCoins(float iTotalCoins, float iCoinsOnGround, IncomeType iIncomeType)
@@ -787,7 +1005,7 @@ impl GameModel {
     //     playerModel.AddCoins(iTotalCoins, iCoinsOnGround, iIncomeType);
     // }
     pub fn add_coins_1(self: &Gc<Self>, i_total_coins: f32, i_coins_on_ground: f32, i_income_type: IncomeType) {
-        todo_port!("GameModel.AddCoins")
+        self.pm().add_coins_1(i_total_coins, i_coins_on_ground, i_income_type);
     }
 
     // public void AddCoinsViaWeapon(float iTotalCoins)
@@ -795,7 +1013,7 @@ impl GameModel {
     //     playerModel.AddCoinsViaWeapon(iTotalCoins);
     // }
     pub fn add_coins_via_weapon(self: &Gc<Self>, i_total_coins: f32) {
-        todo_port!("GameModel.AddCoinsViaWeapon")
+        self.pm().add_coins_via_weapon(i_total_coins);
     }
 
     // public void SpendDiamonds(float iTotalDiamonds)
@@ -803,7 +1021,7 @@ impl GameModel {
     //     playerModel.SpendDiamonds(iTotalDiamonds);
     // }
     pub fn spend_diamonds(self: &Gc<Self>, i_total_diamonds: f32) {
-        todo_port!("GameModel.SpendDiamonds")
+        self.pm().spend_diamonds(i_total_diamonds);
     }
 
     // public void AddDiamonds(float iTotalDiamonds, IncomeType iIncomeType)
@@ -811,7 +1029,7 @@ impl GameModel {
     //     playerModel.AddDiamonds(iTotalDiamonds, iIncomeType);
     // }
     pub fn add_diamonds(self: &Gc<Self>, i_total_diamonds: f32, i_income_type: IncomeType) {
-        todo_port!("GameModel.AddDiamonds")
+        self.pm().add_diamonds(i_total_diamonds, i_income_type);
     }
 
     // public void AddDiamonds(float iTotalDiamonds, float iDiamondsOnGround, IncomeType iIncomeType)
@@ -819,7 +1037,7 @@ impl GameModel {
     //     playerModel.AddDiamonds(iTotalDiamonds, iDiamondsOnGround, iIncomeType);
     // }
     pub fn add_diamonds_1(self: &Gc<Self>, i_total_diamonds: f32, i_diamonds_on_ground: f32, i_income_type: IncomeType) {
-        todo_port!("GameModel.AddDiamonds")
+        self.pm().add_diamonds_1(i_total_diamonds, i_diamonds_on_ground, i_income_type);
     }
 
     // public void AddXP(float iAmount)
@@ -827,7 +1045,7 @@ impl GameModel {
     //     playerModel.AddXP(iAmount);
     // }
     pub fn add_xp(self: &Gc<Self>, i_amount: f32) {
-        todo_port!("GameModel.AddXP")
+        self.pm().add_xp(i_amount);
     }
 
     // public void SpendHearts(int iAmount)
@@ -835,7 +1053,7 @@ impl GameModel {
     //     playerModel.SpendHearts(iAmount);
     // }
     pub fn spend_hearts(self: &Gc<Self>, i_amount: i32) {
-        todo_port!("GameModel.SpendHearts")
+        self.pm().spend_hearts(i_amount);
     }
 
     // public void AddHearts(int iAmount, IncomeType iIncomeType)
@@ -843,7 +1061,7 @@ impl GameModel {
     //     playerModel.AddHearts(iAmount, iIncomeType);
     // }
     pub fn add_hearts(self: &Gc<Self>, i_amount: i32, i_income_type: IncomeType) {
-        todo_port!("GameModel.AddHearts")
+        self.pm().add_hearts(i_amount, i_income_type);
     }
 
     // public StageInfo GetStageInfo(StageID iStageID)
@@ -851,7 +1069,7 @@ impl GameModel {
     //     return stageModel.GetStageInfo(iStageID);
     // }
     pub fn get_stage_info(self: &Gc<Self>, i_stage_id: StageID) -> Option<Gc<StageInfo>> {
-        todo_port!("GameModel.GetStageInfo")
+        self.stage_model().expect("NullReferenceException").get_stage_info(i_stage_id)
     }
 
     // public bool BuyStage(StageID iStageID)
@@ -859,7 +1077,7 @@ impl GameModel {
     //     return stageModel.BuyStage(iStageID);
     // }
     pub fn buy_stage(self: &Gc<Self>, i_stage_id: StageID) -> bool {
-        todo_port!("GameModel.BuyStage")
+        self.stage_model().expect("NullReferenceException").buy_stage(i_stage_id)
     }
 
     // public bool SpeedUpStage(StageID iStageID)
@@ -867,7 +1085,7 @@ impl GameModel {
     //     return stageModel.SpeedUpStage(iStageID);
     // }
     pub fn speed_up_stage(self: &Gc<Self>, i_stage_id: StageID) -> bool {
-        todo_port!("GameModel.SpeedUpStage")
+        self.stage_model().expect("NullReferenceException").speed_up_stage(i_stage_id)
     }
 
     // public void SaveGame()
@@ -875,7 +1093,7 @@ impl GameModel {
     //     saveModel.SaveToSaveFile();
     // }
     pub fn save_game(self: &Gc<Self>) {
-        todo_port!("GameModel.SaveGame")
+        self.sm().save_to_save_file();
     }
 
     // private void LoadGame()
@@ -884,7 +1102,8 @@ impl GameModel {
     //     isGameLoaded = true;
     // }
     pub fn load_game(self: &Gc<Self>) {
-        todo_port!("GameModel.LoadGame")
+        self.sm().load_game();
+        self.set_is_game_loaded(true);
     }
 
     // private SaveFile GetLatestSaveFile()
@@ -892,7 +1111,7 @@ impl GameModel {
     //     return saveModel.GetLatestSaveFile();
     // }
     pub fn get_latest_save_file(self: &Gc<Self>) -> Option<Gc<SaveFile>> {
-        todo_port!("GameModel.GetLatestSaveFile")
+        self.sm().get_latest_save_file()
     }
 
     // public string SaveAndPrintStats()
@@ -900,7 +1119,7 @@ impl GameModel {
     //     return saveModel.SaveAndPrintStats();
     // }
     pub fn save_and_print_stats(self: &Gc<Self>) -> String {
-        todo_port!("GameModel.SaveAndPrintStats")
+        self.sm().save_and_print_stats()
     }
 
     // private void LoadDefaultLanguage()
@@ -908,7 +1127,7 @@ impl GameModel {
     //     saveModel.LoadDefaultLanguage();
     // }
     pub fn load_default_language(self: &Gc<Self>) {
-        todo_port!("GameModel.LoadDefaultLanguage")
+        self.sm().load_default_language();
     }
 
     // public static bool IsIOS()
@@ -916,7 +1135,7 @@ impl GameModel {
     //     return false;
     // }
     pub fn is_ios() -> bool {
-        todo_port!("GameModel.IsIOS")
+        false
     }
 
     // public static bool IsIPad()
@@ -928,7 +1147,11 @@ impl GameModel {
     //     return GameObject.Find("0HUDCamera").GetComponent<Camera>().aspect <= 1.3333334f;
     // }
     pub fn is_i_pad() -> bool {
-        todo_port!("GameModel.IsIPad")
+        if HUD::instance().is_some() {
+            let cam = crate::engine::render::Camera::all_cameras().first().cloned().expect("IndexOutOfRangeException");
+            return cam.aspect() <= 1.3333334 && GameModel::device_type() == DeviceType::iOS;
+        }
+        cp::find_go("0HUDCamera").expect("NullReferenceException").get_component::<crate::engine::render::Camera>().expect("NullReferenceException").aspect() <= 1.3333334
     }
 
     // public static bool IsAndroid()
@@ -936,7 +1159,7 @@ impl GameModel {
     //     return deviceType == DeviceType.android;
     // }
     pub fn is_android() -> bool {
-        todo_port!("GameModel.IsAndroid")
+        GameModel::device_type() == DeviceType::android
     }
 
     // public DateTime GetCurrentUTCDateTime()
@@ -944,7 +1167,7 @@ impl GameModel {
     //     return DateTime.UtcNow + playerModel.playerInfo.deviceTimeOffset;
     // }
     pub fn get_current_utc_date_time(self: &Gc<Self>) -> uc::DateTime {
-        todo_port!("GameModel.GetCurrentUTCDateTime")
+        uc::DateTime::utc_now() + self.pm().player_info().expect("NullReferenceException").device_time_offset()
     }
 
     // public DateTime GetCurrentLocalDateTime()
@@ -952,7 +1175,7 @@ impl GameModel {
     //     return GetCurrentUTCDateTime() + TimeSpan.FromHours(playerModel.playerInfo.initialTimeOffset);
     // }
     pub fn get_current_local_date_time(self: &Gc<Self>) -> uc::DateTime {
-        todo_port!("GameModel.GetCurrentLocalDateTime")
+        self.get_current_utc_date_time() + uc::TimeSpan::from_hours(self.pm().player_info().expect("NullReferenceException").initial_time_offset() as f64)
     }
 
     // public TimeSpan GetDeviceTimeOffset()
@@ -964,7 +1187,10 @@ impl GameModel {
     //     return playerModel.playerInfo.deviceTimeOffset;
     // }
     pub fn get_device_time_offset(self: &Gc<Self>) -> uc::TimeSpan {
-        todo_port!("GameModel.GetDeviceTimeOffset")
+        match self.player_model() {
+        None => uc::TimeSpan::zero(),
+        Some(pm) => pm.player_info().expect("NullReferenceException").device_time_offset(),
+        }
     }
 
     // public void SyncServerTimeOffset()
@@ -974,7 +1200,13 @@ impl GameModel {
     //     WebModel.instance.GetServerTime(SyncServerTimeOffsetSuccessfulHanlder, SyncServerTimeOffsetFailedHanlder);
     // }
     pub fn sync_server_time_offset(self: &Gc<Self>) {
-        todo_port!("GameModel.SyncServerTimeOffset")
+        self.m().server_time_request_time = uc::DateTime::utc_now();
+        self.m().server_time_request_count += 1;
+        let me = self.clone();
+        let ok: WebModel_ConnectionSuccessfulDelegate = Some(std::rc::Rc::new(move |mut r, s| me.sync_server_time_offset_successful_hanlder(&mut r, s)));
+        let me = self.clone();
+        let fail: WebModel_ConnectionFailedDelegate = Some(std::rc::Rc::new(move |c, m, mut r, s| me.sync_server_time_offset_failed_hanlder(&c, &m, &mut r, s)));
+        WebModel::instance().expect("NullReferenceException").get_server_time(ok, fail);
     }
 
     // public void SetIsConnectedToGHServer(bool iIsConnected)
@@ -991,7 +1223,16 @@ impl GameModel {
     //     }
     // }
     pub fn set_is_connected_to_gh_server(self: &Gc<Self>, i_is_connected: bool) {
-        todo_port!("GameModel.SetIsConnectedToGHServer")
+        let mut flag = false;
+        if self.m().is_connected_to_gh_server != i_is_connected {
+        flag = true;
+        }
+        self.m().is_connected_to_gh_server = i_is_connected;
+        if flag {
+        if let Some(d) = GameModel::g_h_connection_state_changed_delegate() {
+        d(i_is_connected);
+        }
+        }
     }
 
     // private void SyncServerTimeOffsetSuccessfulHanlder(Dictionary<string, object> iResult, object iSenderID)
@@ -1023,7 +1264,27 @@ impl GameModel {
     //     SetIsConnectedToGHServer(iIsConnected: true);
     // }
     pub fn sync_server_time_offset_successful_hanlder(self: &Gc<Self>, i_result: &mut uc::Dictionary<String, uc::Object>, i_sender_id: uc::Object) {
-        todo_port!("GameModel.SyncServerTimeOffsetSuccessfulHanlder")
+        if GameModel::is_test_mode() {
+            crate::info!("GetServerTimeOffsetSuccessfulHanlder:({}){}", cp::obj_to_string(&i_sender_id), Json::serialize(cp::box_dictionary(Some(i_result.clone()))));
+        }
+        let total_seconds = (uc::DateTime::utc_now() - self.m().server_time_request_time).total_seconds();
+        if total_seconds > self.m().max_server_time_request_latency && self.m().server_time_request_count <= self.m().max_server_time_request_count {
+            if GameModel::is_test_mode() {
+                crate::info!("Getting server time delay is too long:{}", crate::engine::clr::f64_to_string(total_seconds));
+            }
+            self.sync_server_time_offset();
+            return;
+        }
+        self.m().server_time_request_count = 0;
+        let mut date_time_from_dict = GHTool::get_date_time_from_dict("server_time", i_result);
+        date_time_from_dict += uc::TimeSpan::from_seconds(total_seconds / 2.0);
+        let time_span = date_time_from_dict - uc::DateTime::utc_now();
+        self.pm().player_info().expect("NullReferenceException").update_device_time_offset(time_span);
+        self.m().last_time_elapsed_update_time = GameModel::instance().expect("NullReferenceException").get_current_utc_date_time();
+        if GameModel::is_test_mode() {
+            crate::info!("Got new time offset from server:{} ticks. Latency was:{}", time_span.ticks, crate::engine::clr::f64_to_string(total_seconds));
+        }
+        self.set_is_connected_to_gh_server(true);
     }
 
     // private void SyncServerTimeOffsetFailedHanlder(string iErrorCode, string iErrorMessage, Dictionary<string, object> iResult, object iSenderID)
@@ -1035,7 +1296,10 @@ impl GameModel {
     //     SetIsConnectedToGHServer(iIsConnected: false);
     // }
     pub fn sync_server_time_offset_failed_hanlder(self: &Gc<Self>, i_error_code: &str, i_error_message: &str, i_result: &mut uc::Dictionary<String, uc::Object>, i_sender_id: uc::Object) {
-        todo_port!("GameModel.SyncServerTimeOffsetFailedHanlder")
+        if GameModel::is_test_mode() {
+            crate::info!("GetServerTimeOffsetFailedHanlder:({}){}", i_error_code, i_error_message);
+        }
+        self.set_is_connected_to_gh_server(false);
     }
 
     // public bool HasInternet()
@@ -1047,7 +1311,11 @@ impl GameModel {
     //     return true;
     // }
     pub fn has_internet(self: &Gc<Self>) -> bool {
-        todo_port!("GameModel.HasInternet")
+        // NetworkReachability.NotReachable = 0.
+        if crate::engine::application::internet_reachability() == 0 {
+            return false;
+        }
+        true
     }
 
     // public static bool IsLowEndDevice()
@@ -1055,7 +1323,7 @@ impl GameModel {
     //     return false;
     // }
     pub fn is_low_end_device() -> bool {
-        todo_port!("GameModel.IsLowEndDevice")
+        false
     }
 
     // public void UnloadUnusedAssetSoon(float iDur)
@@ -1067,7 +1335,10 @@ impl GameModel {
     //     }
     // }
     pub fn unload_unused_asset_soon(self: &Gc<Self>, i_dur: f32) {
-        todo_port!("GameModel.UnloadUnusedAssetSoon")
+        if !self.m().will_unload_unused_asset_soon {
+        self.m().will_unload_unused_asset_soon = true;
+        coroutine::start_coroutine(&self.base, GameModel::unload_unused_asset_soon_action(self.clone(), i_dur));
+        }
     }
 
     // private IEnumerator UnloadUnusedAssetSoonAction(float iDur)
@@ -1077,7 +1348,9 @@ impl GameModel {
     //     willUnloadUnusedAssetSoon = false;
     // }
     pub async fn unload_unused_asset_soon_action(this: Gc<Self>, i_dur: f32) {
-        todo_port!("GameModel.UnloadUnusedAssetSoonAction")
+        coroutine::wait_seconds(1.0).await;
+        // PORT: Resources.UnloadUnusedAssets(); assets stay resident in this engine.
+        this.m().will_unload_unused_asset_soon = false;
     }
 
     // private void InitStaticVars(string iJSONString)
@@ -1101,7 +1374,24 @@ impl GameModel {
     //     }
     // }
     pub fn init_static_vars(self: &Gc<Self>, i_json_string: &str) {
-        todo_port!("GameModel.InitStaticVars")
+        GameModel::set_is_mute_game(false);
+        GameModel::set_the_boss_voice_volume(1.0);
+        GameModel::set_the_boss_talk_bubble_is_on(true);
+        GameModel::set_the_language(Language::English);
+        GameModel::set_allow_notification(true);
+        GameModel::set_allow_every_play_1(true);
+        GameModel::set_show_locked_customization_panel(true);
+        if i_json_string.len() > 0 {
+            if let Some(mut i_dictionary) = cp::as_dictionary(&Json::deserialize(i_json_string)) {
+                GameModel::set_is_mute_game(GHTool::get_bool_from_dict("isMuteGame", &mut i_dictionary));
+                GameModel::set_the_boss_voice_volume(GHTool::get_float_from_dict("theBossVoiceVolume", &mut i_dictionary));
+                GameModel::set_the_boss_talk_bubble_is_on(GHTool::get_bool_from_dict("theBossTalkBubbleIsOn", &mut i_dictionary));
+                GameModel::set_the_language(Language::from_i32(GHTool::get_int_from_dict("theLanguage", &mut i_dictionary)));
+                GameModel::set_allow_notification(GHTool::get_bool_from_dict("allowNotification", &mut i_dictionary));
+                GameModel::set_allow_every_play_1(GHTool::get_bool_from_dict("allowEveryPlay", &mut i_dictionary));
+                GameModel::set_show_locked_customization_panel(GHTool::get_bool_from_dict("showLockedCustomizationPanel", &mut i_dictionary));
+            }
+        }
     }
 
     // public string GetJSONString()
@@ -1117,7 +1407,15 @@ impl GameModel {
     //     return Json.Serialize(dictionary);
     // }
     pub fn get_json_string(self: &Gc<Self>) -> String {
-        todo_port!("GameModel.GetJSONString")
+        let mut dictionary: uc::Dictionary<String, uc::Object> = uc::Dictionary::new();
+        dictionary.set("isMuteGame".to_string(), cp::box_bool(GameModel::is_mute_game()));
+        dictionary.set("theBossVoiceVolume".to_string(), Some(std::rc::Rc::new(GameModel::the_boss_voice_volume())));
+        dictionary.set("theBossTalkBubbleIsOn".to_string(), cp::box_bool(GameModel::the_boss_talk_bubble_is_on()));
+        dictionary.set("theLanguage".to_string(), Some(std::rc::Rc::new(GameModel::the_language() as i32)));
+        dictionary.set("allowNotification".to_string(), cp::box_bool(GameModel::allow_notification()));
+        dictionary.set("allowEveryPlay".to_string(), cp::box_bool(GameModel::allow_every_play()));
+        dictionary.set("showLockedCustomizationPanel".to_string(), cp::box_bool(GameModel::show_locked_customization_panel()));
+        Json::serialize(cp::box_dictionary(Some(dictionary)))
     }
 
     // public void ChangeLanguage(Language iLanguage)
@@ -1130,7 +1428,11 @@ impl GameModel {
     //     }
     // }
     pub fn change_language(self: &Gc<Self>, i_language: Language) {
-        todo_port!("GameModel.ChangeLanguage")
+        crate::info!("{}", "----------- ".to_string() + &format!("{:?}", i_language).to_uppercase() + "----------------");
+        GameModel::set_the_language(i_language);
+        if let Some(d) = GameModel::changed_language_delegate() {
+            d(GameModel::the_language());
+        }
     }
 
     // public static void SetGameMuted(bool isMuted)
@@ -1155,7 +1457,18 @@ impl GameModel {
     //     SoundManager.instance.SetSoundMute(isMuted);
     // }
     pub fn set_game_muted(is_muted: bool) {
-        todo_port!("GameModel.SetGameMuted")
+        if GameModel::is_mute_game() {
+            crate::info!("{}", "Current = Muted ");
+        } else {
+            crate::info!("{}", "Current = Unmuted ");
+        }
+        GameModel::set_is_mute_game(is_muted);
+        if GameModel::is_mute_game() {
+            crate::info!("{}", "New Current = Muted ");
+        } else {
+            crate::info!("{}", "New Current = Unmuted ");
+        }
+        SoundManager::instance().expect("NullReferenceException").set_sound_mute(is_muted);
     }
 
     // public static void SetAllowNotifications(bool iEnabled)
@@ -1167,7 +1480,10 @@ impl GameModel {
     //     }
     // }
     pub fn set_allow_notifications(i_enabled: bool) {
-        todo_port!("GameModel.SetAllowNotifications")
+        GameModel::set_allow_notification(i_enabled);
+        if !GameModel::allow_notification() {
+            GHTool::cancel_all_local_notifications();
+        }
     }
 
     // public static void SetAllowEveryPlay(bool iEnabled)
@@ -1178,7 +1494,7 @@ impl GameModel {
     //     }
     // }
     pub fn set_allow_every_play(i_enabled: bool) {
-        todo_port!("GameModel.SetAllowEveryPlay")
+        GameModel::set_allow_every_play_1(i_enabled);
     }
 
     // public static void SetBossVoiceVolume(float iVolume)
@@ -1190,7 +1506,10 @@ impl GameModel {
     //     }
     // }
     pub fn set_boss_voice_volume(i_volume: f32) {
-        todo_port!("GameModel.SetBossVoiceVolume")
+        GameModel::set_the_boss_voice_volume(i_volume);
+        if i_volume >= 0.25 {
+            GameModel::set_the_boss_voice_volume(0.25);
+        }
     }
 
     // public static void SetBossTalkBubble(bool iIsOn)
@@ -1198,7 +1517,7 @@ impl GameModel {
     //     theBossTalkBubbleIsOn = iIsOn;
     // }
     pub fn set_boss_talk_bubble(i_is_on: bool) {
-        todo_port!("GameModel.SetBossTalkBubble")
+        GameModel::set_the_boss_talk_bubble_is_on(i_is_on);
     }
 
     // public bool CanDoBlood()
@@ -1215,7 +1534,14 @@ impl GameModel {
     //     return result;
     // }
     pub fn can_do_blood(self: &Gc<Self>) -> bool {
-        todo_port!("GameModel.CanDoBlood")
+        let mut result = true;
+        if GameModel::instance().expect("NullReferenceException").server_vars().expect("NullReferenceException").is_in_review {
+        result = false;
+        }
+        if self.pm().player_info().expect("NullReferenceException").get_level() < self.server_vars().expect("NullReferenceException").min_level_to_show_blood {
+        result = false;
+        }
+        result
     }
 
     // private void InitEnumIDArrays()
@@ -1231,32 +1557,35 @@ impl GameModel {
     //     values3.CopyTo(allStageIDs, 0);
     // }
     pub fn init_enum_id_arrays(self: &Gc<Self>) {
-        todo_port!("GameModel.InitEnumIDArrays")
+        // Enum.GetValues(...).CopyTo(new T[COUNT], 0): the enum values in order, sized to the GHConst count.
+        self.set_all_weapon_i_ds((0..GHConst::weapon_id_count()).map(WeaponID::from_i32).collect());
+        self.set_all_weapon_part_i_ds((0..GHConst::weapon_part_id_count()).map(WeaponPartID::from_i32).collect());
+        self.set_all_stage_i_ds((0..GHConst::stage_id_count()).map(StageID::from_i32).collect());
     }
 
     // => sharedInstance
     pub fn instance() -> Option<Gc<GameModel>> {
-        todo_port!("GameModel.instance.get")
+        GameModel::shared_instance()
     }
 
     // => isMuteGame
     pub fn game_muted() -> bool {
-        todo_port!("GameModel.gameMuted.get")
+        GameModel::is_mute_game()
     }
 
     // => theBossVoiceVolume
     pub fn boss_voice_volume() -> f32 {
-        todo_port!("GameModel.bossVoiceVolume.get")
+        GameModel::the_boss_voice_volume()
     }
 
     // => theBossTalkBubbleIsOn
     pub fn boss_talk_bubble_is_on() -> bool {
-        todo_port!("GameModel.bossTalkBubbleIsOn.get")
+        GameModel::the_boss_talk_bubble_is_on()
     }
 
     // => theLanguage
     pub fn language() -> Language {
-        todo_port!("GameModel.language.get")
+        GameModel::the_language()
     }
 
     pub fn allow_notification() -> bool {

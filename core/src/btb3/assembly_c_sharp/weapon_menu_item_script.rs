@@ -28,6 +28,18 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::engine::audio::AudioClip;
+use crate::btb2::compat_q4 as q;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::hud::HUD;
+use crate::btb3::assembly_c_sharp::localization::Localization;
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_INPUT_EVENT;
+use crate::btb3::assembly_c_sharp::tk2d_base_sprite::{tk2dBaseSprite, tk2dBaseSpriteVirtual};
+use crate::engine::clr;
+use crate::engine::{coroutine, Quat};
 
 // ==================================================================== WeaponMenuItemScript
 /// C# MonoBehaviour `WeaponMenuItemScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\WeaponMenuItemScript.cs:5).
@@ -256,7 +268,11 @@ impl WeaponMenuItemScript {
     //     }
     // }
     pub fn weapon_menu_item_handler(self: &Gc<Self>, ptr: &mut POINTER_INFO) {
-        todo_port!("WeaponMenuItemScript.WeaponMenuItemHandler")
+        if ptr.evt == POINTER_INFO_INPUT_EVENT::TAP {
+            if let Some(d) = self.weapon_menu_item_clicked_delegate.clone() {
+                d(self.weapon_id);
+            }
+        }
     }
 
     // private void UpdatedWeaponLevelHandler(WeaponLevel iWeaponLevel)
@@ -334,7 +350,7 @@ impl WeaponMenuItemScript {
     //     UpdatedWeaponPartCountHandler(iWeaponPartID);
     // }
     pub fn update_assembling_icon(self: &Gc<Self>, i_weapon_part_id: WeaponPartID) {
-        todo_port!("WeaponMenuItemScript.UpdateAssemblingIcon")
+        self.updated_weapon_part_count_handler(i_weapon_part_id);
     }
 
     // public void ShowUpgradeCost()
@@ -356,7 +372,10 @@ impl WeaponMenuItemScript {
     //     costIcon.color = COLOR_TRANSPARENT;
     // }
     pub fn hide_upgrade_cost(self: &Gc<Self>) {
-        todo_port!("WeaponMenuItemScript.HideUpgradeCost")
+        self.cost_label.clone().expect("costLabel").set_text(String::new());
+        let cost_icon = self.cost_icon.clone().expect("costIcon");
+        GHTool::change_sprite(Some(cost_icon.tk2d_base_sprite().base.game_object()), &self.coin_icon);
+        tk2dBaseSprite::set_color(&cost_icon, self.color_transparent);
     }
 
     // public void ShowUpgradeIcon()
@@ -364,7 +383,7 @@ impl WeaponMenuItemScript {
     //     upgradeIcon.color = COLOR_ORIGINAL;
     // }
     pub fn show_upgrade_icon(self: &Gc<Self>) {
-        todo_port!("WeaponMenuItemScript.ShowUpgradeIcon")
+        tk2dBaseSprite::set_color(self.upgrade_icon.as_ref().expect("upgradeIcon"), self.color_original);
     }
 
     // public void HideUpgradeIcon()
@@ -372,7 +391,7 @@ impl WeaponMenuItemScript {
     //     upgradeIcon.color = COLOR_TRANSPARENT;
     // }
     pub fn hide_upgrade_icon(self: &Gc<Self>) {
-        todo_port!("WeaponMenuItemScript.HideUpgradeIcon")
+        tk2dBaseSprite::set_color(self.upgrade_icon.as_ref().expect("upgradeIcon"), self.color_transparent);
     }
 
     // public void ShowWeaponMaxedIcon()
@@ -383,7 +402,11 @@ impl WeaponMenuItemScript {
     //     costLabel.Text = string.Empty;
     // }
     pub fn show_weapon_maxed_icon(self: &Gc<Self>) {
-        todo_port!("WeaponMenuItemScript.ShowWeaponMaxedIcon")
+        let weapon_level_icon = self.weapon_level_icon.clone().expect("weaponLevelIcon");
+        GHTool::change_sprite(Some(weapon_level_icon.tk2d_base_sprite().base.game_object()), &self.upgrade_icon_1);
+        tk2dBaseSprite::set_color(&weapon_level_icon, self.color_original);
+        tk2dBaseSprite::set_color(self.cost_icon.as_ref().expect("costIcon"), self.color_transparent);
+        self.cost_label.clone().expect("costLabel").set_text(String::new());
     }
 
     // public void ShowNewWeaponIcon()
@@ -412,7 +435,9 @@ impl WeaponMenuItemScript {
     //     }
     // }
     pub fn hide_new_weapon_icon(self: &Gc<Self>) {
-        todo_port!("WeaponMenuItemScript.HideNewWeaponIcon")
+        if q::alive(&self.new_weapon_icon_go) {
+            q::destroy(&self.new_weapon_icon_go);
+        }
     }
 
     // public void PlayWeaponBoughtAnimation()
@@ -470,7 +495,10 @@ impl WeaponMenuItemScript {
     //     }
     // }
     pub fn start_pulsate_new_weapon_icon(self: &Gc<Self>) {
-        todo_port!("WeaponMenuItemScript.StartPulsateNewWeaponIcon")
+        if q::alive(&self.new_weapon_icon_go) {
+            q::stop_named(&self.base, "PulsateNewWeaponIcon");
+            q::start_named(&self.base, "PulsateNewWeaponIcon", WeaponMenuItemScript::pulsate_new_weapon_icon(self.clone()));
+        }
     }
 
     // private IEnumerator PulsateNewWeaponIcon()
@@ -498,7 +526,10 @@ impl WeaponMenuItemScript {
     //     }
     // }
     pub async fn pulsate_new_weapon_icon(this: Gc<Self>) {
-        todo_port!("WeaponMenuItemScript.PulsateNewWeaponIcon")
+        if q::alive(&this.new_weapon_icon_go) {
+            q::stop_named(&this.base, "PulsateNewWeaponIcon");
+            q::start_named(&this.base, "PulsateNewWeaponIcon", WeaponMenuItemScript::pulsate_new_weapon_icon(this.clone()));
+        }
     }
 
     // private void UpdateLanguage(Language iLanguage)

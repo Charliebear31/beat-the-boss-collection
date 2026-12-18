@@ -96,7 +96,9 @@ impl tk2dTiledSprite {
     //     }
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("tk2dTiledSprite.OnDestroy")
+        if crate::btb2::compat_q20::mesh_alive(&self.mesh) {
+            self.mesh.as_ref().unwrap().m().destroy();
+        }
     }
 
     // protected new void SetColors(Color32[] dest)
@@ -105,7 +107,13 @@ impl tk2dTiledSprite {
     //     tk2dSpriteGeomGen.SetSpriteColors(dest, 0, numVertices, _color, collectionInst.premultipliedAlpha);
     // }
     pub fn set_colors(self: &Gc<Self>, dest: &mut Vec<uc::Color32>) {
-        todo_port!("tk2dTiledSprite.SetColors")
+        use crate::btb3::assembly_c_sharp::tk2d_sprite_geom_gen::tk2dSpriteGeomGen;
+        let s = self.m();
+        let mut num_vertices = 0;
+        let mut _num_indices = 0;
+        tk2dSpriteGeomGen::get_tiled_sprite_geom_desc(&mut num_vertices, &mut _num_indices, tk2dBaseSprite::current_sprite(self), self.dimensions());
+        let premul = s.base_class.collection_inst.as_ref().expect("NullReferenceException: collectionInst").premultiplied_alpha;
+        tk2dSpriteGeomGen::set_sprite_colors(dest, 0, num_vertices, s.base_class._color, premul);
     }
 
     // protected void UpdateColorsImpl()
@@ -119,7 +127,15 @@ impl tk2dTiledSprite {
     //     mesh.colors32 = meshColors;
     // }
     pub fn update_colors_impl(self: &Gc<Self>) {
-        todo_port!("tk2dTiledSprite.UpdateColorsImpl")
+        let s = self.m();
+        if s.mesh_colors.len() == 0 {
+            <Self as tk2dBaseSpriteVirtual>::build(self.clone());
+            return;
+        }
+        let mut mc = std::mem::take(&mut s.mesh_colors);
+        self.set_colors(&mut mc);
+        s.mesh_colors = mc;
+        crate::btb2::compat_q20::mesh_set_colors32(s.mesh.as_ref().expect("NullReferenceException: mesh"), &s.mesh_colors);
     }
 
     // protected void UpdateGeometryImpl()
@@ -127,7 +143,7 @@ impl tk2dTiledSprite {
     //     Build();
     // }
     pub fn update_geometry_impl(self: &Gc<Self>) {
-        todo_port!("tk2dTiledSprite.UpdateGeometryImpl")
+        <Self as tk2dBaseSpriteVirtual>::build(self.clone());
     }
 
     // get
@@ -135,7 +151,7 @@ impl tk2dTiledSprite {
     //     return _dimensions;
     // }
     pub fn dimensions(self: &Gc<Self>) -> Vec2 {
-        todo_port!("tk2dTiledSprite.dimensions.get")
+        self._dimensions
     }
 
     // set
@@ -148,7 +164,11 @@ impl tk2dTiledSprite {
     //     }
     // }
     pub fn set_dimensions(self: &Gc<Self>, value: Vec2) {
-        todo_port!("tk2dTiledSprite.dimensions.set")
+        if !crate::btb2::compat_q20::v2_eq(value, self._dimensions) {
+            self.m()._dimensions = value;
+            self.clone().update_vertices();
+            self.clone().update_collider();
+        }
     }
 
     // get
@@ -156,7 +176,7 @@ impl tk2dTiledSprite {
     //     return _anchor;
     // }
     pub fn anchor(self: &Gc<Self>) -> tk2dBaseSprite_Anchor {
-        todo_port!("tk2dTiledSprite.anchor.get")
+        self._anchor
     }
 
     // set
@@ -169,7 +189,11 @@ impl tk2dTiledSprite {
     //     }
     // }
     pub fn set_anchor(self: &Gc<Self>, value: tk2dBaseSprite_Anchor) {
-        todo_port!("tk2dTiledSprite.anchor.set")
+        if value != self._anchor {
+            self.m()._anchor = value;
+            self.clone().update_vertices();
+            self.clone().update_collider();
+        }
     }
 
     // get
@@ -177,7 +201,7 @@ impl tk2dTiledSprite {
     //     return _createBoxCollider;
     // }
     pub fn create_box_collider(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dTiledSprite.CreateBoxCollider.get")
+        self._create_box_collider
     }
 
     // set
@@ -189,7 +213,10 @@ impl tk2dTiledSprite {
     //     }
     // }
     pub fn set_create_box_collider(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dTiledSprite.CreateBoxCollider.set")
+        if self._create_box_collider != value {
+            self.m()._create_box_collider = value;
+            self.clone().update_collider();
+        }
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -284,7 +311,7 @@ impl tk2dBaseSpriteVirtual for tk2dTiledSprite {
     //     UpdateGeometryImpl();
     // }
     fn update_geometry(self: Gc<Self>) {
-        todo_port!("tk2dTiledSprite.UpdateGeometry")
+        self.update_geometry_impl();
     }
 
     // protected override void UpdateColors()
@@ -292,7 +319,7 @@ impl tk2dBaseSpriteVirtual for tk2dTiledSprite {
     //     UpdateColorsImpl();
     // }
     fn update_colors(self: Gc<Self>) {
-        todo_port!("tk2dTiledSprite.UpdateColors")
+        self.update_colors_impl();
     }
 
     // protected override void UpdateVertices()
@@ -300,7 +327,7 @@ impl tk2dBaseSpriteVirtual for tk2dTiledSprite {
     //     UpdateGeometryImpl();
     // }
     fn update_vertices(self: Gc<Self>) {
-        todo_port!("tk2dTiledSprite.UpdateVertices")
+        self.update_geometry_impl();
     }
 
     // protected override void UpdateCollider()
@@ -332,7 +359,7 @@ impl tk2dBaseSpriteVirtual for tk2dTiledSprite {
     //     UpdateCollider();
     // }
     fn create_collider(self: Gc<Self>) {
-        todo_port!("tk2dTiledSprite.CreateCollider")
+        self.update_collider();
     }
 
     // protected override void UpdateMaterial()
@@ -352,7 +379,7 @@ impl tk2dBaseSpriteVirtual for tk2dTiledSprite {
     //     return 16;
     // }
     fn get_current_vertex_count(self: Gc<Self>) -> i32 {
-        todo_port!("tk2dTiledSprite.GetCurrentVertexCount")
+        16
     }
 
     // public override void ReshapeBounds(Vector3 dMin, Vector3 dMax)
@@ -414,7 +441,46 @@ impl tk2dBaseSpriteVirtual for tk2dTiledSprite {
     //     dimensions = new Vector2(_dimensions.x * vector4.x, _dimensions.y * vector4.y);
     // }
     fn reshape_bounds(self: Gc<Self>, d_min: Vec3, d_max: Vec3) {
-        todo_port!("tk2dTiledSprite.ReshapeBounds")
+        use crate::btb2::compat_q20::approximately;
+        let s = self.m();
+        let mut d_min = d_min;
+        let num = 0.1f32;
+        let current_sprite = tk2dBaseSprite::current_sprite(&self).expect("NullReferenceException: CurrentSprite");
+        let vector = Vec2::new(s._dimensions.x * current_sprite.texel_size.x, s._dimensions.y * current_sprite.texel_size.y);
+        let sc = s.base_class._scale;
+        let vector2 = Vec3::new(vector.x * sc.x, vector.y * sc.y, 0.0);
+        let mut zero = Vec3::ZERO;
+        match s._anchor {
+            tk2dBaseSprite_Anchor::LowerLeft => zero = Vec3::new(0.0, 0.0, 0.0),
+            tk2dBaseSprite_Anchor::LowerCenter => zero = Vec3::new(0.5, 0.0, 0.0),
+            tk2dBaseSprite_Anchor::LowerRight => zero = Vec3::new(1.0, 0.0, 0.0),
+            tk2dBaseSprite_Anchor::MiddleLeft => zero = Vec3::new(0.0, 0.5, 0.0),
+            tk2dBaseSprite_Anchor::MiddleCenter => zero = Vec3::new(0.5, 0.5, 0.0),
+            tk2dBaseSprite_Anchor::MiddleRight => zero = Vec3::new(1.0, 0.5, 0.0),
+            tk2dBaseSprite_Anchor::UpperLeft => zero = Vec3::new(0.0, 1.0, 0.0),
+            tk2dBaseSprite_Anchor::UpperCenter => zero = Vec3::new(0.5, 1.0, 0.0),
+            tk2dBaseSprite_Anchor::UpperRight => zero = Vec3::new(1.0, 1.0, 0.0),
+        }
+        zero = (zero * vector2) * -1.0;
+        let mut vector3 = vector2 + d_max - d_min;
+        vector3.x /= vector.x;
+        vector3.y /= vector.y;
+        if (vector.x * vector3.x).abs() < current_sprite.texel_size.x * num && vector3.x.abs() < sc.x.abs() {
+            d_min.x = 0.0;
+            vector3.x = sc.x;
+        }
+        if (vector.y * vector3.y).abs() < current_sprite.texel_size.y * num && vector3.y.abs() < sc.y.abs() {
+            d_min.y = 0.0;
+            vector3.y = sc.y;
+        }
+        let vector4 = Vec2::new(if !approximately(sc.x, 0.0) { vector3.x / sc.x } else { 0.0 }, if !approximately(sc.y, 0.0) { vector3.y / sc.y } else { 0.0 });
+        let vector5 = Vec3::new(zero.x * vector4.x, zero.y * vector4.y, 0.0);
+        let mut position = d_min + zero - vector5;
+        position.z = 0.0;
+        let tr = s.base_class.base.transform();
+        let p = tr.transform_point(position);
+        tr.m().set_position(p);
+        self.set_dimensions(Vec2::new(s._dimensions.x * vector4.x, s._dimensions.y * vector4.y));
     }
 }
 

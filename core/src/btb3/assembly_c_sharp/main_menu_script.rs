@@ -208,14 +208,17 @@ impl Default for MainMenuScript {
             boss_tab_label: Default::default(),
             store_tab_label: Default::default(),
             // PORT: init new UIScrollList[GHConst.WEAPON_CATEGORY_COUNT]
-            weapon_scroll_list: Default::default(),
+            // PORT: C# `new UIScrollList[WEAPON_CATEGORY_COUNT]` (skelgen dropped the non-literal size).
+            weapon_scroll_list: vec![None; crate::btb3::assembly_c_sharp::gh_const::GHConst::weapon_category_count().max(0) as usize],
             // PORT: init new UIScrollList[GHConst.CUSTOMIZE_BOSS_CATEGORY_COUNT]
-            customize_boss_scroll_list: Default::default(),
+            // PORT: C# `new UIScrollList[CUSTOMIZE_BOSS_CATEGORY_COUNT]` (skelgen dropped the non-literal size).
+            customize_boss_scroll_list: vec![None; crate::btb3::assembly_c_sharp::gh_const::GHConst::customize_boss_category_count().max(0) as usize],
             boss_scroll_list: Default::default(),
             stage_scroll_list: Default::default(),
             bank_scroll_list: Default::default(),
             // PORT: init new WeaponMenuItemScript[GHConst.WEAPON_ID_COUNT]
-            weapon_menu_items: Default::default(),
+            // PORT: C# `new WeaponMenuItemScript[WEAPON_ID_COUNT]` (skelgen dropped the non-literal size).
+            weapon_menu_items: vec![None; crate::btb3::assembly_c_sharp::gh_const::GHConst::weapon_id_count().max(0) as usize],
             current_weapon_category: Default::default(),
             reset_button: Default::default(),
             upgrade_weapon_button: Default::default(),
@@ -225,11 +228,14 @@ impl Default for MainMenuScript {
             customize_weapon_button_text: Default::default(),
             customize_weapon_not_editable_sprite: Default::default(),
             // PORT: init new tk2dButton[GHConst.WEAPON_CATEGORY_COUNT]
-            weapon_category_button: Default::default(),
+            // PORT: C# `new tk2dButton[WEAPON_CATEGORY_COUNT]` (skelgen dropped the non-literal size).
+            weapon_category_button: vec![None; crate::btb3::assembly_c_sharp::gh_const::GHConst::weapon_category_count().max(0) as usize],
             // PORT: init new tk2dSprite[GHConst.WEAPON_CATEGORY_COUNT]
-            weapon_category_new_sprite: Default::default(),
+            // PORT: C# `new tk2dSprite[WEAPON_CATEGORY_COUNT]` (skelgen dropped the non-literal size).
+            weapon_category_new_sprite: vec![None; crate::btb3::assembly_c_sharp::gh_const::GHConst::weapon_category_count().max(0) as usize],
             // PORT: init new EnumWeaponCategory[GHConst.WEAPON_CATEGORY_COUNT]
-            enum_weapon_category: Default::default(),
+            // PORT: C# `new EnumWeaponCategory[WEAPON_CATEGORY_COUNT]` (skelgen dropped the non-literal size).
+            enum_weapon_category: vec![None; crate::btb3::assembly_c_sharp::gh_const::GHConst::weapon_category_count().max(0) as usize],
             boss_menu_items: Default::default(),
             menu_boss_index: Default::default(),
             current_add_boss_menu_item: Default::default(),
@@ -238,11 +244,13 @@ impl Default for MainMenuScript {
             customize_boss_button_text: Default::default(),
             customize_boss_not_editable_sprite: Default::default(),
             // PORT: init new StageMenuItemScript[GHConst.STAGE_ID_COUNT]
-            stage_menu_items: Default::default(),
+            // PORT: C# `new StageMenuItemScript[STAGE_ID_COUNT]` (skelgen dropped the non-literal size).
+            stage_menu_items: vec![None; crate::btb3::assembly_c_sharp::gh_const::GHConst::stage_id_count().max(0) as usize],
             store_coin_pos: Vec3::new(-0.29, 0.0, -0.3),
             store_diamond_pos: Vec3::new(0.29, 0.0, -0.3),
             // PORT: init new BankMenuItemScript[GHConst.BANK_ITEM_ID_COUNT]
-            bank_menu_items: Default::default(),
+            // PORT: C# `new BankMenuItemScript[BANK_ITEM_ID_COUNT]` (skelgen dropped the non-literal size).
+            bank_menu_items: vec![None; crate::btb3::assembly_c_sharp::gh_const::GHConst::bank_item_id_count().max(0) as usize],
             crown_boss_button: Default::default(),
             instant_crown_boss_info1_text: Default::default(),
             instant_crown_boss_info2_text: Default::default(),
@@ -269,9 +277,11 @@ impl Default for MainMenuScript {
             // PORT: init new List<BossCustomizationMenuItemScript>[GHConst.CUSTOMIZE_BOSS_CATEGORY_COUNT]
             boss_customization_menu_items: Default::default(),
             // PORT: init new tk2dButton[GHConst.CUSTOMIZE_BOSS_CATEGORY_COUNT]
-            boss_customization_category_button: Default::default(),
+            // PORT: C# `new tk2dButton[CUSTOMIZE_BOSS_CATEGORY_COUNT]` (skelgen dropped the non-literal size).
+            boss_customization_category_button: vec![None; crate::btb3::assembly_c_sharp::gh_const::GHConst::customize_boss_category_count().max(0) as usize],
             // PORT: init new tk2dSprite[GHConst.CUSTOMIZE_BOSS_CATEGORY_COUNT]
-            customization_category_new_sprite: Default::default(),
+            // PORT: C# `new tk2dSprite[CUSTOMIZE_BOSS_CATEGORY_COUNT]` (skelgen dropped the non-literal size).
+            customization_category_new_sprite: vec![None; crate::btb3::assembly_c_sharp::gh_const::GHConst::customize_boss_category_count().max(0) as usize],
             current_boss_customization_category: Default::default(),
             selected_item: Default::default(),
             equipped_item: Default::default(),

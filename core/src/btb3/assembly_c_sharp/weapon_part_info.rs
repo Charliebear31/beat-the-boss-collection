@@ -4,6 +4,8 @@
 use crate::btb3::unity_compat as uc;
 use crate::btb3::assembly_c_sharp::weapon_part_id::WeaponPartID;
 use crate::engine::Gc;
+use crate::btb3::compat_q23::gm;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
 
 // ==================================================================== WeaponPartInfo
 /// C# class `WeaponPartInfo` (Assembly-CSharp\WeaponPartInfo.cs:1).
@@ -60,7 +62,16 @@ impl WeaponPartInfo {
     //     this.count = count;
     // }
     pub fn new(i_weapon_part_id: WeaponPartID, i_cost_diamond: f32, i_sell_price: f32, i_name: &mut Vec<String>, count: i32) -> Gc<Self> {
-        let this = Gc::new(Self::default()); todo_port!(void "WeaponPartInfo..ctor"); this
+        let this = Gc::new(Self::default());
+        {
+            let s = this.m();
+            s.bk_weapon_part_id = i_weapon_part_id;
+            s.cost_diamond = i_cost_diamond;
+            s.bk_sell_price = i_sell_price;
+            s.display_name = i_name.clone();
+            s.bk_count = count;
+        }
+        this
     }
 
     // public float GetWeaponPartDiamondWeight()
@@ -72,7 +83,10 @@ impl WeaponPartInfo {
     //     return costDiamond;
     // }
     pub fn get_weapon_part_diamond_weight(self: &Gc<Self>) -> f32 {
-        todo_port!("WeaponPartInfo.GetWeaponPartDiamondWeight")
+        if self.bk_weapon_part_id == WeaponPartID::JoeBadge {
+            return gm().server_vars().expect("NullReferenceException").joe_badge_diamond_cost as f32;
+        }
+        self.cost_diamond
     }
 
     // public float GetWeaponPartDiamondCost()
@@ -84,7 +98,10 @@ impl WeaponPartInfo {
     //     return costDiamond;
     // }
     pub fn get_weapon_part_diamond_cost(self: &Gc<Self>) -> f32 {
-        todo_port!("WeaponPartInfo.GetWeaponPartDiamondCost")
+        if self.bk_weapon_part_id == WeaponPartID::JoeBadge {
+            return gm().server_vars().expect("NullReferenceException").joe_badge_diamond_cost as f32;
+        }
+        self.cost_diamond
     }
 
     // public void UpdateCountByOffset(int iOffset)
@@ -103,7 +120,16 @@ impl WeaponPartInfo {
     //     }
     // }
     pub fn update_count_by_offset(self: &Gc<Self>, i_offset: i32) {
-        todo_port!("WeaponPartInfo.UpdateCountByOffset")
+        self.m().bk_count += i_offset;
+        if let Some(d) = WeaponPartInfo::weapon_part_count_changed_delegate() {
+            d(self.bk_weapon_part_id, self.bk_count);
+        }
+        if i_offset > 0 {
+            let pi = gm().player_model().expect("NullReferenceException").player_info().expect("NullReferenceException");
+            for _ in 0..i_offset {
+                pi.increment_total_weapon_part_collected();
+            }
+        }
     }
 
     // public void SetDropChance(float iDropChance)
@@ -111,7 +137,7 @@ impl WeaponPartInfo {
     //     dropChance = iDropChance;
     // }
     pub fn set_drop_chance(self: &Gc<Self>, i_drop_chance: f32) {
-        todo_port!("WeaponPartInfo.SetDropChance")
+        self.m().bk_drop_chance = i_drop_chance;
     }
 
     // public string GetDisplayName()
@@ -119,7 +145,7 @@ impl WeaponPartInfo {
     //     return displayName[(int)GameModel.language];
     // }
     pub fn get_display_name(self: &Gc<Self>) -> String {
-        todo_port!("WeaponPartInfo.GetDisplayName")
+        self.display_name[GameModel::language() as i32 as usize].clone()
     }
 
     pub fn weapon_part_id(self: &Gc<Self>) -> WeaponPartID {

@@ -14,6 +14,9 @@ use crate::btb3::assembly_c_sharp::sprite_root::SpriteRootVirtual;
 use crate::engine::Gc;
 use crate::engine::Vec4;
 use crate::engine::scene::GameObject;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q7 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
 
 // ==================================================================== FadeSpriteAlpha
 /// C# class `FadeSpriteAlpha : EZAnimation` (Assembly-CSharp\FadeSpriteAlpha.cs:3).
@@ -75,7 +78,8 @@ impl FadeSpriteAlpha {
     //     Start(sprt, mode, sprt.color, dest, interp, dur, delay, startDel, del);
     // }
     pub fn start_1(self: &Gc<Self>, sprt: Option<Gc<dyn SpriteRootVirtual>>, mode: EZAnimation_ANIM_MODE, dest: Vec4, interp: EZAnimation_Interpolator, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("FadeSpriteAlpha.Start")
+        let c = sprt.as_ref().expect("sprt").sprite_root().color;
+        self.start_2(sprt, mode, c, dest, interp, dur, delay, start_del, del);
     }
 
     // public void Start(SpriteRoot sprt, ANIM_MODE mode, Color begin, Color dest, Interpolator interp, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -140,7 +144,7 @@ impl EZAnimationVirtual for FadeSpriteAlpha {
     //     return sprite;
     // }
     fn get_subject(self: Gc<Self>) -> uc::Object {
-        todo_port!("FadeSpriteAlpha.GetSubject")
+        self.sprite.clone().map(|g| g.into_any_rc())
     }
 
     // public override void _end()
@@ -164,7 +168,11 @@ impl EZAnimationVirtual for FadeSpriteAlpha {
     //     }
     // }
     fn loop_reset(self: Gc<Self>) {
-        todo_port!("FadeSpriteAlpha.LoopReset")
+        let s = self.m();
+        if EZAnimation::mode(&self) == EZAnimation_ANIM_MODE::By && !s.base_class.restart_on_repeat {
+            s.start = s.end;
+            s.end = s.start + s.delta;
+        }
     }
 
     // protected override void WaitDone()

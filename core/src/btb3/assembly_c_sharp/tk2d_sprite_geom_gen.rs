@@ -68,7 +68,16 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn set_sprite_colors(dest: &mut Vec<uc::Color32>, offset: i32, num_vertices: i32, c: Vec4, premul_alpha: bool) {
-        todo_port!("tk2dSpriteGeomGen.SetSpriteColors")
+        let mut c = c;
+        if premul_alpha {
+            c.x *= c.w;
+            c.y *= c.w;
+            c.z *= c.w;
+        }
+        let color = crate::btb2::compat_q19::color32_from(c);
+        for i in 0..num_vertices {
+            dest[(offset + i) as usize] = color;
+        }
     }
 
     // public static Vector2 GetAnchorOffset(tk2dBaseSprite.Anchor anchor, float width, float height)
@@ -103,7 +112,27 @@ impl tk2dSpriteGeomGen {
     //     return zero;
     // }
     pub fn get_anchor_offset(anchor: tk2dBaseSprite_Anchor, width: f32, height: f32) -> Vec2 {
-        todo_port!("tk2dSpriteGeomGen.GetAnchorOffset")
+        use tk2dBaseSprite_Anchor as A;
+        let mut zero = Vec2::ZERO;
+        match anchor {
+            A::LowerCenter | A::MiddleCenter | A::UpperCenter => {
+                zero.x = ((width / 2.0) as i32) as f32;
+            }
+            A::LowerRight | A::MiddleRight | A::UpperRight => {
+                zero.x = (width as i32) as f32;
+            }
+            _ => {}
+        }
+        match anchor {
+            A::MiddleLeft | A::MiddleCenter | A::MiddleRight => {
+                zero.y = ((height / 2.0) as i32) as f32;
+            }
+            A::LowerLeft | A::LowerCenter | A::LowerRight => {
+                zero.y = (height as i32) as f32;
+            }
+            _ => {}
+        }
+        zero
     }
 
     // public static void GetSpriteGeomDesc(out int numVertices, out int numIndices, tk2dSpriteDefinition spriteDef)
@@ -112,7 +141,9 @@ impl tk2dSpriteGeomGen {
     //     numIndices = spriteDef.indices.Length;
     // }
     pub fn get_sprite_geom_desc(num_vertices: &mut i32, num_indices: &mut i32, sprite_def: Option<Gc<tk2dSpriteDefinition>>) {
-        todo_port!("tk2dSpriteGeomGen.GetSpriteGeomDesc")
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        *num_vertices = sprite_def.positions.len() as i32;
+        *num_indices = sprite_def.indices.len() as i32;
     }
 
     // public static void SetSpriteGeom(Vector3[] pos, Vector2[] uv, Vector3[] norm, Vector4[] tang, int offset, tk2dSpriteDefinition spriteDef, Vector3 scale)
@@ -145,7 +176,27 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn set_sprite_geom(pos: &mut Vec<Vec3>, uv: &mut Vec<Vec2>, norm: &mut Vec<Vec3>, tang: &mut Vec<Vec4>, offset: i32, sprite_def: Option<Gc<tk2dSpriteDefinition>>, scale: Vec3) {
-        todo_port!("tk2dSpriteGeomGen.SetSpriteGeom")
+        use crate::btb2::compat_q19::v3_scale;
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        let offset = offset as usize;
+        for i in 0..sprite_def.positions.len() {
+            pos[offset + i] = v3_scale(sprite_def.positions[i], scale);
+        }
+        for j in 0..sprite_def.uvs.len() {
+            uv[offset + j] = sprite_def.uvs[j];
+        }
+        // PORT: `norm != null` / `tang != null`: a null array is an empty Vec here; the definition arrays are
+        // copied only when the destination has room (an empty destination stands for null).
+        if !norm.is_empty() {
+            for k in 0..sprite_def.normals.len() {
+                norm[offset + k] = sprite_def.normals[k];
+            }
+        }
+        if !tang.is_empty() {
+            for l in 0..sprite_def.tangents.len() {
+                tang[offset + l] = sprite_def.tangents[l];
+            }
+        }
     }
 
     // public static void SetSpriteIndices(int[] indices, int offset, int vStart, tk2dSpriteDefinition spriteDef)
@@ -156,7 +207,10 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn set_sprite_indices(indices: &mut Vec<i32>, offset: i32, v_start: i32, sprite_def: Option<Gc<tk2dSpriteDefinition>>) {
-        todo_port!("tk2dSpriteGeomGen.SetSpriteIndices")
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        for i in 0..sprite_def.indices.len() {
+            indices[offset as usize + i] = v_start + sprite_def.indices[i];
+        }
     }
 
     // public static void GetClippedSpriteGeomDesc(out int numVertices, out int numIndices, tk2dSpriteDefinition spriteDef)
@@ -173,7 +227,14 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn get_clipped_sprite_geom_desc(num_vertices: &mut i32, num_indices: &mut i32, sprite_def: Option<Gc<tk2dSpriteDefinition>>) {
-        todo_port!("tk2dSpriteGeomGen.GetClippedSpriteGeomDesc")
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        if sprite_def.positions.len() == 4 {
+            *num_vertices = 4;
+            *num_indices = 6;
+        } else {
+            *num_vertices = 0;
+            *num_indices = 0;
+        }
     }
 
     // public static void SetClippedSpriteGeom(Vector3[] pos, Vector2[] uv, int offset, out Vector3 boundsCenter, out Vector3 boundsExtents, tk2dSpriteDefinition spriteDef, Vector3 scale, Vector2 clipBottomLeft, Vector2 clipTopRight, float colliderOffsetZ, float colliderExtentZ)
@@ -252,7 +313,61 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn set_clipped_sprite_geom(pos: &mut Vec<Vec3>, uv: &mut Vec<Vec2>, offset: i32, bounds_center: &mut Vec3, bounds_extents: &mut Vec3, sprite_def: Option<Gc<tk2dSpriteDefinition>>, scale: Vec3, clip_bottom_left: Vec2, clip_top_right: Vec2, collider_offset_z: f32, collider_extent_z: f32) {
-        todo_port!("tk2dSpriteGeomGen.SetClippedSpriteGeom")
+        use crate::btb3::assembly_c_sharp::tk2d_sprite_definition::tk2dSpriteDefinition_FlipMode as FlipMode;
+        use crate::engine::umath3::mathf::{clamp01, lerp};
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        *bounds_center = Vec3::ZERO;
+        *bounds_extents = Vec3::ZERO;
+        if sprite_def.positions.len() == 4 {
+            let offset = offset as usize;
+            let vector = sprite_def.untrimmed_bounds_data[0] - sprite_def.untrimmed_bounds_data[1] * 0.5;
+            let vector2 = sprite_def.untrimmed_bounds_data[0] + sprite_def.untrimmed_bounds_data[1] * 0.5;
+            let num = lerp(vector.x, vector2.x, clip_bottom_left.x);
+            let num2 = lerp(vector.x, vector2.x, clip_top_right.x);
+            let num3 = lerp(vector.y, vector2.y, clip_bottom_left.y);
+            let num4 = lerp(vector.y, vector2.y, clip_top_right.y);
+            let vector3 = sprite_def.bounds_data[1];
+            let vector4 = sprite_def.bounds_data[0] - vector3 * 0.5;
+            let value = (num - vector4.x) / vector3.x;
+            let value2 = (num2 - vector4.x) / vector3.x;
+            let value3 = (num3 - vector4.y) / vector3.y;
+            let value4 = (num4 - vector4.y) / vector3.y;
+            let vector5 = Vec2::new(clamp01(value), clamp01(value3));
+            let vector6 = Vec2::new(clamp01(value2), clamp01(value4));
+            let vector7 = sprite_def.positions[0];
+            let vector8 = sprite_def.positions[3];
+            let vector9 = Vec3::new(lerp(vector7.x, vector8.x, vector5.x) * scale.x, lerp(vector7.y, vector8.y, vector5.y) * scale.y, vector7.z * scale.z);
+            let vector10 = Vec3::new(lerp(vector7.x, vector8.x, vector6.x) * scale.x, lerp(vector7.y, vector8.y, vector6.y) * scale.y, vector7.z * scale.z);
+            *bounds_center = Vec3::new(vector9.x + (vector10.x - vector9.x) * 0.5, vector9.y + (vector10.y - vector9.y) * 0.5, collider_offset_z);
+            *bounds_extents = Vec3::new((vector10.x - vector9.x) * 0.5, (vector10.y - vector9.y) * 0.5, collider_extent_z);
+            pos[offset] = Vec3::new(vector9.x, vector9.y, vector9.z);
+            pos[offset + 1] = Vec3::new(vector10.x, vector9.y, vector9.z);
+            pos[offset + 2] = Vec3::new(vector9.x, vector10.y, vector9.z);
+            pos[offset + 3] = Vec3::new(vector10.x, vector10.y, vector9.z);
+            let uvs = &sprite_def.uvs;
+            if sprite_def.flipped == FlipMode::Tk2d {
+                let vector11 = Vec2::new(lerp(uvs[0].x, uvs[3].x, vector5.y), lerp(uvs[0].y, uvs[3].y, vector5.x));
+                let vector12 = Vec2::new(lerp(uvs[0].x, uvs[3].x, vector6.y), lerp(uvs[0].y, uvs[3].y, vector6.x));
+                uv[offset] = Vec2::new(vector11.x, vector11.y);
+                uv[offset + 1] = Vec2::new(vector11.x, vector12.y);
+                uv[offset + 2] = Vec2::new(vector12.x, vector11.y);
+                uv[offset + 3] = Vec2::new(vector12.x, vector12.y);
+            } else if sprite_def.flipped == FlipMode::TPackerCW {
+                let vector13 = Vec2::new(lerp(uvs[0].x, uvs[3].x, vector5.y), lerp(uvs[0].y, uvs[3].y, vector5.x));
+                let vector14 = Vec2::new(lerp(uvs[0].x, uvs[3].x, vector6.y), lerp(uvs[0].y, uvs[3].y, vector6.x));
+                uv[offset] = Vec2::new(vector13.x, vector13.y);
+                uv[offset + 2] = Vec2::new(vector14.x, vector13.y);
+                uv[offset + 1] = Vec2::new(vector13.x, vector14.y);
+                uv[offset + 3] = Vec2::new(vector14.x, vector14.y);
+            } else {
+                let vector15 = Vec2::new(lerp(uvs[0].x, uvs[3].x, vector5.x), lerp(uvs[0].y, uvs[3].y, vector5.y));
+                let vector16 = Vec2::new(lerp(uvs[0].x, uvs[3].x, vector6.x), lerp(uvs[0].y, uvs[3].y, vector6.y));
+                uv[offset] = Vec2::new(vector15.x, vector15.y);
+                uv[offset + 1] = Vec2::new(vector16.x, vector15.y);
+                uv[offset + 2] = Vec2::new(vector15.x, vector16.y);
+                uv[offset + 3] = Vec2::new(vector16.x, vector16.y);
+            }
+        }
     }
 
     // public static void SetClippedSpriteIndices(int[] indices, int offset, int vStart, tk2dSpriteDefinition spriteDef)
@@ -268,7 +383,16 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn set_clipped_sprite_indices(indices: &mut Vec<i32>, offset: i32, v_start: i32, sprite_def: Option<Gc<tk2dSpriteDefinition>>) {
-        todo_port!("tk2dSpriteGeomGen.SetClippedSpriteIndices")
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        if sprite_def.positions.len() == 4 {
+            let offset = offset as usize;
+            indices[offset] = v_start;
+            indices[offset + 1] = v_start + 3;
+            indices[offset + 2] = v_start + 1;
+            indices[offset + 3] = v_start + 2;
+            indices[offset + 4] = v_start + 3;
+            indices[offset + 5] = v_start;
+        }
     }
 
     // public static void GetSlicedSpriteGeomDesc(out int numVertices, out int numIndices, tk2dSpriteDefinition spriteDef, bool borderOnly)
@@ -285,7 +409,14 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn get_sliced_sprite_geom_desc(num_vertices: &mut i32, num_indices: &mut i32, sprite_def: Option<Gc<tk2dSpriteDefinition>>, border_only: bool) {
-        todo_port!("tk2dSpriteGeomGen.GetSlicedSpriteGeomDesc")
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        if sprite_def.positions.len() == 4 {
+            *num_vertices = 16;
+            *num_indices = if !border_only { 54 } else { 48 };
+        } else {
+            *num_vertices = 0;
+            *num_indices = 0;
+        }
     }
 
     // public static void SetSlicedSpriteGeom(Vector3[] pos, Vector2[] uv, int offset, out Vector3 boundsCenter, out Vector3 boundsExtents, tk2dSpriteDefinition spriteDef, Vector3 scale, Vector2 dimensions, Vector2 borderBottomLeft, Vector2 borderTopRight, tk2dBaseSprite.Anchor anchor, float colliderOffsetZ, float colliderExtentZ)
@@ -383,7 +514,79 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn set_sliced_sprite_geom(pos: &mut Vec<Vec3>, uv: &mut Vec<Vec2>, offset: i32, bounds_center: &mut Vec3, bounds_extents: &mut Vec3, sprite_def: Option<Gc<tk2dSpriteDefinition>>, scale: Vec3, dimensions: Vec2, border_bottom_left: Vec2, border_top_right: Vec2, anchor: tk2dBaseSprite_Anchor, collider_offset_z: f32, collider_extent_z: f32) {
-        todo_port!("tk2dSpriteGeomGen.SetSlicedSpriteGeom")
+        use crate::btb2::compat_q19::v3_scale;
+        use tk2dBaseSprite_Anchor as A;
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        *bounds_center = Vec3::ZERO;
+        *bounds_extents = Vec3::ZERO;
+        if sprite_def.positions.len() != 4 {
+            return;
+        }
+        let offset = offset as usize;
+        let x = sprite_def.texel_size.x;
+        let y = sprite_def.texel_size.y;
+        let positions = &sprite_def.positions;
+        let num = positions[1].x - positions[0].x;
+        let num2 = positions[2].y - positions[0].y;
+        let num3 = border_top_right.y * num2;
+        let y2 = border_bottom_left.y * num2;
+        let num4 = border_top_right.x * num;
+        let x2 = border_bottom_left.x * num;
+        let num5 = dimensions.x * x;
+        let num6 = dimensions.y * y;
+        let mut num7 = 0.0f32;
+        let mut num8 = 0.0f32;
+        match anchor {
+            A::LowerCenter | A::MiddleCenter | A::UpperCenter => {
+                num7 = (-((dimensions.x / 2.0) as i32)) as f32;
+            }
+            A::LowerRight | A::MiddleRight | A::UpperRight => {
+                num7 = (-(dimensions.x as i32)) as f32;
+            }
+            _ => {}
+        }
+        match anchor {
+            A::MiddleLeft | A::MiddleCenter | A::MiddleRight => {
+                num8 = (-((dimensions.y / 2.0) as i32)) as f32;
+            }
+            A::UpperLeft | A::UpperCenter | A::UpperRight => {
+                num8 = (-(dimensions.y as i32)) as f32;
+            }
+            _ => {}
+        }
+        num7 *= x;
+        num8 *= y;
+        *bounds_center = Vec3::new(scale.x * (num5 * 0.5 + num7), scale.y * (num6 * 0.5 + num8), collider_offset_z);
+        *bounds_extents = Vec3::new(scale.x * (num5 * 0.5), scale.y * (num6 * 0.5), collider_extent_z);
+        let uvs = &sprite_def.uvs;
+        let vector = uvs[1] - uvs[0];
+        let vector2 = uvs[2] - uvs[0];
+        let vector3 = Vec3::new(num7, num8, 0.0);
+        let array = [
+            vector3,
+            vector3 + Vec3::new(0.0, y2, 0.0),
+            vector3 + Vec3::new(0.0, num6 - num3, 0.0),
+            vector3 + Vec3::new(0.0, num6, 0.0),
+        ];
+        let array2 = [
+            uvs[0],
+            uvs[0] + vector2 * border_bottom_left.y,
+            uvs[0] + vector2 * (1.0 - border_top_right.y),
+            uvs[0] + vector2,
+        ];
+        for i in 0..4usize {
+            pos[offset + i * 4] = array[i];
+            pos[offset + i * 4 + 1] = array[i] + Vec3::new(x2, 0.0, 0.0);
+            pos[offset + i * 4 + 2] = array[i] + Vec3::new(num5 - num4, 0.0, 0.0);
+            pos[offset + i * 4 + 3] = array[i] + Vec3::new(num5, 0.0, 0.0);
+            for j in 0..4usize {
+                pos[offset + i * 4 + j] = v3_scale(pos[offset + i * 4 + j], scale);
+            }
+            uv[offset + i * 4] = array2[i];
+            uv[offset + i * 4 + 1] = array2[i] + vector * border_bottom_left.x;
+            uv[offset + i * 4 + 2] = array2[i] + vector * (1.0 - border_top_right.x);
+            uv[offset + i * 4 + 3] = array2[i] + vector;
+        }
     }
 
     // public static void SetSlicedSpriteIndices(int[] indices, int offset, int vStart, tk2dSpriteDefinition spriteDef, bool borderOnly)
@@ -411,7 +614,24 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn set_sliced_sprite_indices(indices: &mut Vec<i32>, offset: i32, v_start: i32, sprite_def: Option<Gc<tk2dSpriteDefinition>>, border_only: bool) {
-        todo_port!("tk2dSpriteGeomGen.SetSlicedSpriteIndices")
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        if sprite_def.positions.len() == 4 {
+            let array: [i32; 54] = [
+                0, 4, 1, 1, 4, 5, 1, 5, 2, 2,
+                5, 6, 2, 6, 3, 3, 6, 7, 4, 8,
+                5, 5, 8, 9, 6, 10, 7, 7, 10, 11,
+                8, 12, 9, 9, 12, 13, 9, 13, 10, 10,
+                13, 14, 10, 14, 11, 11, 14, 15, 5, 9,
+                6, 6, 9, 10,
+            ];
+            let mut num = array.len();
+            if border_only {
+                num -= 6;
+            }
+            for i in 0..num {
+                indices[offset as usize + i] = v_start + array[i];
+            }
+        }
     }
 
     // public static void GetTiledSpriteGeomDesc(out int numVertices, out int numIndices, tk2dSpriteDefinition spriteDef, Vector2 dimensions)
@@ -422,7 +642,11 @@ impl tk2dSpriteGeomGen {
     //     numIndices = num * num2 * 6;
     // }
     pub fn get_tiled_sprite_geom_desc(num_vertices: &mut i32, num_indices: &mut i32, sprite_def: Option<Gc<tk2dSpriteDefinition>>, dimensions: Vec2) {
-        todo_port!("tk2dSpriteGeomGen.GetTiledSpriteGeomDesc")
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        let num = (dimensions.x * sprite_def.texel_size.x / sprite_def.untrimmed_bounds_data[1].x).ceil() as i32;
+        let num2 = (dimensions.y * sprite_def.texel_size.y / sprite_def.untrimmed_bounds_data[1].y).ceil() as i32;
+        *num_vertices = num * num2 * 4;
+        *num_indices = num * num2 * 6;
     }
 
     // public static void SetTiledSpriteGeom(Vector3[] pos, Vector2[] uv, int offset, out Vector3 boundsCenter, out Vector3 boundsExtents, tk2dSpriteDefinition spriteDef, Vector3 scale, Vector2 dimensions, tk2dBaseSprite.Anchor anchor, float colliderOffsetZ, float colliderExtentZ)
@@ -564,7 +788,106 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn set_tiled_sprite_geom(pos: &mut Vec<Vec3>, uv: &mut Vec<Vec2>, offset: i32, bounds_center: &mut Vec3, bounds_extents: &mut Vec3, sprite_def: Option<Gc<tk2dSpriteDefinition>>, scale: Vec3, dimensions: Vec2, anchor: tk2dBaseSprite_Anchor, collider_offset_z: f32, collider_extent_z: f32) {
-        todo_port!("tk2dSpriteGeomGen.SetTiledSpriteGeom")
+        use crate::btb3::assembly_c_sharp::tk2d_sprite_definition::tk2dSpriteDefinition_FlipMode as FlipMode;
+        use crate::btb2::compat_q19::v3_scale;
+        use crate::engine::umath3::mathf::lerp;
+        use tk2dBaseSprite_Anchor as A;
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        *bounds_center = Vec3::ZERO;
+        *bounds_extents = Vec3::ZERO;
+        let offset = offset as usize;
+        let num = (dimensions.x * sprite_def.texel_size.x / sprite_def.untrimmed_bounds_data[1].x).ceil() as i32;
+        let num2 = (dimensions.y * sprite_def.texel_size.y / sprite_def.untrimmed_bounds_data[1].y).ceil() as i32;
+        let vector = Vec2::new(dimensions.x * sprite_def.texel_size.x * scale.x, dimensions.y * sprite_def.texel_size.y * scale.y);
+        // Vector2.Scale(texelSize, scale): the Vector3 converts to Vector2 (x, y).
+        let vector2 = Vec2::new(sprite_def.texel_size.x * scale.x, sprite_def.texel_size.y * scale.y) * 0.1;
+        let mut zero = Vec3::ZERO;
+        match anchor {
+            A::LowerCenter | A::MiddleCenter | A::UpperCenter => {
+                zero.x = 0.0 - vector.x / 2.0;
+            }
+            A::LowerRight | A::MiddleRight | A::UpperRight => {
+                zero.x = 0.0 - vector.x;
+            }
+            _ => {}
+        }
+        match anchor {
+            A::MiddleLeft | A::MiddleCenter | A::MiddleRight => {
+                zero.y = 0.0 - vector.y / 2.0;
+            }
+            A::UpperLeft | A::UpperCenter | A::UpperRight => {
+                zero.y = 0.0 - vector.y;
+            }
+            _ => {}
+        }
+        let vector3 = zero;
+        zero -= v3_scale(sprite_def.positions[0], scale);
+        *bounds_center = Vec3::new(vector.x * 0.5 + vector3.x, vector.y * 0.5 + vector3.y, collider_offset_z);
+        *bounds_extents = Vec3::new(vector.x * 0.5, vector.y * 0.5, collider_extent_z);
+        let mut num3 = 0usize;
+        let vector4 = v3_scale(sprite_def.untrimmed_bounds_data[1], scale);
+        let zero2 = Vec3::ZERO;
+        let mut vector5 = zero2;
+        let uvs = &sprite_def.uvs;
+        let positions = &sprite_def.positions;
+        for _i in 0..num2 {
+            vector5.x = zero2.x;
+            for _j in 0..num {
+                let mut num4 = 1.0f32;
+                let mut num5 = 1.0f32;
+                if (vector5.x + vector4.x).abs() > vector.x.abs() + vector2.x {
+                    num4 = vector.x % vector4.x / vector4.x;
+                }
+                if (vector5.y + vector4.y).abs() > vector.y.abs() + vector2.y {
+                    num5 = vector.y % vector4.y / vector4.y;
+                }
+                let vector6 = vector5 + zero;
+                if num4 != 1.0 || num5 != 1.0 {
+                    let zero3 = Vec2::ZERO;
+                    let vector7 = Vec2::new(num4, num5);
+                    let vector8 = Vec3::new(lerp(positions[0].x, positions[3].x, zero3.x) * scale.x, lerp(positions[0].y, positions[3].y, zero3.y) * scale.y, positions[0].z * scale.z);
+                    let vector9 = Vec3::new(lerp(positions[0].x, positions[3].x, vector7.x) * scale.x, lerp(positions[0].y, positions[3].y, vector7.y) * scale.y, positions[0].z * scale.z);
+                    pos[offset + num3] = vector6 + Vec3::new(vector8.x, vector8.y, vector8.z);
+                    pos[offset + num3 + 1] = vector6 + Vec3::new(vector9.x, vector8.y, vector8.z);
+                    pos[offset + num3 + 2] = vector6 + Vec3::new(vector8.x, vector9.y, vector8.z);
+                    pos[offset + num3 + 3] = vector6 + Vec3::new(vector9.x, vector9.y, vector8.z);
+                    if sprite_def.flipped == FlipMode::Tk2d {
+                        let vector10 = Vec2::new(lerp(uvs[0].x, uvs[3].x, zero3.y), lerp(uvs[0].y, uvs[3].y, zero3.x));
+                        let vector11 = Vec2::new(lerp(uvs[0].x, uvs[3].x, vector7.y), lerp(uvs[0].y, uvs[3].y, vector7.x));
+                        uv[offset + num3] = Vec2::new(vector10.x, vector10.y);
+                        uv[offset + num3 + 1] = Vec2::new(vector10.x, vector11.y);
+                        uv[offset + num3 + 2] = Vec2::new(vector11.x, vector10.y);
+                        uv[offset + num3 + 3] = Vec2::new(vector11.x, vector11.y);
+                    } else if sprite_def.flipped == FlipMode::TPackerCW {
+                        let vector12 = Vec2::new(lerp(uvs[0].x, uvs[3].x, zero3.y), lerp(uvs[0].y, uvs[3].y, zero3.x));
+                        let vector13 = Vec2::new(lerp(uvs[0].x, uvs[3].x, vector7.y), lerp(uvs[0].y, uvs[3].y, vector7.x));
+                        uv[offset + num3] = Vec2::new(vector12.x, vector12.y);
+                        uv[offset + num3 + 2] = Vec2::new(vector13.x, vector12.y);
+                        uv[offset + num3 + 1] = Vec2::new(vector12.x, vector13.y);
+                        uv[offset + num3 + 3] = Vec2::new(vector13.x, vector13.y);
+                    } else {
+                        let vector14 = Vec2::new(lerp(uvs[0].x, uvs[3].x, zero3.x), lerp(uvs[0].y, uvs[3].y, zero3.y));
+                        let vector15 = Vec2::new(lerp(uvs[0].x, uvs[3].x, vector7.x), lerp(uvs[0].y, uvs[3].y, vector7.y));
+                        uv[offset + num3] = Vec2::new(vector14.x, vector14.y);
+                        uv[offset + num3 + 1] = Vec2::new(vector15.x, vector14.y);
+                        uv[offset + num3 + 2] = Vec2::new(vector14.x, vector15.y);
+                        uv[offset + num3 + 3] = Vec2::new(vector15.x, vector15.y);
+                    }
+                } else {
+                    pos[offset + num3] = vector6 + v3_scale(positions[0], scale);
+                    pos[offset + num3 + 1] = vector6 + v3_scale(positions[1], scale);
+                    pos[offset + num3 + 2] = vector6 + v3_scale(positions[2], scale);
+                    pos[offset + num3 + 3] = vector6 + v3_scale(positions[3], scale);
+                    uv[offset + num3] = uvs[0];
+                    uv[offset + num3 + 1] = uvs[1];
+                    uv[offset + num3 + 2] = uvs[2];
+                    uv[offset + num3 + 3] = uvs[3];
+                }
+                num3 += 4;
+                vector5.x += vector4.x;
+            }
+            vector5.y += vector4.y;
+        }
     }
 
     // public static void SetTiledSpriteIndices(int[] indices, int offset, int vStart, tk2dSpriteDefinition spriteDef, Vector2 dimensions)
@@ -583,7 +906,23 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn set_tiled_sprite_indices(indices: &mut Vec<i32>, offset: i32, v_start: i32, sprite_def: Option<Gc<tk2dSpriteDefinition>>, dimensions: Vec2) {
-        todo_port!("tk2dSpriteGeomGen.SetTiledSpriteIndices")
+        let mut _num_vertices = 0;
+        let mut num_indices = 0;
+        Self::get_tiled_sprite_geom_desc(&mut _num_vertices, &mut num_indices, sprite_def.clone(), dimensions);
+        let sprite_def = sprite_def.expect("NullReferenceException: spriteDef");
+        let offset = offset as usize;
+        let mut num = 0;
+        let mut i = 0usize;
+        while (i as i32) < num_indices {
+            indices[offset + i] = v_start + sprite_def.indices[0] + num;
+            indices[offset + i + 1] = v_start + sprite_def.indices[1] + num;
+            indices[offset + i + 2] = v_start + sprite_def.indices[2] + num;
+            indices[offset + i + 3] = v_start + sprite_def.indices[3] + num;
+            indices[offset + i + 4] = v_start + sprite_def.indices[4] + num;
+            indices[offset + i + 5] = v_start + sprite_def.indices[5] + num;
+            num += 4;
+            i += 6;
+        }
     }
 
     // public static void SetBoxMeshData(Vector3[] pos, int[] indices, int posOffset, int indicesOffset, int vStart, Vector3 origin, Vector3 extents, Matrix4x4 mat, Vector3 baseScale)
@@ -608,7 +947,28 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn set_box_mesh_data(pos: &mut Vec<Vec3>, indices: &mut Vec<i32>, pos_offset: i32, indices_offset: i32, v_start: i32, origin: Vec3, extents: Vec3, mat: Mat4, base_scale: Vec3) {
-        todo_port!("tk2dSpriteGeomGen.SetBoxMeshData")
+        // Unity mRC = row R, column C; glam stores columns: m03 = w_axis.x, m00 = x_axis.x, ...
+        let st = Self::statics();
+        {
+            let m = &mut st.m().box_scale_matrix;
+            m.w_axis.x = origin.x * base_scale.x;
+            m.w_axis.y = origin.y * base_scale.y;
+            m.w_axis.z = origin.z * base_scale.z;
+            m.x_axis.x = extents.x * base_scale.x;
+            m.y_axis.y = extents.y * base_scale.y;
+            m.z_axis.z = extents.z * base_scale.z;
+        }
+        let matrix4x = mat * st.box_scale_matrix;
+        let pos_offset = pos_offset as usize;
+        for i in 0..8usize {
+            // Matrix4x4.MultiplyPoint (projective, divides by w).
+            pos[pos_offset + i] = matrix4x.project_point3(st.box_unit_vertices[i]);
+        }
+        let num = mat.x_axis.x * mat.y_axis.y * mat.z_axis.z * base_scale.x * base_scale.y * base_scale.z;
+        let array = if !(num >= 0.0) { &st.box_indices_back } else { &st.box_indices_fwd };
+        for j in 0..array.len() {
+            indices[indices_offset as usize + j] = v_start + array[j];
+        }
     }
 
     // public static void SetSpriteDefinitionMeshData(Vector3[] pos, int[] indices, int posOffset, int indicesOffset, int vStart, tk2dSpriteDefinition spriteDef, Matrix4x4 mat, Vector3 baseScale)
@@ -656,7 +1016,23 @@ impl tk2dSpriteGeomGen {
     //     }
     // }
     pub fn set_sprite_vertex_normals(pos: &mut Vec<Vec3>, p_min: Vec3, p_max: Vec3, sprite_def_normals: &mut Vec<Vec3>, sprite_def_tangents: &mut Vec<Vec4>, normals: &mut Vec<Vec3>, tangents: &mut Vec<Vec4>) {
-        todo_port!("tk2dSpriteGeomGen.SetSpriteVertexNormals")
+        let vector = p_max - p_min;
+        let num = pos.len();
+        for i in 0..num {
+            let vector2 = pos[i];
+            let num2 = (vector2.x - p_min.x) / vector.x;
+            let num3 = (vector2.y - p_min.y) / vector.y;
+            let num4 = (1.0 - num2) * (1.0 - num3);
+            let num5 = num2 * (1.0 - num3);
+            let num6 = (1.0 - num2) * num3;
+            let num7 = num2 * num3;
+            if sprite_def_normals.len() == 4 && i < normals.len() {
+                normals[i] = sprite_def_normals[0] * num4 + sprite_def_normals[1] * num5 + sprite_def_normals[2] * num6 + sprite_def_normals[3] * num7;
+            }
+            if sprite_def_tangents.len() == 4 && i < tangents.len() {
+                tangents[i] = sprite_def_tangents[0] * num4 + sprite_def_tangents[1] * num5 + sprite_def_tangents[2] * num6 + sprite_def_tangents[3] * num7;
+            }
+        }
     }
 }
 

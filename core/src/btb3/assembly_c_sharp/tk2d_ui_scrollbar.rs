@@ -92,7 +92,8 @@ impl tk2dUIScrollbar {
     //     SetScrollThumbPosition();
     // }
     pub fn set_scroll_percent_without_event(self: &Gc<Self>, new_scroll_percent: f32) {
-        todo_port!("tk2dUIScrollbar.SetScrollPercentWithoutEvent")
+        self.m().percent = crate::btb2::compat_q20::clamp_f(new_scroll_percent, 0.0, 1.0);
+        self.set_scroll_thumb_position();
     }
 
     // private void OnEnable()
@@ -192,7 +193,13 @@ impl tk2dUIScrollbar {
     //     }
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.Awake")
+        use crate::btb2::compat_q20 as cq;
+        if cq::alive(&self.up_button) {
+            self.m().hover_up_button = self.up_button.as_ref().unwrap().base.game_object().get_component::<tk2dUIHoverItem>();
+        }
+        if cq::alive(&self.down_button) {
+            self.m().hover_down_button = self.down_button.as_ref().unwrap().base.game_object().get_component::<tk2dUIHoverItem>();
+        }
     }
 
     // private void Start()
@@ -200,7 +207,7 @@ impl tk2dUIScrollbar {
     //     SetScrollThumbPosition();
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.Start")
+        self.set_scroll_thumb_position();
     }
 
     // private void TrackHoverScrollWheelChange(float mouseWheelChange)
@@ -215,7 +222,11 @@ impl tk2dUIScrollbar {
     //     }
     // }
     pub fn track_hover_scroll_wheel_change(self: &Gc<Self>, mouse_wheel_change: f32) {
-        todo_port!("tk2dUIScrollbar.TrackHoverScrollWheelChange")
+        if mouse_wheel_change > 0.0 {
+            self.scroll_up_fixed();
+        } else if mouse_wheel_change < 0.0 {
+            self.scroll_down_fixed();
+        }
     }
 
     // private void SetScrollThumbPosition()
@@ -240,7 +251,21 @@ impl tk2dUIScrollbar {
     //     }
     // }
     pub fn set_scroll_thumb_position(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.SetScrollThumbPosition")
+        use crate::btb2::compat_q20 as cq;
+        if cq::tr_alive(&self.thumb_transform) {
+            let tt = self.thumb_transform.clone().unwrap();
+            let num = 0.0 - (self.scroll_bar_length - self.thumb_length) * self.value();
+            let mut local_position = tt.local_position;
+            if self.scroll_axes == tk2dUIScrollbar_Axes::XAxis {
+                local_position.x = 0.0 - num;
+            } else if self.scroll_axes == tk2dUIScrollbar_Axes::YAxis {
+                local_position.y = num;
+            }
+            tt.m().local_position = local_position;
+        }
+        if cq::alive(&self.highlight_progress_bar) {
+            self.highlight_progress_bar.as_ref().unwrap().set_value(self.value());
+        }
     }
 
     // private void MoveScrollThumbButton()
@@ -248,7 +273,8 @@ impl tk2dUIScrollbar {
     //     ScrollToPosition(CalculateClickWorldPos(thumbBtn) + moveThumbBtnOffset);
     // }
     pub fn move_scroll_thumb_button(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.MoveScrollThumbButton")
+        let p = self.calculate_click_world_pos(self.thumb_btn.clone()) + self.move_thumb_btn_offset;
+        self.scroll_to_position(p);
     }
 
     // private Vector3 CalculateClickWorldPos(tk2dUIItem btn)
@@ -260,7 +286,14 @@ impl tk2dUIScrollbar {
     //     return result;
     // }
     pub fn calculate_click_world_pos(self: &Gc<Self>, btn: Option<Gc<tk2dUIItem>>) -> Vec3 {
-        todo_port!("tk2dUIScrollbar.CalculateClickWorldPos")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        let ui_camera_for_control = tk2dUIManager::instance().unwrap().get_ui_camera_for_control(Some(self.base.game_object())).expect("NullReferenceException: camera");
+        let btn = btn.expect("NullReferenceException: btn");
+        let position = btn.touch.bk_position;
+        let bz = btn.base.transform().position().z;
+        let mut result = ui_camera_for_control.screen_to_world_point(Vec3::new(position.x, position.y, bz - ui_camera_for_control.base.transform().position().z));
+        result.z = btn.base.transform().position().z;
+        result
     }
 
     // private void ScrollToPosition(Vector3 worldPos)
@@ -278,7 +311,15 @@ impl tk2dUIScrollbar {
     //     Value = num / (scrollBarLength - thumbLength);
     // }
     pub fn scroll_to_position(self: &Gc<Self>, world_pos: Vec3) {
-        todo_port!("tk2dUIScrollbar.ScrollToPosition")
+        let tt = self.thumb_transform.clone().expect("NullReferenceException: thumbTransform");
+        let vector = tt.parent().expect("NullReferenceException: thumbTransform.parent").inverse_transform_point(world_pos);
+        let mut num = 0.0f32;
+        if self.scroll_axes == tk2dUIScrollbar_Axes::XAxis {
+            num = vector.x;
+        } else if self.scroll_axes == tk2dUIScrollbar_Axes::YAxis {
+            num = 0.0 - vector.y;
+        }
+        self.set_value(num / (self.scroll_bar_length - self.thumb_length));
     }
 
     // private void ScrollTrackButtonDown()
@@ -286,7 +327,8 @@ impl tk2dUIScrollbar {
     //     ScrollToPosition(CalculateClickWorldPos(barUIItem));
     // }
     pub fn scroll_track_button_down(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.ScrollTrackButtonDown")
+        let p = self.calculate_click_world_pos(self.bar_ui_item.clone());
+        self.scroll_to_position(p);
     }
 
     // private void ScrollTrackButtonHoverOver()
@@ -301,7 +343,13 @@ impl tk2dUIScrollbar {
     //     }
     // }
     pub fn scroll_track_button_hover_over(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.ScrollTrackButtonHoverOver")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        if self.allow_scroll_wheel {
+            if !self.is_track_hover_over {
+                crate::btb2::compat_q20::ev_add(&mut tk2dUIManager::instance().unwrap().m().on_scroll_wheel_change, h_wheel(self));
+            }
+            self.m().is_track_hover_over = true;
+        }
     }
 
     // private void ScrollTrackButtonHoverOut()
@@ -313,7 +361,11 @@ impl tk2dUIScrollbar {
     //     isTrackHoverOver = false;
     // }
     pub fn scroll_track_button_hover_out(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.ScrollTrackButtonHoverOut")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        if self.is_track_hover_over {
+            crate::btb2::compat_q20::ev_remove(&mut tk2dUIManager::instance().unwrap().m().on_scroll_wheel_change, &h_wheel(self));
+        }
+        self.m().is_track_hover_over = false;
     }
 
     // private void ScrollThumbButtonDown()
@@ -336,7 +388,21 @@ impl tk2dUIScrollbar {
     //     }
     // }
     pub fn scroll_thumb_button_down(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.ScrollThumbButtonDown")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        use crate::btb2::compat_q20 as cq;
+        if !self.is_scroll_thumb_button_down {
+            cq::ev_add(&mut tk2dUIManager::instance().unwrap().m().on_input_update, h0(self, "MoveScrollThumbButton"));
+        }
+        self.m().is_scroll_thumb_button_down = true;
+        let vector = self.calculate_click_world_pos(self.thumb_btn.clone());
+        self.m().move_thumb_btn_offset = self.thumb_btn.as_ref().expect("NullReferenceException: thumbBtn").base.transform().position() - vector;
+        self.m().move_thumb_btn_offset.z = 0.0;
+        if cq::alive(&self.hover_up_button) {
+            self.hover_up_button.as_ref().unwrap().set_is_over(true);
+        }
+        if cq::alive(&self.hover_down_button) {
+            self.hover_down_button.as_ref().unwrap().set_is_over(true);
+        }
     }
 
     // private void ScrollThumbButtonRelease()
@@ -356,7 +422,18 @@ impl tk2dUIScrollbar {
     //     }
     // }
     pub fn scroll_thumb_button_release(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.ScrollThumbButtonRelease")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        use crate::btb2::compat_q20 as cq;
+        if self.is_scroll_thumb_button_down {
+            cq::ev_remove(&mut tk2dUIManager::instance().unwrap().m().on_input_update, &h0(self, "MoveScrollThumbButton"));
+        }
+        self.m().is_scroll_thumb_button_down = false;
+        if cq::alive(&self.hover_up_button) {
+            self.hover_up_button.as_ref().unwrap().set_is_over(false);
+        }
+        if cq::alive(&self.hover_down_button) {
+            self.hover_down_button.as_ref().unwrap().set_is_over(false);
+        }
     }
 
     // private void ScrollUpButtonDown()
@@ -371,7 +448,14 @@ impl tk2dUIScrollbar {
     //     ScrollUpFixed();
     // }
     pub fn scroll_up_button_down(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.ScrollUpButtonDown")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        self.m().time_of_up_down_button_press_start = crate::engine::time::realtime_since_startup();
+        self.m().repeat_up_down_button_hold_counter = 0.0;
+        if self.scroll_up_down_button_state == 0 {
+            crate::btb2::compat_q20::ev_add(&mut tk2dUIManager::instance().unwrap().m().on_input_update, h0(self, "CheckRepeatScrollUpDownButton"));
+        }
+        self.m().scroll_up_down_button_state = -1;
+        self.scroll_up_fixed();
     }
 
     // private void ScrollUpButtonUp()
@@ -383,7 +467,11 @@ impl tk2dUIScrollbar {
     //     scrollUpDownButtonState = 0;
     // }
     pub fn scroll_up_button_up(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.ScrollUpButtonUp")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        if self.scroll_up_down_button_state != 0 {
+            crate::btb2::compat_q20::ev_remove(&mut tk2dUIManager::instance().unwrap().m().on_input_update, &h0(self, "CheckRepeatScrollUpDownButton"));
+        }
+        self.m().scroll_up_down_button_state = 0;
     }
 
     // private void ScrollDownButtonDown()
@@ -398,7 +486,14 @@ impl tk2dUIScrollbar {
     //     ScrollDownFixed();
     // }
     pub fn scroll_down_button_down(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.ScrollDownButtonDown")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        self.m().time_of_up_down_button_press_start = crate::engine::time::realtime_since_startup();
+        self.m().repeat_up_down_button_hold_counter = 0.0;
+        if self.scroll_up_down_button_state == 0 {
+            crate::btb2::compat_q20::ev_add(&mut tk2dUIManager::instance().unwrap().m().on_input_update, h0(self, "CheckRepeatScrollUpDownButton"));
+        }
+        self.m().scroll_up_down_button_state = 1;
+        self.scroll_down_fixed();
     }
 
     // private void ScrollDownButtonUp()
@@ -410,7 +505,11 @@ impl tk2dUIScrollbar {
     //     scrollUpDownButtonState = 0;
     // }
     pub fn scroll_down_button_up(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.ScrollDownButtonUp")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        if self.scroll_up_down_button_state != 0 {
+            crate::btb2::compat_q20::ev_remove(&mut tk2dUIManager::instance().unwrap().m().on_input_update, &h0(self, "CheckRepeatScrollUpDownButton"));
+        }
+        self.m().scroll_up_down_button_state = 0;
     }
 
     // public void ScrollUpFixed()
@@ -418,7 +517,7 @@ impl tk2dUIScrollbar {
     //     ScrollDirection(-1);
     // }
     pub fn scroll_up_fixed(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.ScrollUpFixed")
+        self.scroll_direction(-1);
     }
 
     // public void ScrollDownFixed()
@@ -426,7 +525,7 @@ impl tk2dUIScrollbar {
     //     ScrollDirection(1);
     // }
     pub fn scroll_down_fixed(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.ScrollDownFixed")
+        self.scroll_direction(1);
     }
 
     // private void CheckRepeatScrollUpDownButton()
@@ -453,7 +552,22 @@ impl tk2dUIScrollbar {
     //     }
     // }
     pub fn check_repeat_scroll_up_down_button(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollbar.CheckRepeatScrollUpDownButton")
+        if self.scroll_up_down_button_state == 0 {
+            return;
+        }
+        let mut num = crate::engine::time::realtime_since_startup() - self.time_of_up_down_button_press_start;
+        if self.repeat_up_down_button_hold_counter == 0.0 {
+            if num > 0.55 {
+                self.m().repeat_up_down_button_hold_counter += 1.0;
+                num -= 0.55;
+                self.scroll_direction(self.scroll_up_down_button_state);
+            }
+        } else if num > 0.45 {
+            self.m().repeat_up_down_button_hold_counter += 1.0;
+            num -= 0.45;
+            self.scroll_direction(self.scroll_up_down_button_state);
+        }
+        let _ = num;
     }
 
     // public void ScrollDirection(int dir)
@@ -468,7 +582,13 @@ impl tk2dUIScrollbar {
     //     }
     // }
     pub fn scroll_direction(self: &Gc<Self>, dir: i32) {
-        todo_port!("tk2dUIScrollbar.ScrollDirection")
+        if self.scroll_axes == tk2dUIScrollbar_Axes::XAxis {
+            let v = self.value() - self.calc_scroll_percent_offset_button_scroll_distance() * (dir as f32) * self.button_up_down_scroll_distance;
+            self.set_value(v);
+        } else {
+            let v = self.value() + self.calc_scroll_percent_offset_button_scroll_distance() * (dir as f32) * self.button_up_down_scroll_distance;
+            self.set_value(v);
+        }
     }
 
     // private float CalcScrollPercentOffsetButtonScrollDistance()
@@ -476,7 +596,7 @@ impl tk2dUIScrollbar {
     //     return 0.1f;
     // }
     pub fn calc_scroll_percent_offset_button_scroll_distance(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dUIScrollbar.CalcScrollPercentOffsetButtonScrollDistance")
+        0.1
     }
 
     // private void LayoutReshaped(Vector3 dMin, Vector3 dMax)
@@ -484,7 +604,7 @@ impl tk2dUIScrollbar {
     //     scrollBarLength += ((scrollAxes != 0) ? (dMax.y - dMin.y) : (dMax.x - dMin.x));
     // }
     pub fn layout_reshaped(self: &Gc<Self>, d_min: Vec3, d_max: Vec3) {
-        todo_port!("tk2dUIScrollbar.LayoutReshaped")
+        self.m().scroll_bar_length += if self.scroll_axes as i32 != 0 { d_max.y - d_min.y } else { d_max.x - d_min.x };
     }
 
     // get
@@ -492,7 +612,7 @@ impl tk2dUIScrollbar {
     //     return barLayoutItem;
     // }
     pub fn bar_layout_item(self: &Gc<Self>) -> Option<Gc<dyn tk2dUILayoutVirtual>> {
-        todo_port!("tk2dUIScrollbar.BarLayoutItem.get")
+        self.bar_layout_item.clone()
     }
 
     // set
@@ -523,7 +643,10 @@ impl tk2dUIScrollbar {
     //     return null;
     // }
     pub fn send_message_target(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("tk2dUIScrollbar.SendMessageTarget.get")
+        if crate::btb2::compat_q20::alive(&self.bar_ui_item) {
+            return self.bar_ui_item.as_ref().unwrap().send_message_target.clone();
+        }
+        None
     }
 
     // set
@@ -534,7 +657,10 @@ impl tk2dUIScrollbar {
     //     }
     // }
     pub fn set_send_message_target(self: &Gc<Self>, value: Option<Gc<GameObject>>) {
-        todo_port!("tk2dUIScrollbar.SendMessageTarget.set")
+        use crate::btb2::compat_q20 as cq;
+        if cq::alive(&self.bar_ui_item) && !cq::same(&self.bar_ui_item.as_ref().unwrap().send_message_target, &value) {
+            self.bar_ui_item.as_ref().unwrap().m().send_message_target = value;
+        }
     }
 
     // get
@@ -542,7 +668,7 @@ impl tk2dUIScrollbar {
     //     return percent;
     // }
     pub fn value(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dUIScrollbar.Value.get")
+        self.percent
     }
 
     // set
@@ -559,7 +685,14 @@ impl tk2dUIScrollbar {
     //     }
     // }
     pub fn set_value(self: &Gc<Self>, value: f32) {
-        todo_port!("tk2dUIScrollbar.Value.set")
+        use crate::btb2::compat_q20 as cq;
+        self.m().percent = cq::clamp_f(value, 0.0, 1.0);
+        cq::fire1(&self.on_scroll, Some(self.clone()));
+        self.set_scroll_thumb_position();
+        let target = self.send_message_target();
+        if cq::go_alive(&target) && self.send_message_on_scroll_method_name.encode_utf16().count() > 0 {
+            cq::send_message_obj(target.as_ref().unwrap(), &self.send_message_on_scroll_method_name.clone(), self.clone(), true);
+        }
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.
@@ -644,3 +777,29 @@ impl tk2dUIScrollbar_Axes {
     }
 }
 
+// PORT: helpers carried over with the reused BTB1/BTB2 bodies.
+fn h0(s: &Gc<tk2dUIScrollbar>, name: &'static str) -> std::rc::Rc<dyn Fn()> {
+    let f: fn(&Gc<tk2dUIScrollbar>) = match name {
+        "ScrollTrackButtonDown" => |s| s.scroll_track_button_down(),
+        "ScrollTrackButtonHoverOver" => |s| s.scroll_track_button_hover_over(),
+        "ScrollTrackButtonHoverOut" => |s| s.scroll_track_button_hover_out(),
+        "ScrollThumbButtonDown" => |s| s.scroll_thumb_button_down(),
+        "ScrollThumbButtonRelease" => |s| s.scroll_thumb_button_release(),
+        "ScrollUpButtonDown" => |s| s.scroll_up_button_down(),
+        "ScrollUpButtonUp" => |s| s.scroll_up_button_up(),
+        "ScrollDownButtonDown" => |s| s.scroll_down_button_down(),
+        "ScrollDownButtonUp" => |s| s.scroll_down_button_up(),
+        "MoveScrollThumbButton" => |s| s.move_scroll_thumb_button(),
+        "CheckRepeatScrollUpDownButton" => |s| s.check_repeat_scroll_up_down_button(),
+        _ => unreachable!(),
+    };
+    crate::btb2::compat_q20::handler0(s, name, f)
+}
+
+fn h_wheel(s: &Gc<tk2dUIScrollbar>) -> std::rc::Rc<dyn Fn(f32)> {
+    crate::btb2::compat_q20::handler1(s, "TrackHoverScrollWheelChange", |s, v| s.track_hover_scroll_wheel_change(v))
+}
+
+fn h_reshape(s: &Gc<tk2dUIScrollbar>) -> std::rc::Rc<dyn Fn(Vec3, Vec3)> {
+    crate::btb2::compat_q20::handler2(s, "LayoutReshaped", |s, a, b| s.layout_reshaped(a, b))
+}

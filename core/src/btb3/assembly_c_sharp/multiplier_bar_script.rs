@@ -81,7 +81,8 @@ impl MultiplierBarScript {
     //     UpdateBar(percentage, percentage > previousPercentage);
     // }
     pub fn update_multiplier_handler(self: &Gc<Self>, new_multiplier: f64, percentage: i32) {
-        todo_port!("MultiplierBarScript.UpdateMultiplierHandler")
+        let _ = new_multiplier;
+        self.update_bar_1(percentage, percentage > self.previous_percentage);
     }
 
     // protected void UpdateBar(int percentage)
@@ -89,7 +90,7 @@ impl MultiplierBarScript {
     //     UpdateBar(percentage, playEffect: false);
     // }
     pub fn update_bar(self: &Gc<Self>, percentage: i32) {
-        todo_port!("MultiplierBarScript.UpdateBar")
+        self.update_bar_1(percentage, false);
     }
 
     // protected void UpdateBar(int percentage, bool playEffect)
@@ -223,7 +224,9 @@ impl MultiplierBarScript {
     //     fontModel.SetHUDMultiplierDescriptionFont(descriptionText);
     // }
     pub fn set_font(self: &Gc<Self>) {
-        todo_port!("MultiplierBarScript.SetFont")
+        use crate::btb3::assembly_c_sharp::game_model::GameModel;
+        let font_model = GameModel::instance().expect("NullReferenceException: GameModel.instance").font_model.clone().expect("NullReferenceException: fontModel");
+        font_model.set_hud_multiplier_description_font(self.description_text.clone());
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

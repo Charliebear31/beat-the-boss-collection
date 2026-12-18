@@ -9,6 +9,8 @@ use crate::engine::Vec2;
 use crate::engine::Vec3;
 use crate::engine::render::Camera;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::ez_screen_placement::{EZScreenPlacement_HORIZONTAL_ALIGN, EZScreenPlacement_VERTICAL_ALIGN};
 
 // ==================================================================== EZScreenPlacementMirror
 /// C# class `EZScreenPlacementMirror` (Assembly-CSharp\EZScreenPlacementMirror.cs:3).
@@ -55,7 +57,15 @@ impl EZScreenPlacementMirror {
     //     screenSize = new Vector2(sp.renderCamera.pixelWidth, sp.renderCamera.pixelHeight);
     // }
     pub fn mirror(self: &Gc<Self>, sp: Option<Gc<EZScreenPlacement>>) {
-        todo_port!("EZScreenPlacementMirror.Mirror")
+        let s = self.m();
+        let sp = sp.expect("NullReferenceException");
+        s.world_pos = sp.base.transform().position();
+        s.screen_pos = sp.screen_pos;
+        s.relative_to.clone().expect("NullReferenceException").copy(sp.relative_to.clone());
+        s.relative_object = sp.relative_object.clone();
+        s.render_camera = sp.render_camera.clone();
+        let rc = sp.render_camera.clone().expect("NullReferenceException");
+        s.screen_size = Vec2::new(rc.pixel_width() as f32, rc.pixel_height() as f32);
     }
 
     // public virtual bool Validate(EZScreenPlacement sp)
@@ -72,7 +82,16 @@ impl EZScreenPlacementMirror {
     //     return true;
     // }
     pub fn validate(self: &Gc<Self>, sp: Option<Gc<EZScreenPlacement>>) -> bool {
-        todo_port!("EZScreenPlacementMirror.Validate")
+        let sp = sp.expect("NullReferenceException");
+        let rt = sp.relative_to.clone().expect("NullReferenceException");
+        if rt.horizontal != EZScreenPlacement_HORIZONTAL_ALIGN::OBJECT && rt.vertical != EZScreenPlacement_VERTICAL_ALIGN::OBJECT {
+            sp.m().relative_object = None;
+        }
+        if sp.relative_object.is_some() && !EZScreenPlacement::test_depenency(Some(sp.clone())) {
+            crate::error!("ERROR: The Relative Object you recently assigned on \"{}\" which points to \"{}\" would create a circular dependency.  Please check your placement dependencies to resolve this.", sp.base.game_object().name, sp.relative_object.clone().unwrap().game_object().name);
+            sp.m().relative_object = None;
+        }
+        true
     }
 
     // public virtual bool DidChange(EZScreenPlacement sp)

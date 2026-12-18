@@ -11,6 +11,11 @@ use crate::engine::Gc;
 use crate::engine::Vec3;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q7 as compat;
+use crate::engine::random;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_MODE;
 
 // ==================================================================== Shake
 /// C# class `Shake : EZAnimation` (Assembly-CSharp\Shake.cs:4).
@@ -71,7 +76,10 @@ impl Shake {
     //     }
     // }
     pub fn start_1(self: &Gc<Self>, sub: Option<Gc<GameObject>>, mag: Vec3, oscill: f32, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("Shake.Start")
+        if !compat::go_null(&sub) {
+            let le = sub.as_ref().unwrap().transform.local_position;
+            self.start_2(sub, le, mag, oscill, dur, delay, start_del, del);
+        }
     }
 
     // public void Start(GameObject sub, Vector3 begin, Vector3 mag, float oscill, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -122,7 +130,7 @@ impl EZAnimationVirtual for Shake {
     //     return subject;
     // }
     fn get_subject(self: Gc<Self>) -> uc::Object {
-        todo_port!("Shake.GetSubject")
+        compat::as_object(&self.subject)
     }
 
     // public override void _end()
@@ -147,7 +155,11 @@ impl EZAnimationVirtual for Shake {
     //     }
     // }
     fn wait_done(self: Gc<Self>) {
-        todo_port!("Shake.WaitDone")
+        let s = self.m();
+        // base.WaitDone(): empty
+        if let Some(t) = compat::live_trans(&s.sub_trans) {
+            s.start = t.local_position;
+        }
     }
 
     // protected override void DoAnim()
@@ -165,7 +177,17 @@ impl EZAnimationVirtual for Shake {
     //     subTrans.BroadcastMessage("OnEZTranslated", SendMessageOptions.DontRequireReceiver);
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("Shake.DoAnim")
+        let s = self.m();
+        let Some(t) = compat::live_trans(&s.sub_trans) else {
+            EZAnimation::_stop(&self);
+            return;
+        };
+        s.factor = compat::sin(s.base_class.time_elapsed / s.base_class.interval * (std::f32::consts::PI * 2.0) * s.oscillations);
+        s.temp.x = s.start.x + s.factor * s.magnitude.x;
+        s.temp.y = s.start.y + s.factor * s.magnitude.y;
+        s.temp.z = s.start.z + s.factor * s.magnitude.z;
+        t.m().local_position = s.temp;
+        compat::broadcast_message(&t, "OnEZTranslated");
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)

@@ -12,6 +12,9 @@ use crate::btb3::assembly_c_sharp::iez_linked_list_item::IEZLinkedListItem;
 use crate::engine::Gc;
 use crate::engine::audio::AudioSource;
 use crate::engine::scene::GameObject;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q7 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
 
 // ==================================================================== FadeAudio
 /// C# class `FadeAudio : EZAnimation` (Assembly-CSharp\FadeAudio.cs:3).
@@ -72,7 +75,8 @@ impl FadeAudio {
     //     Start(audio, mode, audio.volume, dest, interp, dur, delay, startDel, del);
     // }
     pub fn start_1(self: &Gc<Self>, audio: Option<Gc<AudioSource>>, mode: EZAnimation_ANIM_MODE, dest: f32, interp: EZAnimation_Interpolator, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("FadeAudio.Start")
+        let v = audio.as_ref().expect("audio").volume;
+        self.start_2(audio, mode, v, dest, interp, dur, delay, start_del, del);
     }
 
     // public void Start(AudioSource sub, ANIM_MODE mode, float begin, float dest, Interpolator interp, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -116,7 +120,7 @@ impl EZAnimationVirtual for FadeAudio {
     //     return subject;
     // }
     fn get_subject(self: Gc<Self>) -> uc::Object {
-        todo_port!("FadeAudio.GetSubject")
+        compat::as_object(&self.subject)
     }
 
     // public override void _end()
@@ -128,7 +132,12 @@ impl EZAnimationVirtual for FadeAudio {
     //     base._end();
     // }
     fn _end(self: Gc<Self>) {
-        todo_port!("FadeAudio._end")
+        let s = self.m();
+        if !compat::comp_null(&s.subject) {
+            compat::set_volume(s.subject.as_ref().unwrap(), s.end);
+        }
+        // base._end() = _stop()
+        EZAnimation::_stop(&self);
     }
 
     // protected override void LoopReset()
@@ -140,7 +149,11 @@ impl EZAnimationVirtual for FadeAudio {
     //     }
     // }
     fn loop_reset(self: Gc<Self>) {
-        todo_port!("FadeAudio.LoopReset")
+        let s = self.m();
+        if EZAnimation::mode(&self) == EZAnimation_ANIM_MODE::By && !s.base_class.restart_on_repeat {
+            s.start = s.end;
+            s.end = s.start + s.delta;
+        }
     }
 
     // protected override void WaitDone()
@@ -168,7 +181,14 @@ impl EZAnimationVirtual for FadeAudio {
     //     }
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("FadeAudio.DoAnim")
+        let s = self.m();
+        if compat::comp_null(&s.subject) {
+            EZAnimation::_stop(&self);
+        } else {
+            let b = &s.base_class;
+            let v = compat::interp(&b.interpolator, b.time_elapsed, s.start, s.delta, b.interval);
+            compat::set_volume(s.subject.as_ref().unwrap(), v);
+        }
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)

@@ -5,6 +5,11 @@ use crate::btb3::unity_compat as uc;
 use crate::btb3::assembly_c_sharp::stage_id::StageID;
 use crate::btb3::assembly_c_sharp::stage_state::StageState;
 use crate::engine::Gc;
+use crate::btb3::compat_q23::{gm, log_warning, enum_name};
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::iap_controller::IAPController;
+use crate::btb3::assembly_c_sharp::iap_convert_type::IAPConvertType;
 
 // ==================================================================== StageInfo
 /// C# class `StageInfo` (Assembly-CSharp\StageInfo.cs:4).
@@ -48,7 +53,19 @@ impl StageInfo {
     //     description = new string[GHConst.LANGUAGE_COUNT];
     // }
     pub fn new(i_stage_id: StageID, i_stage_state: StageState, i_cost_coins: f32, i_cost_speed_up: f32, i_construction_start_time: uc::DateTime, i_construction_duration: uc::TimeSpan, i_title: &mut Vec<String>) -> Gc<Self> {
-        let this = Gc::new(Self::default()); todo_port!(void "StageInfo..ctor"); this
+        let this = Gc::new(Self::default());
+        let _ = i_cost_speed_up;
+        {
+            let s = this.m();
+            s.bk_stage_id = i_stage_id;
+            s.bk_stage_state = i_stage_state;
+            s.bk_cost_coins = i_cost_coins;
+            s.bk_construction_start_time = i_construction_start_time;
+            s.bk_construction_duration = i_construction_duration;
+            s.bk_title = i_title.clone();
+            s.bk_description = vec![String::new(); GHConst::language_count() as usize];
+        }
+        this
     }
 
     // public void MakeStageAvailable()
@@ -63,7 +80,11 @@ impl StageInfo {
     //     }
     // }
     pub fn make_stage_available(self: &Gc<Self>) {
-        todo_port!("StageInfo.MakeStageAvailable")
+        if self.stage_state() == StageState::Unavailable {
+            self.set_stage_state(StageState::Locked);
+        } else {
+            log_warning(&format!("Stage:{} is not unavailable", enum_name(&self.stage_id())));
+        }
     }
 
     // public bool BuyStage()
@@ -84,7 +105,19 @@ impl StageInfo {
     //     return result;
     // }
     pub fn buy_stage(self: &Gc<Self>) -> bool {
-        todo_port!("StageInfo.BuyStage")
+        let mut result = false;
+        if self.bk_stage_state == StageState::Locked && IAPController::instance().expect("NullReferenceException").check_if_have_enough_to_spend(false, self.bk_cost_coins, IAPConvertType::StageCoinBuy, &format!("{:?}", self.bk_stage_id)) {
+            let g = gm();
+            g.save_model().expect("NullReferenceException").set_need_to_save_stage_model();
+            g.player_model().expect("NullReferenceException").spend_coins(self.bk_cost_coins);
+            self.m().bk_stage_state = StageState::Constructing;
+            self.m().bk_construction_start_time = g.get_current_utc_date_time();
+            result = true;
+            if let Some(d) = self.stage_state_changed_delegate.clone() {
+                d(self.bk_stage_id, StageState::Constructing);
+            }
+        }
+        result
     }
 
     // public float GetCostToSpeedUp()
@@ -93,7 +126,8 @@ impl StageInfo {
     //     return IAPController.instance.GetSpeedUpDiamondCost(num);
     // }
     pub fn get_cost_to_speed_up(self: &Gc<Self>) -> f32 {
-        todo_port!("StageInfo.GetCostToSpeedUp")
+        let num = self.get_arriving_time_left().total_minutes() as i32;
+        IAPController::instance().expect("NullReferenceException").get_speed_up_diamond_cost(num as f32)
     }
 
     // public bool UnlockStageWithSpeedUp()
@@ -108,7 +142,13 @@ impl StageInfo {
     //     return result;
     // }
     pub fn unlock_stage_with_speed_up(self: &Gc<Self>) -> bool {
-        todo_port!("StageInfo.UnlockStageWithSpeedUp")
+        let mut result = false;
+        if self.bk_stage_state == StageState::Constructing && IAPController::instance().expect("NullReferenceException").check_if_have_enough_to_spend(true, self.get_cost_to_speed_up(), IAPConvertType::StageSpeedUp, &format!("{:?}", self.bk_stage_id)) {
+            gm().player_model().expect("NullReferenceException").spend_diamonds(self.get_cost_to_speed_up());
+            result = true;
+            self.unlock_stage();
+        }
+        result
     }
 
     // public void UnlockAfterConstruction()
@@ -123,7 +163,11 @@ impl StageInfo {
     //     }
     // }
     pub fn unlock_after_construction(self: &Gc<Self>) {
-        todo_port!("StageInfo.UnlockAfterConstruction")
+        if self.bk_stage_state == StageState::Constructing && self.is_done_arriving() {
+            self.unlock_stage();
+        } else if GameModel::is_test_mode() {
+            crate::warn!("{}", format!("Stage:{:?} cannot be purchased with diamonds", self.bk_stage_id));
+        }
     }
 
     // private void UnlockStage()
@@ -137,7 +181,13 @@ impl StageInfo {
     //     GameModel.instance.playerModel.playerInfo.IncrementStageUnlockCount();
     // }
     pub fn unlock_stage(self: &Gc<Self>) {
-        todo_port!("StageInfo.UnlockStage")
+        let g = gm();
+        g.save_model().expect("NullReferenceException").set_need_to_save_stage_model();
+        self.m().bk_stage_state = StageState::Unlocked;
+        if let Some(d) = self.stage_state_changed_delegate.clone() {
+            d(self.bk_stage_id, StageState::Unlocked);
+        }
+        g.player_model().expect("NullReferenceException").player_info().expect("NullReferenceException").increment_stage_unlock_count();
     }
 
     // public string GetStageName()
@@ -145,7 +195,7 @@ impl StageInfo {
     //     return title[(int)GameModel.language];
     // }
     pub fn get_stage_name(self: &Gc<Self>) -> String {
-        todo_port!("StageInfo.GetStageName")
+        self.title()[GameModel::language() as usize].clone()
     }
 
     // public TimeSpan GetArrivingTimeLeft()
@@ -162,7 +212,14 @@ impl StageInfo {
     //     return timeSpan;
     // }
     pub fn get_arriving_time_left(self: &Gc<Self>) -> uc::TimeSpan {
-        todo_port!("StageInfo.GetArrivingTimeLeft")
+        let elapsed = gm().get_current_utc_date_time() - self.bk_construction_start_time;
+        let mut time_span = uc::TimeSpan { ticks: self.bk_construction_duration.ticks - elapsed.ticks };
+        if time_span.ticks < 0 {
+            time_span = uc::TimeSpan::from_seconds(0.0);
+        } else if time_span.ticks > self.bk_construction_duration.ticks {
+            time_span = self.bk_construction_duration;
+        }
+        time_span
     }
 
     // public bool IsDoneArriving()
@@ -175,7 +232,7 @@ impl StageInfo {
     //     return result;
     // }
     pub fn is_done_arriving(self: &Gc<Self>) -> bool {
-        todo_port!("StageInfo.IsDoneArriving")
+        self.get_arriving_time_left().total_seconds() <= 0.0
     }
 
     pub fn stage_id(self: &Gc<Self>) -> StageID {

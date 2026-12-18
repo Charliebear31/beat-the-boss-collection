@@ -15,6 +15,9 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+use crate::btb3::assembly_c_sharp::tk2d_ui_base_item_control::tk2dUIBaseItemControl;
 
 // ==================================================================== tk2dUITextInput
 /// C# MonoBehaviour `tk2dUITextInput : UnityEngine.MonoBehaviour` (Assembly-CSharp\tk2dUITextInput.cs:5).
@@ -97,7 +100,13 @@ impl tk2dUITextInput {
     //     wasOnAnyPressEventAttached = true;
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dUITextInput.Start")
+        self.m().was_started_called = true;
+        if tk2dUIManager::instance__no_create().is_some_and(|m| !m.base.is_destroyed()) {
+            let mgr = tk2dUIManager::instance().expect("NullReferenceException: tk2dUIManager.Instance");
+            let t = self.clone();
+            crate::btb2::compat_q21::event_add(&mut mgr.m().on_any_press, self.addr(), "AnyPress", std::rc::Rc::new(move || t.any_press()));
+        }
+        self.m().was_on_any_press_event_attached = true;
     }
 
     // private void OnEnable()
@@ -113,7 +122,18 @@ impl tk2dUITextInput {
     //     selectionBtn.OnClick += InputSelected;
     // }
     pub fn on_enable(self: &Gc<Self>) {
-        todo_port!("tk2dUITextInput.OnEnable")
+        if self.was_started_called && !self.was_on_any_press_event_attached && tk2dUIManager::instance__no_create().is_some_and(|m| !m.base.is_destroyed()) {
+            let mgr = tk2dUIManager::instance().expect("NullReferenceException: tk2dUIManager.Instance");
+            let t = self.clone();
+            crate::btb2::compat_q21::event_add(&mut mgr.m().on_any_press, self.addr(), "AnyPress", std::rc::Rc::new(move || t.any_press()));
+        }
+        if let Some(layout_item) = self.layout_item.clone().filter(|l| !l.tk2d_ui_layout().base.is_destroyed()) {
+            let t = self.clone();
+            crate::btb2::compat_q21::event_add(&mut layout_item.m().tk2d_ui_layout_mut().on_reshape, self.addr(), "LayoutReshaped", std::rc::Rc::new(move |d_min: Vec3, d_max: Vec3| t.layout_reshaped(d_min, d_max)));
+        }
+        let selection_btn = self.selection_btn.clone().expect("NullReferenceException: selectionBtn");
+        let t = self.clone();
+        crate::btb2::compat_q21::event_add(&mut selection_btn.m().on_click, self.addr(), "InputSelected", std::rc::Rc::new(move || t.input_selected()));
     }
 
     // private void OnDisable()
@@ -143,7 +163,7 @@ impl tk2dUITextInput {
     //     SetFocus(focus: true);
     // }
     pub fn set_focus(self: &Gc<Self>) {
-        todo_port!("tk2dUITextInput.SetFocus")
+        self.set_focus_1(true);
     }
 
     // public void SetFocus(bool focus)
@@ -158,7 +178,11 @@ impl tk2dUITextInput {
     //     }
     // }
     pub fn set_focus_1(self: &Gc<Self>, focus: bool) {
-        todo_port!("tk2dUITextInput.SetFocus")
+        if !self.is_focus() && focus {
+            self.input_selected();
+        } else if self.is_focus() && !focus {
+            self.input_deselected();
+        }
     }
 
     // private void FormatTextForDisplay(string modifiedText)
@@ -324,7 +348,12 @@ impl tk2dUITextInput {
     //     }
     // }
     pub fn any_press(self: &Gc<Self>) {
-        todo_port!("tk2dUITextInput.AnyPress")
+        if self.is_selected {
+            let pressed = tk2dUIManager::instance().expect("NullReferenceException: tk2dUIManager.Instance").pressed_ui_item();
+            if !crate::btb2::compat_q21::same(&pressed, &self.selection_btn) {
+                self.input_deselected();
+            }
+        }
     }
 
     // private void SetState()
@@ -334,7 +363,9 @@ impl tk2dUITextInput {
     //     tk2dUIBaseItemControl.ChangeGameObjectActiveState(cursor, isSelected);
     // }
     pub fn set_state(self: &Gc<Self>) {
-        todo_port!("tk2dUITextInput.SetState")
+        tk2dUIBaseItemControl::change_game_object_active_state_with_null_check(self.un_selected_state_go.clone(), !self.is_selected);
+        tk2dUIBaseItemControl::change_game_object_active_state_with_null_check(self.selected_state_go.clone(), self.is_selected);
+        tk2dUIBaseItemControl::change_game_object_active_state(self.cursor.clone(), self.is_selected);
     }
 
     // private void SetCursorPosition()
@@ -377,7 +408,16 @@ impl tk2dUITextInput {
     //     }
     // }
     pub fn show_display_text(self: &Gc<Self>) {
-        todo_port!("tk2dUITextInput.ShowDisplayText")
+        if !self.is_display_text_shown {
+            self.m().is_display_text_shown = true;
+            if crate::btb2::compat_q21::alive(&self.empty_display_label) {
+                let empty_display_label = self.empty_display_label.clone().unwrap();
+                empty_display_label.set_text(self.empty_display_text.clone());
+                empty_display_label.commit();
+                tk2dUIBaseItemControl::change_game_object_active_state(Some(empty_display_label.base.game_object()), true);
+            }
+            tk2dUIBaseItemControl::change_game_object_active_state(Some(self.input_label.as_ref().expect("NullReferenceException: inputLabel").base.game_object()), false);
+        }
     }
 
     // private void HideDisplayText()
@@ -390,7 +430,11 @@ impl tk2dUITextInput {
     //     }
     // }
     pub fn hide_display_text(self: &Gc<Self>) {
-        todo_port!("tk2dUITextInput.HideDisplayText")
+        if self.is_display_text_shown {
+            self.m().is_display_text_shown = false;
+            tk2dUIBaseItemControl::change_game_object_active_state_with_null_check(Some(self.empty_display_label.as_ref().expect("NullReferenceException: emptyDisplayLabel").base.game_object()), false);
+            tk2dUIBaseItemControl::change_game_object_active_state(Some(self.input_label.as_ref().expect("NullReferenceException: inputLabel").base.game_object()), true);
+        }
     }
 
     // private void LayoutReshaped(Vector3 dMin, Vector3 dMax)
@@ -401,7 +445,10 @@ impl tk2dUITextInput {
     //     Text = text;
     // }
     pub fn layout_reshaped(self: &Gc<Self>, d_min: Vec3, d_max: Vec3) {
-        todo_port!("tk2dUITextInput.LayoutReshaped")
+        self.m().field_length += d_max.x - d_min.x;
+        let text = self.text.clone();
+        self.m().text = String::new();
+        self.set_text(text);
     }
 
     // get
@@ -409,7 +456,7 @@ impl tk2dUITextInput {
     //     return layoutItem;
     // }
     pub fn layout_item(self: &Gc<Self>) -> Option<Gc<dyn tk2dUILayoutVirtual>> {
-        todo_port!("tk2dUITextInput.LayoutItem.get")
+        self.layout_item.clone()
     }
 
     // set
@@ -428,7 +475,16 @@ impl tk2dUITextInput {
     //     }
     // }
     pub fn set_layout_item(self: &Gc<Self>, value: Option<Gc<dyn tk2dUILayoutVirtual>>) {
-        todo_port!("tk2dUITextInput.LayoutItem.set")
+        if !crate::btb2::compat_q21::same(&self.layout_item, &value) {
+            if let Some(layout_item) = self.layout_item.clone().filter(|l| !l.tk2d_ui_layout().base.is_destroyed()) {
+                crate::btb2::compat_q21::event_remove(&mut layout_item.m().tk2d_ui_layout_mut().on_reshape, self.addr(), "LayoutReshaped");
+            }
+            self.m().layout_item = value;
+            if let Some(layout_item) = self.layout_item.clone().filter(|l| !l.tk2d_ui_layout().base.is_destroyed()) {
+                let t = self.clone();
+                crate::btb2::compat_q21::event_add(&mut layout_item.m().tk2d_ui_layout_mut().on_reshape, self.addr(), "LayoutReshaped", std::rc::Rc::new(move |d_min: Vec3, d_max: Vec3| t.layout_reshaped(d_min, d_max)));
+            }
+        }
     }
 
     // get
@@ -440,7 +496,10 @@ impl tk2dUITextInput {
     //     return null;
     // }
     pub fn send_message_target(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("tk2dUITextInput.SendMessageTarget.get")
+        if crate::btb2::compat_q21::alive(&self.selection_btn) {
+            return self.selection_btn.as_ref().unwrap().send_message_target.clone();
+        }
+        None
     }
 
     // set
@@ -451,12 +510,14 @@ impl tk2dUITextInput {
     //     }
     // }
     pub fn set_send_message_target(self: &Gc<Self>, value: Option<Gc<GameObject>>) {
-        todo_port!("tk2dUITextInput.SendMessageTarget.set")
+        if crate::btb2::compat_q21::alive(&self.selection_btn) && !crate::btb2::compat_q21::same(&self.selection_btn.as_ref().unwrap().send_message_target, &value) {
+            self.selection_btn.as_ref().unwrap().m().send_message_target = value;
+        }
     }
 
     // => isSelected
     pub fn is_focus(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dUITextInput.IsFocus.get")
+        self.is_selected
     }
 
     // get
@@ -464,7 +525,7 @@ impl tk2dUITextInput {
     //     return text;
     // }
     pub fn text(self: &Gc<Self>) -> String {
-        todo_port!("tk2dUITextInput.Text.get")
+        self.text.clone()
     }
 
     // set
@@ -484,7 +545,18 @@ impl tk2dUITextInput {
     //     }
     // }
     pub fn set_text(self: &Gc<Self>, value: String) {
-        todo_port!("tk2dUITextInput.Text.set")
+        if self.text != value {
+            self.m().text = value;
+            if self.text.encode_utf16().count() > self.max_character_length.max(0) as usize {
+                // text.Substring(0, maxCharacterLength)
+                self.m().text = self.text.chars().take(self.max_character_length.max(0) as usize).collect();
+            }
+            let text = self.text.clone();
+            self.format_text_for_display(&text);
+            if self.is_selected {
+                self.set_cursor_position();
+            }
+        }
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

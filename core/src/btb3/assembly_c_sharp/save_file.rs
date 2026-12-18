@@ -6,6 +6,13 @@ use crate::engine::Gc;
 use crate::engine::assets::LoadCtx;
 use crate::engine::assets::Value;
 use crate::engine::scene::Remap;
+use crate::btb3::compat_q23 as cp;
+use crate::btb3::compat_q23::gm;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::gh_encryption::GHEncryption;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::save_model::SaveModel;
+use crate::btb3::assembly_c_sharp_mini_json::json::Json;
 
 // ==================================================================== SaveFile
 /// C# class `SaveFile` (Assembly-CSharp\SaveFile.cs:7).
@@ -67,7 +74,9 @@ impl SaveFile {
     //     lastSavedVersion = GameModel.appVersion;
     // }
     pub fn new() -> Gc<Self> {
-        let this = Gc::new(Self::default()); todo_port!(void "SaveFile..ctor"); this
+        let this = Gc::new(Self::default());
+        this.m().last_saved_version = GameModel::app_version();
+        this
     }
 
     // public SaveFile(SerializationInfo info, StreamingContext context)
@@ -133,8 +142,37 @@ impl SaveFile {
     //         saveCount = -1;
     //     }
     // }
-    pub fn new_1(info: Option<Gc<uc::SerializationInfo>>, context: uc::StreamingContext) -> Gc<Self> {
-        let this = Gc::new(Self::default()); todo_port!(void "SaveFile..ctor"); this
+    pub fn new_1(info: &uc::SerializationInfo, context: uc::StreamingContext) -> Gc<Self> {
+        let this = Gc::new(Self::default());
+        let _ = context;
+        let s = this.m();
+        s.save_count = info.get_int32("saveCount");
+        s.last_saved_version = info.get_string("lastSavedVersion");
+        s.master_save_string = info.get_string("masterSaveString");
+        s.master_save_string = GHEncryption::simple_decrypt(&s.master_save_string);
+        let mut dictionary = cp::as_dictionary(&Json::deserialize(&s.master_save_string)).expect("NullReferenceException");
+        let d = &mut dictionary;
+        if d.contains_key(&"playerInfoSaveString".to_string()) { s.player_info_save_string = GHTool::get_string_from_dict_1("playerInfoSaveString", d); }
+        if d.contains_key(&"serverVarsSaveString".to_string()) { s.server_vars_save_string = GHTool::get_string_from_dict_1("serverVarsSaveString", d); }
+        if d.contains_key(&"weaponModelSaveString".to_string()) { s.weapon_model_save_string = GHTool::get_string_from_dict_1("weaponModelSaveString", d); }
+        if d.contains_key(&"objectiveModelSaveString".to_string()) { s.objective_model_save_string = GHTool::get_string_from_dict_1("objectiveModelSaveString", d); }
+        if d.contains_key(&"bossModelSaveString".to_string()) { s.boss_model_save_string = GHTool::get_string_from_dict_1("bossModelSaveString", d); }
+        if d.contains_key(&"stageModelSaveString".to_string()) { s.stage_model_save_string = GHTool::get_string_from_dict_1("stageModelSaveString", d); }
+        if d.contains_key(&"adsModelSaveString".to_string()) { s.ads_model_save_string = GHTool::get_string_from_dict_1("adsModelSaveString", d); }
+        if d.contains_key(&"instantBattleModelSaveString".to_string()) { s.instant_battle_model_save_string = GHTool::get_string_from_dict_1("instantBattleModelSaveString", d); }
+        if d.contains_key(&"gameModelSaveString".to_string()) { s.game_model_save_string = GHTool::get_string_from_dict_1("gameModelSaveString", d); }
+        if d.contains_key(&"narratorModelSaveString".to_string()) { s.narrator_model_save_string = GHTool::get_string_from_dict_1("narratorModelSaveString", d); }
+        if d.contains_key(&"lastUsedTexture".to_string()) { s.last_used_texture = GHTool::get_string_from_dict_1("lastUsedTexture", d); }
+        let value = GHTool::sha1_sum(&s.player_info_save_string);
+        s.last_used_texture = GHEncryption::simple_decrypt(&s.last_used_texture);
+        if s.last_used_texture != value {
+            if GameModel::is_test_mode() {
+                crate::error!("save file is bad!!! An effing save file hacker!");
+                gm().player_model().expect("NullReferenceException").set_is_save_file_hacker();
+            }
+            s.save_count = -1;
+        }
+        this
     }
 
     // public void Save()
@@ -163,7 +201,27 @@ impl SaveFile {
     //     SaveModel.WriteSaveFile(SaveModel.GetSaveFileName(saveCount % 3), this, typeof(SaveFile));
     // }
     pub fn save(self: &Gc<Self>) {
-        todo_port!("SaveFile.Save")
+        let mut dictionary = uc::Dictionary::<String, uc::Object>::default();
+        dictionary.set("playerInfoSaveString".to_string(), cp::box_string(&self.player_info_save_string));
+        dictionary.set("serverVarsSaveString".to_string(), cp::box_string(&self.server_vars_save_string));
+        dictionary.set("weaponModelSaveString".to_string(), cp::box_string(&self.weapon_model_save_string));
+        dictionary.set("objectiveModelSaveString".to_string(), cp::box_string(&self.objective_model_save_string));
+        dictionary.set("bossModelSaveString".to_string(), cp::box_string(&self.boss_model_save_string));
+        dictionary.set("stageModelSaveString".to_string(), cp::box_string(&self.stage_model_save_string));
+        dictionary.set("adsModelSaveString".to_string(), cp::box_string(&self.ads_model_save_string));
+        dictionary.set("instantBattleModelSaveString".to_string(), cp::box_string(&self.instant_battle_model_save_string));
+        dictionary.set("gameModelSaveString".to_string(), cp::box_string(&self.game_model_save_string));
+        dictionary.set("narratorModelSaveString".to_string(), cp::box_string(&self.narrator_model_save_string));
+        self.m().last_used_texture = GHTool::sha1_sum(&self.player_info_save_string);
+        self.m().last_used_texture = GHEncryption::simple_encrypt(&self.last_used_texture);
+        dictionary.set("lastUsedTexture".to_string(), cp::box_string(&self.last_used_texture));
+        self.m().master_save_string = Json::serialize(cp::box_dictionary(Some(dictionary)));
+        if GameModel::is_test_mode() {
+            crate::info!("{}", "masterSaveString:".to_string() + &self.master_save_string);
+        }
+        self.m().master_save_string = GHEncryption::simple_encrypt(&self.master_save_string);
+        self.m().save_count += 1;
+        SaveModel::write_save_file(&SaveModel::get_save_file_name(self.save_count % 3), Some(self.clone().into_any()), uc::Type::default());
     }
 
     // void ISerializable.GetObjectData(SerializationInfo info, StreamingContext context)
@@ -172,8 +230,11 @@ impl SaveFile {
     //     info.AddValue("lastSavedVersion", GameModel.appVersion);
     //     info.AddValue("masterSaveString", masterSaveString);
     // }
-    pub fn get_object_data(self: &Gc<Self>, info: Option<Gc<uc::SerializationInfo>>, context: uc::StreamingContext) {
-        todo_port!("SaveFile.System.Runtime.Serialization.ISerializable.GetObjectData")
+    pub fn get_object_data(self: &Gc<Self>, info: &mut uc::SerializationInfo, context: uc::StreamingContext) {
+        let _ = context;
+        info.add_value_i32("saveCount", self.save_count);
+        info.add_value_str("lastSavedVersion", &GameModel::app_version());
+        info.add_value_str("masterSaveString", &self.master_save_string);
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

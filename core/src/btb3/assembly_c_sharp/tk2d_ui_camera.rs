@@ -37,7 +37,7 @@ impl tk2dUICamera {
     //     raycastLayerMask = mask;
     // }
     pub fn assign_raycast_layer_mask(self: &Gc<Self>, mask: i32) {
-        todo_port!("tk2dUICamera.AssignRaycastLayerMask")
+        self.m().raycast_layer_mask = mask;
     }
 
     // private void OnEnable()
@@ -66,12 +66,12 @@ impl tk2dUICamera {
     //     tk2dUIManager.UnregisterCamera(this);
     // }
     pub fn on_disable(self: &Gc<Self>) {
-        todo_port!("tk2dUICamera.OnDisable")
+        crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager::unregister_camera(Some(self.clone()));
     }
 
     // => raycastType
     pub fn raycast_type(self: &Gc<Self>) -> tk2dUICamera_tk2dRaycastType {
-        todo_port!("tk2dUICamera.RaycastType.get")
+        self.raycast_type
     }
 
     // => (int)raycastLayerMask & GetComponent<Camera>().cullingMask

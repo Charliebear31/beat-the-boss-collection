@@ -15,6 +15,9 @@ use crate::engine::render::Material;
 use crate::engine::render::Mesh;
 use crate::engine::render::MeshRenderer;
 use crate::engine::render::Texture;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q7 as compat;
+use crate::engine::render::Camera;
 
 // ==================================================================== SpriteMesh
 /// C# class `SpriteMesh` (Assembly-CSharp\SpriteMesh.cs:3).
@@ -111,7 +114,13 @@ impl SpriteMesh {
     //     }
     // }
     pub fn create_mesh(self: &Gc<Self>) {
-        todo_port!("SpriteMesh.CreateMesh")
+        let s = self.m();
+        let mf = s.mesh_filter.clone().expect("NullReferenceException: meshFilter");
+        mf.set_shared_mesh(Some(Mesh::new()));
+        s.m_mesh = mf.shared_mesh();
+        if s.m_sprite.as_ref().expect("NullReferenceException: m_sprite").sprite_root().persistent {
+            compat::dont_destroy_mesh_asset(&s.m_mesh);
+        }
     }
 
     // public virtual void UpdateVerts()
@@ -139,7 +148,13 @@ impl SpriteMesh {
     //     }
     // }
     pub fn update_u_vs(self: &Gc<Self>) {
-        todo_port!("SpriteMesh.UpdateUVs")
+        let s = self.m();
+        if let Some(mesh) = s.m_mesh.clone() {
+            mesh.m().set_uv(s.m_uvs.iter().map(|v| [v.x, v.y]).collect());
+            if s.m_use_uv2 {
+                mesh.m().set_uv2(s.m_uvs2.iter().map(|v| [v.x, v.y]).collect());
+            }
+        }
     }
 
     // public virtual void UpdateColors(Color color)
@@ -154,7 +169,14 @@ impl SpriteMesh {
     //     }
     // }
     pub fn update_colors(self: &Gc<Self>, color: Vec4) {
-        todo_port!("SpriteMesh.UpdateColors")
+        let s = self.m();
+        s.m_colors[0] = color;
+        s.m_colors[1] = color;
+        s.m_colors[2] = color;
+        s.m_colors[3] = color;
+        if let Some(mesh) = s.m_mesh.clone() {
+            mesh.m().set_colors(s.m_colors.clone());
+        }
     }
 
     // public virtual void Hide(bool tf)
@@ -165,7 +187,10 @@ impl SpriteMesh {
     //     }
     // }
     pub fn hide(self: &Gc<Self>, tf: bool) {
-        todo_port!("SpriteMesh.Hide")
+        let s = self.m();
+        if let Some(mr) = compat::live_comp(&s.mesh_renderer) {
+            compat::set_comp_enabled(&mr, !tf);
+        }
     }
 
     // public virtual bool IsHidden()
@@ -177,7 +202,11 @@ impl SpriteMesh {
     //     return !meshRenderer.enabled;
     // }
     pub fn is_hidden(self: &Gc<Self>) -> bool {
-        todo_port!("SpriteMesh.IsHidden")
+        let s = self.m();
+        match compat::live_comp(&s.mesh_renderer) {
+            None => true,
+            Some(mr) => !mr.base.enabled,
+        }
     }
 
     // public void SetPersistent()
@@ -188,7 +217,10 @@ impl SpriteMesh {
     //     }
     // }
     pub fn set_persistent(self: &Gc<Self>) {
-        todo_port!("SpriteMesh.SetPersistent")
+        let s = self.m();
+        if s.m_mesh.is_some() {
+            compat::dont_destroy_mesh_asset(&s.m_mesh);
+        }
     }
 
     // public virtual void SetWindingOrder(SpriteRoot.WINDING_ORDER winding)
@@ -205,7 +237,16 @@ impl SpriteMesh {
     //     }
     // }
     pub fn set_winding_order(self: &Gc<Self>, winding: SpriteRoot_WINDING_ORDER) {
-        todo_port!("SpriteMesh.SetWindingOrder")
+        let s = self.m();
+        s.m_faces[0] = 0;
+        s.m_faces[1] = 3;
+        s.m_faces[2] = 1;
+        s.m_faces[3] = 3;
+        s.m_faces[4] = 2;
+        s.m_faces[5] = 1;
+        if let Some(mesh) = s.m_mesh.clone() {
+            mesh.m().set_triangles(s.m_faces.iter().map(|&i| i as u32).collect(), 0);
+        }
     }
 
     // get
@@ -213,7 +254,7 @@ impl SpriteMesh {
     //     return m_sprite;
     // }
     pub fn sprite(self: &Gc<Self>) -> Option<Gc<dyn SpriteRootVirtual>> {
-        todo_port!("SpriteMesh.sprite.get")
+        self.m_sprite.clone()
     }
 
     // set
@@ -249,7 +290,7 @@ impl SpriteMesh {
 
     // => m_texture
     pub fn texture(self: &Gc<Self>) -> Option<Gc<Texture>> {
-        todo_port!("SpriteMesh.texture.get")
+        self.m_texture.clone()
     }
 
     // get
@@ -257,7 +298,7 @@ impl SpriteMesh {
     //     return meshRenderer.sharedMaterial;
     // }
     pub fn material(self: &Gc<Self>) -> Option<Gc<Material>> {
-        todo_port!("SpriteMesh.material.get")
+        self.mesh_renderer.as_ref().expect("NullReferenceException: meshRenderer").shared_material()
     }
 
     // set
@@ -270,22 +311,28 @@ impl SpriteMesh {
     //     }
     // }
     pub fn set_material(self: &Gc<Self>, value: Option<Gc<Material>>) {
-        todo_port!("SpriteMesh.material.set")
+        let s = self.m();
+        let mr = s.mesh_renderer.clone().expect("NullReferenceException: meshRenderer");
+        mr.m().set_shared_material(value);
+        s.m_texture = mr.shared_material().expect("NullReferenceException: sharedMaterial").main_texture();
+        if s.m_sprite.is_some() && s.m_texture.is_some() {
+            SpriteRoot::set_pixel_to_uv_1(s.m_sprite.as_ref().unwrap(), s.m_texture.clone());
+        }
     }
 
     // => m_vertices
     pub fn vertices(self: &Gc<Self>) -> Vec<Vec3> {
-        todo_port!("SpriteMesh.vertices.get")
+        self.m_vertices.clone()
     }
 
     // => m_uvs
     pub fn uvs(self: &Gc<Self>) -> Vec<Vec2> {
-        todo_port!("SpriteMesh.uvs.get")
+        self.m_uvs.clone()
     }
 
     // => m_uvs2
     pub fn uvs2(self: &Gc<Self>) -> Vec<Vec2> {
-        todo_port!("SpriteMesh.uvs2.get")
+        self.m_uvs2.clone()
     }
 
     // get
@@ -293,7 +340,7 @@ impl SpriteMesh {
     //     return m_useUV2;
     // }
     pub fn use_uv2(self: &Gc<Self>) -> bool {
-        todo_port!("SpriteMesh.UseUV2.get")
+        self.m_use_uv2
     }
 
     // set
@@ -301,7 +348,7 @@ impl SpriteMesh {
     //     m_useUV2 = value;
     // }
     pub fn set_use_uv2(self: &Gc<Self>, value: bool) {
-        todo_port!("SpriteMesh.UseUV2.set")
+        self.m().m_use_uv2 = value;
     }
 
     // get
@@ -313,7 +360,10 @@ impl SpriteMesh {
     //     return m_mesh;
     // }
     pub fn mesh(self: &Gc<Self>) -> Option<Gc<Mesh>> {
-        todo_port!("SpriteMesh.mesh.get")
+        if self.m_mesh.is_none() {
+            self.create_mesh();
+        }
+        self.m_mesh.clone()
     }
 
     // set
@@ -321,7 +371,7 @@ impl SpriteMesh {
     //     m_mesh = value;
     // }
     pub fn set_mesh(self: &Gc<Self>, value: Option<Gc<Mesh>>) {
-        todo_port!("SpriteMesh.mesh.set")
+        self.m().m_mesh = value;
     }
 }
 

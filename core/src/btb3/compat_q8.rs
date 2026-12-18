@@ -167,6 +167,7 @@ macro_rules! gc_downcast {
 gc_downcast!(mesh_as, ISpriteMesh);
 gc_downcast!(control_as, IControl);
 gc_downcast!(root_as, SpriteRootVirtual);
+gc_downcast!(uitext_as, cs::iui_text::IUIText);
 
 /// `this` of a SpriteRoot method (generic over the concrete class) as a `SpriteRoot` reference.
 pub fn root_dyn<T: SpriteRootVirtual + ?Sized>(g: &Gc<T>) -> Gc<dyn SpriteRootVirtual> {

@@ -85,7 +85,25 @@ impl EZScreenPlacement {
     //     }
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("EZScreenPlacement.Awake")
+        let s = self.m();
+        if !s.m_awake {
+            s.m_awake = true;
+            // PORT: GetComponent("IUseCamera") looks a component up by script class name; no class is named
+            // "IUseCamera" (it is an interface), so Unity returns null here and useCamera is never used.
+            let use_camera: Option<Gc<dyn IUseCamera>> = None;
+            if let Some(use_camera) = use_camera {
+                s.render_camera = use_camera.render_camera();
+            }
+            if s.render_camera.is_none() {
+                s.render_camera = Camera::main();
+            }
+            if s.relative_to.is_none() {
+                s.relative_to = Some(EZScreenPlacement_RelativeTo::new_1(Some(self.clone())));
+            } else if s.relative_to.clone().unwrap().script() != Some(self.clone()) {
+                let relative_to = EZScreenPlacement_RelativeTo::new(Some(self.clone()), s.relative_to.clone());
+                s.relative_to = Some(relative_to);
+            }
+        }
     }
 
     // public void Start()
@@ -102,7 +120,15 @@ impl EZScreenPlacement {
     //     }
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("EZScreenPlacement.Start")
+        let s = self.m();
+        if !s.m_started {
+            s.m_started = true;
+            if let Some(rc) = s.render_camera.clone() {
+                s.viewport_pixels.x = rc.pixel_width() as f32;
+                s.viewport_pixels.y = rc.pixel_height() as f32;
+            }
+            self.position_on_screen_recursively();
+        }
     }
 
     // public void PositionOnScreenRecursively()
@@ -122,7 +148,16 @@ impl EZScreenPlacement {
     //     PositionOnScreen();
     // }
     pub fn position_on_screen_recursively(self: &Gc<Self>) {
-        todo_port!("EZScreenPlacement.PositionOnScreenRecursively")
+        if !self.m().m_started {
+            self.start();
+        }
+        if let Some(relative_object) = self.m().relative_object.clone() {
+            let e_z_screen_placement = relative_object.game_object().get_component::<EZScreenPlacement>();
+            if let Some(e_z_screen_placement) = e_z_screen_placement {
+                e_z_screen_placement.position_on_screen_recursively();
+            }
+        }
+        self.position_on_screen();
     }
 
     // public Vector3 ScreenPosToLocalPos(Vector3 screenPos)
@@ -130,7 +165,8 @@ impl EZScreenPlacement {
     //     return base.transform.InverseTransformPoint(ScreenPosToWorldPos(screenPos));
     // }
     pub fn screen_pos_to_local_pos(self: &Gc<Self>, screen_pos: Vec3) -> Vec3 {
-        todo_port!("EZScreenPlacement.ScreenPosToLocalPos")
+        let w = self.screen_pos_to_world_pos(screen_pos);
+        self.m().base.transform().inverse_transform_point(w)
     }
 
     // public Vector3 ScreenPosToParentPos(Vector3 screenPos)
@@ -138,7 +174,7 @@ impl EZScreenPlacement {
     //     return ScreenPosToLocalPos(screenPos) + base.transform.localPosition;
     // }
     pub fn screen_pos_to_parent_pos(self: &Gc<Self>, screen_pos: Vec3) -> Vec3 {
-        todo_port!("EZScreenPlacement.ScreenPosToParentPos")
+        self.screen_pos_to_local_pos(screen_pos) + self.m().base.transform().local_position
     }
 
     // public Vector3 ScreenPosToWorldPos(Vector3 screenPos)
@@ -207,7 +243,67 @@ impl EZScreenPlacement {
     //     return renderCamera.ScreenToWorldPoint(position);
     // }
     pub fn screen_pos_to_world_pos(self: &Gc<Self>, screen_pos: Vec3) -> Vec3 {
-        todo_port!("EZScreenPlacement.ScreenPosToWorldPos")
+        if !self.m().m_started {
+            self.start();
+        }
+        let s = self.m();
+        let render_camera = match s.render_camera.clone() {
+            Some(c) => c,
+            None => {
+                crate::error!("Render camera not yet assigned to EZScreenPlacement component of \"{}\" when attempting to call PositionOnScreen()", s.base.game_object().name);
+                return s.base.transform().position();
+            }
+        };
+        let vector = render_camera.world_to_screen_point(s.base.transform().position());
+        let mut position = screen_pos;
+        let relative_to = s.relative_to.clone().expect("NullReferenceException");
+        // BTB3: offsets are from renderCamera.pixelRect (x, y, w, h) instead of the whole screen.
+        let pr = render_camera.pixel_rect();
+        match relative_to.horizontal {
+            EZScreenPlacement_HORIZONTAL_ALIGN::SCREEN_RIGHT => {
+                position.x = (pr.x + pr.z) + position.x;
+            }
+            EZScreenPlacement_HORIZONTAL_ALIGN::SCREEN_LEFT => {
+                position.x = pr.x + position.x;
+            }
+            EZScreenPlacement_HORIZONTAL_ALIGN::SCREEN_CENTER => {
+                position.x = pr.x + s.viewport_pixels.x * 0.5 + position.x;
+            }
+            EZScreenPlacement_HORIZONTAL_ALIGN::OBJECT => {
+                if let Some(relative_object) = s.relative_object.clone() {
+                    position.x = render_camera.world_to_screen_point(relative_object.position()).x + position.x;
+                } else {
+                    position.x = vector.x;
+                }
+            }
+            EZScreenPlacement_HORIZONTAL_ALIGN::NONE => {
+                position.x = vector.x;
+            }
+            _ => {}
+        }
+        match relative_to.vertical {
+            EZScreenPlacement_VERTICAL_ALIGN::SCREEN_TOP => {
+                position.y = (pr.y + pr.w) + position.y;
+            }
+            EZScreenPlacement_VERTICAL_ALIGN::SCREEN_BOTTOM => {
+                position.y = pr.y + position.y;
+            }
+            EZScreenPlacement_VERTICAL_ALIGN::SCREEN_CENTER => {
+                position.y = pr.y + s.viewport_pixels.y * 0.5 + position.y;
+            }
+            EZScreenPlacement_VERTICAL_ALIGN::OBJECT => {
+                if let Some(relative_object) = s.relative_object.clone() {
+                    position.y = render_camera.world_to_screen_point(relative_object.position()).y + position.y;
+                } else {
+                    position.y = vector.y;
+                }
+            }
+            EZScreenPlacement_VERTICAL_ALIGN::NONE => {
+                position.y = vector.y;
+            }
+            _ => {}
+        }
+        render_camera.screen_to_world_point(position)
     }
 
     // public void PositionOnScreen()
@@ -233,7 +329,24 @@ impl EZScreenPlacement {
     //     }
     // }
     pub fn position_on_screen(self: &Gc<Self>) {
-        todo_port!("EZScreenPlacement.PositionOnScreen")
+        let s = self.m();
+        if s.m_awake {
+            if s.ignore_z {
+                let rc = s.render_camera.clone().expect("NullReferenceException");
+                let mut plane = uc::Plane::default();
+                crate::btb3::compat_q7::plane_set_normal_and_position(&mut plane, rc.base.transform().forward(), rc.base.transform().position());
+                s.screen_pos.z = crate::btb3::compat_q7::plane_get_distance_to_point(&plane, s.base.transform().position());
+            }
+            if s.ignore_z {
+                let mut position = self.screen_pos_to_world_pos(s.screen_pos);
+                position.z = s.base.transform().position().z;
+                s.base.transform().m().set_position(position);
+            } else {
+                let p = self.screen_pos_to_world_pos(s.screen_pos);
+                s.base.transform().m().set_position(p);
+            }
+            crate::btb3::compat_q7::send_message_no_receiver(&s.base.game_object(), "OnReposition");
+        }
     }
 
     // public void PositionOnScreen(int x, int y, float depth)
@@ -241,7 +354,7 @@ impl EZScreenPlacement {
     //     PositionOnScreen(new Vector3(x, y, depth));
     // }
     pub fn position_on_screen_1(self: &Gc<Self>, x: i32, y: i32, depth: f32) {
-        todo_port!("EZScreenPlacement.PositionOnScreen")
+        self.position_on_screen_2(Vec3::new(x as f32, y as f32, depth));
     }
 
     // public void PositionOnScreen(Vector3 pos)
@@ -250,7 +363,8 @@ impl EZScreenPlacement {
     //     PositionOnScreen();
     // }
     pub fn position_on_screen_2(self: &Gc<Self>, pos: Vec3) {
-        todo_port!("EZScreenPlacement.PositionOnScreen")
+        self.m().screen_pos = pos;
+        self.position_on_screen();
     }
 
     // public void UpdateCamera()
@@ -258,7 +372,7 @@ impl EZScreenPlacement {
     //     SetCamera(renderCamera);
     // }
     pub fn update_camera(self: &Gc<Self>) {
-        todo_port!("EZScreenPlacement.UpdateCamera")
+        self.set_camera_1(self.m().render_camera.clone());
     }
 
     // public void SetCamera()
@@ -266,7 +380,7 @@ impl EZScreenPlacement {
     //     SetCamera(renderCamera);
     // }
     pub fn set_camera(self: &Gc<Self>) {
-        todo_port!("EZScreenPlacement.SetCamera")
+        self.set_camera_1(self.m().render_camera.clone());
     }
 
     // public void SetCamera(Camera c)
@@ -287,7 +401,18 @@ impl EZScreenPlacement {
     //     }
     // }
     pub fn set_camera_1(self: &Gc<Self>, c: Option<Gc<Camera>>) {
-        todo_port!("EZScreenPlacement.SetCamera")
+        let s = self.m();
+        if !(c.is_none()) && s.base.enabled {
+            s.render_camera = c;
+            let rc = s.render_camera.clone().unwrap();
+            s.viewport_pixels.x = rc.pixel_width() as f32;
+            s.viewport_pixels.y = rc.pixel_height() as f32;
+            if s.always_recursive || (crate::engine::application::is_editor() && !crate::engine::application::is_playing()) {
+                self.position_on_screen_recursively();
+            } else {
+                self.position_on_screen();
+            }
+        }
     }
 
     // public void WorldToScreenPos(Vector3 worldPos)
@@ -346,7 +471,55 @@ impl EZScreenPlacement {
     //     }
     // }
     pub fn world_to_screen_pos(self: &Gc<Self>, world_pos: Vec3) {
-        todo_port!("EZScreenPlacement.WorldToScreenPos")
+        let s = self.m();
+        let render_camera = match s.render_camera.clone() {
+            Some(c) => c,
+            None => return,
+        };
+        let vector = render_camera.world_to_screen_point(world_pos);
+        let relative_to = s.relative_to.clone().expect("NullReferenceException");
+        match relative_to.horizontal {
+            EZScreenPlacement_HORIZONTAL_ALIGN::SCREEN_CENTER => {
+                s.screen_pos.x = vector.x - render_camera.pixel_width() as f32 / 2.0;
+            }
+            EZScreenPlacement_HORIZONTAL_ALIGN::SCREEN_LEFT => {
+                s.screen_pos.x = vector.x;
+            }
+            EZScreenPlacement_HORIZONTAL_ALIGN::SCREEN_RIGHT => {
+                s.screen_pos.x = vector.x - render_camera.pixel_width() as f32;
+            }
+            EZScreenPlacement_HORIZONTAL_ALIGN::OBJECT => {
+                if let Some(relative_object) = s.relative_object.clone() {
+                    let vector2 = render_camera.world_to_screen_point(relative_object.position());
+                    s.screen_pos.x = vector.x - vector2.x;
+                }
+            }
+            _ => {}
+        }
+        match relative_to.vertical {
+            EZScreenPlacement_VERTICAL_ALIGN::SCREEN_CENTER => {
+                s.screen_pos.y = vector.y - render_camera.pixel_height() as f32 / 2.0;
+            }
+            EZScreenPlacement_VERTICAL_ALIGN::SCREEN_TOP => {
+                s.screen_pos.y = vector.y - render_camera.pixel_height() as f32;
+            }
+            EZScreenPlacement_VERTICAL_ALIGN::SCREEN_BOTTOM => {
+                s.screen_pos.y = vector.y;
+            }
+            EZScreenPlacement_VERTICAL_ALIGN::OBJECT => {
+                if let Some(relative_object) = s.relative_object.clone() {
+                    let vector3 = render_camera.world_to_screen_point(relative_object.position());
+                    s.screen_pos.y = vector.y - vector3.y;
+                }
+            }
+            _ => {}
+        }
+        s.screen_pos.z = vector.z;
+        if s.always_recursive {
+            self.position_on_screen_recursively();
+        } else {
+            self.position_on_screen();
+        }
     }
 
     // public static bool TestDepenency(EZScreenPlacement sp)
@@ -374,7 +547,26 @@ impl EZScreenPlacement {
     //     return true;
     // }
     pub fn test_depenency(sp: Option<Gc<EZScreenPlacement>>) -> bool {
-        todo_port!("EZScreenPlacement.TestDepenency")
+        let sp = sp.expect("NullReferenceException");
+        let relative_object = match sp.relative_object.clone() {
+            Some(r) => r,
+            None => return true,
+        };
+        let mut list: Vec<Gc<EZScreenPlacement>> = Vec::new();
+        list.push(sp.clone());
+        let mut e_z_screen_placement = relative_object.game_object().get_component::<EZScreenPlacement>();
+        while let Some(e) = e_z_screen_placement.clone() {
+            if list.contains(&e) {
+                return false;
+            }
+            list.push(e.clone());
+            let ro = match e.relative_object.clone() {
+                Some(r) => r,
+                None => return true,
+            };
+            e_z_screen_placement = ro.game_object().get_component::<EZScreenPlacement>();
+        }
+        true
     }
 
     // public virtual void DoMirror()
@@ -395,7 +587,19 @@ impl EZScreenPlacement {
     //     }
     // }
     pub fn do_mirror(self: &Gc<Self>) {
-        todo_port!("EZScreenPlacement.DoMirror")
+        if !crate::engine::application::is_playing() {
+            let s = self.m();
+            if s.mirror.is_none() {
+                s.mirror = Some(EZScreenPlacementMirror::new());
+                s.mirror.clone().unwrap().mirror(Some(self.clone()));
+            }
+            let mirror = s.mirror.clone().unwrap();
+            mirror.validate(Some(self.clone()));
+            if mirror.did_change(Some(self.clone())) {
+                self.set_camera_1(self.m().render_camera.clone());
+                mirror.mirror(Some(self.clone()));
+            }
+        }
     }
 
     // public virtual void OnDrawGizmosSelected()
@@ -403,7 +607,7 @@ impl EZScreenPlacement {
     //     DoMirror();
     // }
     pub fn on_draw_gizmos_selected(self: &Gc<Self>) {
-        todo_port!("EZScreenPlacement.OnDrawGizmosSelected")
+        self.do_mirror();
     }
 
     // public virtual void OnDrawGizmos()
@@ -411,7 +615,7 @@ impl EZScreenPlacement {
     //     DoMirror();
     // }
     pub fn on_draw_gizmos(self: &Gc<Self>) {
-        todo_port!("EZScreenPlacement.OnDrawGizmos")
+        self.do_mirror();
     }
 
     // get
@@ -419,7 +623,7 @@ impl EZScreenPlacement {
     //     return renderCamera;
     // }
     pub fn render_camera(self: &Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("EZScreenPlacement.RenderCamera.get")
+        self.m().render_camera.clone()
     }
 
     // set
@@ -427,12 +631,13 @@ impl EZScreenPlacement {
     //     SetCamera(value);
     // }
     pub fn set_render_camera(self: &Gc<Self>, value: Option<Gc<Camera>>) {
-        todo_port!("EZScreenPlacement.RenderCamera.set")
+        self.set_camera_1(value);
     }
 
     // => renderCamera.WorldToScreenPoint(base.transform.position)
     pub fn screen_coord(self: &Gc<Self>) -> Vec3 {
-        todo_port!("EZScreenPlacement.ScreenCoord.get")
+        let s = self.m();
+        s.render_camera.clone().expect("NullReferenceException").world_to_screen_point(s.base.transform().position())
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.
@@ -566,7 +771,10 @@ impl EZScreenPlacement_RelativeTo {
     //     Copy(rt);
     // }
     pub fn new(sp: Option<Gc<EZScreenPlacement>>, rt: Option<Gc<EZScreenPlacement_RelativeTo>>) -> Gc<Self> {
-        let this = Gc::new(Self::default()); todo_port!(void "EZScreenPlacement_RelativeTo..ctor"); this
+        let this = Gc::new(Self::default());
+        this.m().script = sp;
+        this.copy(rt);
+        this
     }
 
     // public RelativeTo(EZScreenPlacement sp)
@@ -574,7 +782,9 @@ impl EZScreenPlacement_RelativeTo {
     //     script = sp;
     // }
     pub fn new_1(sp: Option<Gc<EZScreenPlacement>>) -> Gc<Self> {
-        let this = Gc::new(Self::default()); todo_port!(void "EZScreenPlacement_RelativeTo..ctor"); this
+        let this = Gc::new(Self::default());
+        this.m().script = sp;
+        this
     }
 
     // public bool Equals(RelativeTo rt)
@@ -586,7 +796,11 @@ impl EZScreenPlacement_RelativeTo {
     //     return horizontal == rt.horizontal && vertical == rt.vertical;
     // }
     pub fn equals(self: &Gc<Self>, rt: Option<Gc<EZScreenPlacement_RelativeTo>>) -> bool {
-        todo_port!("EZScreenPlacement_RelativeTo.Equals")
+        let rt = match rt {
+            Some(rt) => rt,
+            None => return false,
+        };
+        self.m().horizontal == rt.horizontal && self.m().vertical == rt.vertical
     }
 
     // public void Copy(RelativeTo rt)
@@ -598,7 +812,11 @@ impl EZScreenPlacement_RelativeTo {
     //     }
     // }
     pub fn copy(self: &Gc<Self>, rt: Option<Gc<EZScreenPlacement_RelativeTo>>) {
-        todo_port!("EZScreenPlacement_RelativeTo.Copy")
+        if let Some(rt) = rt {
+            let s = self.m();
+            s.horizontal = rt.horizontal;
+            s.vertical = rt.vertical;
+        }
     }
 
     // get
@@ -606,7 +824,7 @@ impl EZScreenPlacement_RelativeTo {
     //     return script;
     // }
     pub fn script(self: &Gc<Self>) -> Option<Gc<EZScreenPlacement>> {
-        todo_port!("EZScreenPlacement_RelativeTo.Script.get")
+        self.m().script.clone()
     }
 
     // set
@@ -614,7 +832,9 @@ impl EZScreenPlacement_RelativeTo {
     //     Script = value;
     // }
     pub fn set_script(self: &Gc<Self>, value: Option<Gc<EZScreenPlacement>>) {
-        todo_port!("EZScreenPlacement_RelativeTo.Script.set")
+        // PORT: the decompiled setter assigns the property to itself (`Script = value;`), which recurses until
+        // the stack overflows in C# as well; nothing in BTB2 calls it.
+        self.set_script(value);
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

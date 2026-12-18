@@ -13,6 +13,11 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q13 as cq;
+use crate::btb3::assembly_c_sharp::draggable_object::DraggableObject;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::engine::coroutine;
 
 // ==================================================================== AudioCollideScript
 /// C# MonoBehaviour `AudioCollideScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\AudioCollideScript.cs:4).
@@ -65,7 +70,10 @@ impl AudioCollideScript {
     //     SLOW_DELTA = 0.2f;
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("AudioCollideScript.Start")
+        let s = self.m();
+        s.current_remain_collide = s.can_collide_times_until_dragging;
+        coroutine::start_coroutine(&s.base, AudioCollideScript::slow_update_i_enum(self.clone(), 5.0));
+        s.slow_delta = 0.2;
     }
 
     // private IEnumerator SlowUpdateIEnum(float frequency)
@@ -77,7 +85,10 @@ impl AudioCollideScript {
     //     }
     // }
     pub async fn slow_update_i_enum(this: Gc<Self>, frequency: f32) {
-        todo_port!("AudioCollideScript.SlowUpdateIEnum")
+        let s = this.m();
+        s.current_remain_collide = s.can_collide_times_until_dragging;
+        coroutine::start_coroutine(&s.base, AudioCollideScript::slow_update_i_enum(this.clone(), 5.0));
+        s.slow_delta = 0.2;
     }
 
     // private void SlowUpdate()
@@ -101,7 +112,20 @@ impl AudioCollideScript {
     //     }
     // }
     pub fn slow_update(self: &Gc<Self>) {
-        todo_port!("AudioCollideScript.SlowUpdate")
+        let s = self.m();
+        let mut game_object = s.dragger.clone();
+        if !cq::alive(&game_object) {
+            game_object = Some(s.base.game_object());
+        }
+        if s.dragging_resets_collide_count {
+            let component = game_object.as_ref().unwrap().get_component::<DraggableObject>();
+            if cq::alive_c(&component) && component.as_ref().unwrap().is_being_dragged {
+                s.current_remain_collide = s.can_collide_times_until_dragging;
+            }
+        }
+        if s.current_cool_down_timer > 0.0 {
+            s.current_cool_down_timer -= s.slow_delta;
+        }
     }
 
     // private void OnCollisionEnter(Collision collision)

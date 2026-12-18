@@ -22,6 +22,8 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+use crate::btb3::compat_b2::*;
+use crate::btb3::compat_b2::prelude::*;
 
 // ==================================================================== ChainGunWeaponManager
 /// C# MonoBehaviour `ChainGunWeaponManager : GunWeaponManager` (Assembly-CSharp\ChainGunWeaponManager.cs:4).

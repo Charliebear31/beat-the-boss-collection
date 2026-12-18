@@ -19,6 +19,10 @@ use crate::engine::scene::Component;
 use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::draggable_object::DraggableObject;
+use crate::btb3::compat_b2::*;
+use crate::btb3::compat_b2::prelude::*;
 
 // ==================================================================== LandmineWeaponScript
 /// C# MonoBehaviour `LandmineWeaponScript : GrenadeWeaponScript` (Assembly-CSharp\LandmineWeaponScript.cs:4).
@@ -182,7 +186,12 @@ impl WeaponScriptVirtual for LandmineWeaponScript {
     //     }
     // }
     fn start(self: Gc<Self>) {
-        todo_port!("LandmineWeaponScript.Start")
+        let component = self.base().game_object().get_component::<DraggableObject>();
+        if let Some(component) = component {
+            component.m().is_draggable = false;
+            let t = self.grenade_weapon_script().drag_wait_time;
+            coroutine::start_coroutine(self.base(), GrenadeWeaponScript::wait_and_enable_dragging(self.clone(), t, Some(component)));
+        }
     }
 
     // protected override void OnCollisionEnter(Collision collision)

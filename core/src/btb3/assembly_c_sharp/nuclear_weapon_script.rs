@@ -23,6 +23,11 @@ use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_TRIGGER;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q3 as cq;
+use crate::btb3::assembly_c_sharp::boss_script::BossScript;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::engine::{coroutine, random, time, Vec4};
 
 // ==================================================================== NuclearWeaponScript
 /// C# MonoBehaviour `NuclearWeaponScript : RPGWeaponScript` (Assembly-CSharp\NuclearWeaponScript.cs:4).
@@ -278,7 +283,7 @@ impl WeaponScriptVirtual for NuclearWeaponScript {
     // {
     // }
     fn on_collision_enter(self: Gc<Self>, i_collision: &Collision) {
-        todo_port!("NuclearWeaponScript.OnCollisionEnter")
+        let _ = i_collision;
     }
     // inherited override from GrenadeWeaponScript: PORT: copy its body (Rust traits have no inherited overrides)
 

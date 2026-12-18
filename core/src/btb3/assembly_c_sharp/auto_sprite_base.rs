@@ -36,6 +36,14 @@ use crate::engine::render::Texture;
 use crate::engine::scene::CompSlot;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::sprite_root::SpriteRoot_ANCHOR_METHOD;
+use crate::engine::Vec4;
+use crate::engine::ui::Rect;
+use crate::btb3::assembly_c_sharp::asset_loader_delegate::AssetLoaderDelegate;
+use crate::btb3::assembly_c_sharp::sprite_mesh::SpriteMesh;
+use crate::btb3::assembly_c_sharp::uv_animation::UVAnimation_ANIM_END_ACTION;
+use crate::btb2::compat_q6::{as_auto_sprite_base, as_sprite_animatable, as_sprite_base, iface_probe, sb_awake, sb_clear, sb_copy, Probe};
 
 // ==================================================================== AutoSpriteBase
 /// C# MonoBehaviour `AutoSpriteBase : SpriteBase` (Assembly-CSharp\AutoSpriteBase.cs:5).
@@ -70,7 +78,8 @@ impl AutoSpriteBase {
     //     Setup(w, h, m_spriteMesh.material);
     // }
     pub fn setup<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, w: f32, h: f32) {
-        todo_port!("AutoSpriteBase.Setup")
+        let m = this.m().sprite_root().m_sprite_mesh.clone().expect("NullReferenceException").material();
+        Self::setup_1(this, w, h, m);
     }
 
     // public void Setup(float w, float h, Material material)
@@ -84,7 +93,14 @@ impl AutoSpriteBase {
     //     Init();
     // }
     pub fn setup_1<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, w: f32, h: f32, material: Option<Gc<Material>>) {
-        todo_port!("AutoSpriteBase.Setup")
+        let s = this.m().sprite_root_mut();
+        s.width = w;
+        s.height = h;
+        if !s.managed {
+            let sm = iface_probe(&s.m_sprite_mesh.clone().expect("NullReferenceException")).get::<SpriteMesh>().expect("InvalidCastException");
+            sm.set_material(material);
+        }
+        this.clone().init();
     }
 
     // protected void CallAnimCompleteDelegate()
@@ -153,7 +169,7 @@ impl AutoSpriteBase {
     //     PlayAnim(anim, 0);
     // }
     pub fn play_anim_3<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, anim: Option<Gc<dyn UVAnimationVirtual>>) {
-        todo_port!("AutoSpriteBase.PlayAnim")
+        Self::play_anim_2(this, anim, 0);
     }
 
     // public void PlayAnim(int index, int frame)
@@ -168,7 +184,12 @@ impl AutoSpriteBase {
     //     }
     // }
     pub fn play_anim_4<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, index: i32, frame: i32) {
-        todo_port!("AutoSpriteBase.PlayAnim")
+        let animations = this.m().auto_sprite_base().animations.clone();
+        if index >= animations.len() as i32 {
+            crate::error!("ERROR: Animation index {} is out of bounds!", index);
+        } else {
+            Self::play_anim_2(this, animations[index as usize].clone(), frame);
+        }
     }
 
     // public void PlayAnim(string name, int frame)
@@ -184,7 +205,14 @@ impl AutoSpriteBase {
     //     Debug.LogError("ERROR: Animation \"" + name + "\" not found!");
     // }
     pub fn play_anim_5<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, name: &str, frame: i32) {
-        todo_port!("AutoSpriteBase.PlayAnim")
+        let animations = this.m().auto_sprite_base().animations.clone();
+        for i in 0..animations.len() {
+            if animations[i].clone().expect("NullReferenceException").uv_animation().name == name {
+                Self::play_anim_2(this, animations[i].clone(), frame);
+                return;
+            }
+        }
+        crate::error!("ERROR: Animation \"{}\" not found!", name);
     }
 
     // public void PlayAnimInReverse(UVAnimation anim)
@@ -275,7 +303,12 @@ impl AutoSpriteBase {
     //     }
     // }
     pub fn play_anim_in_reverse_4<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, index: i32, frame: i32) {
-        todo_port!("AutoSpriteBase.PlayAnimInReverse")
+        let animations = this.m().auto_sprite_base().animations.clone();
+        if index >= animations.len() as i32 {
+            crate::error!("ERROR: Animation index {} is out of bounds!", index);
+        } else {
+            Self::play_anim_in_reverse_3(this, animations[index as usize].clone(), frame);
+        }
     }
 
     // public void PlayAnimInReverse(string name, int frame)
@@ -292,7 +325,16 @@ impl AutoSpriteBase {
     //     Debug.LogError("ERROR: Animation \"" + name + "\" not found!");
     // }
     pub fn play_anim_in_reverse_5<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, name: &str, frame: i32) {
-        todo_port!("AutoSpriteBase.PlayAnimInReverse")
+        let animations = this.m().auto_sprite_base().animations.clone();
+        for i in 0..animations.len() {
+            let a = animations[i].clone().expect("NullReferenceException");
+            if a.uv_animation().name == name {
+                UVAnimation::play_in_reverse(&a);
+                Self::play_anim_in_reverse_3(this, animations[i].clone(), frame);
+                return;
+            }
+        }
+        crate::error!("ERROR: Animation \"{}\" not found!", name);
     }
 
     // public void DoAnim(int index)
@@ -307,7 +349,15 @@ impl AutoSpriteBase {
     //     }
     // }
     pub fn do_anim<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, index: i32) {
-        todo_port!("AutoSpriteBase.DoAnim")
+        let cur = this.m().auto_sprite_base().cur_anim.clone();
+        match cur {
+            None => this.clone().play_anim(index),
+            Some(c) => {
+                if c.uv_animation().index != index || !this.m().sprite_base().animating {
+                    this.clone().play_anim(index);
+                }
+            }
+        }
     }
 
     // public void DoAnim(string name)
@@ -322,7 +372,15 @@ impl AutoSpriteBase {
     //     }
     // }
     pub fn do_anim_1<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, name: &str) {
-        todo_port!("AutoSpriteBase.DoAnim")
+        let cur = this.m().auto_sprite_base().cur_anim.clone();
+        match cur {
+            None => this.clone().play_anim_1(name),
+            Some(c) => {
+                if c.uv_animation().name != name || !this.m().sprite_base().animating {
+                    this.clone().play_anim_1(name);
+                }
+            }
+        }
     }
 
     // public void DoAnim(UVAnimation anim)
@@ -333,7 +391,15 @@ impl AutoSpriteBase {
     //     }
     // }
     pub fn do_anim_2<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, anim: Option<Gc<dyn UVAnimationVirtual>>) {
-        todo_port!("AutoSpriteBase.DoAnim")
+        let cur = this.m().auto_sprite_base().cur_anim.clone();
+        let same = match (&cur, &anim) {
+            (Some(a), Some(b)) => a.addr() == b.addr(),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same || !this.m().sprite_base().animating {
+            Self::play_anim_3(this, anim);
+        }
     }
 
     // public void SetCurFrame(int index)
@@ -350,7 +416,15 @@ impl AutoSpriteBase {
     //     }
     // }
     pub fn set_cur_frame<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, index: i32) {
-        todo_port!("AutoSpriteBase.SetCurFrame")
+        if let Some(cur) = this.m().auto_sprite_base().cur_anim.clone() {
+            if !this.m().sprite_root().m_started {
+                this.clone().start();
+            }
+            UVAnimation::set_current_frame(&cur, index - UVAnimation::step_direction(&cur));
+            let sb = this.m().sprite_base_mut();
+            sb.time_since_last_frame = sb.time_between_anim_frames;
+            this.clone().step_anim(0.0);
+        }
     }
 
     // public void SetFrame(UVAnimation anim, int frameNum)
@@ -363,7 +437,11 @@ impl AutoSpriteBase {
     //     SetCurFrame(frameNum);
     // }
     pub fn set_frame<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, anim: Option<Gc<dyn UVAnimationVirtual>>, frame_num: i32) {
-        todo_port!("AutoSpriteBase.SetFrame")
+        Self::play_anim_3(this, anim);
+        if SpriteBase::is_animating(this) {
+            SpriteBase::pause_anim(this);
+        }
+        Self::set_cur_frame(this, frame_num);
     }
 
     // public void SetFrame(string anim, int frameNum)
@@ -376,7 +454,11 @@ impl AutoSpriteBase {
     //     SetCurFrame(frameNum);
     // }
     pub fn set_frame_1<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, anim: &str, frame_num: i32) {
-        todo_port!("AutoSpriteBase.SetFrame")
+        this.clone().play_anim_1(anim);
+        if SpriteBase::is_animating(this) {
+            SpriteBase::pause_anim(this);
+        }
+        Self::set_cur_frame(this, frame_num);
     }
 
     // public void SetFrame(int anim, int frameNum)
@@ -389,7 +471,11 @@ impl AutoSpriteBase {
     //     SetCurFrame(frameNum);
     // }
     pub fn set_frame_2<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, anim: i32, frame_num: i32) {
-        todo_port!("AutoSpriteBase.SetFrame")
+        this.clone().play_anim(anim);
+        if SpriteBase::is_animating(this) {
+            SpriteBase::pause_anim(this);
+        }
+        Self::set_cur_frame(this, frame_num);
     }
 
     // public void UnpauseAnim()
@@ -400,7 +486,9 @@ impl AutoSpriteBase {
     //     }
     // }
     pub fn unpause_anim<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("AutoSpriteBase.UnpauseAnim")
+        if this.m().auto_sprite_base().cur_anim.is_some() {
+            this.clone().add_to_animated_list();
+        }
     }
 
     // public UVAnimation GetCurAnim()
@@ -408,7 +496,7 @@ impl AutoSpriteBase {
     //     return curAnim;
     // }
     pub fn get_cur_anim<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<dyn UVAnimationVirtual>> {
-        todo_port!("AutoSpriteBase.GetCurAnim")
+        this.m().auto_sprite_base().cur_anim.clone()
     }
 
     // public UVAnimation GetAnim(string name)
@@ -423,7 +511,13 @@ impl AutoSpriteBase {
     //     return null;
     // }
     pub fn get_anim<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>, name: &str) -> Option<Gc<dyn UVAnimationVirtual>> {
-        todo_port!("AutoSpriteBase.GetAnim")
+        let animations = this.m().auto_sprite_base().animations.clone();
+        for i in 0..animations.len() {
+            if animations[i].clone().expect("NullReferenceException").uv_animation().name == name {
+                return animations[i].clone();
+            }
+        }
+        None
     }
 
     // GameObject ISpriteAggregator.get_gameObject()
@@ -431,7 +525,7 @@ impl AutoSpriteBase {
     //     return base.gameObject;
     // }
     pub fn get_game_object<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<GameObject>> {
-        todo_port!("AutoSpriteBase.ISpriteAggregator.get_gameObject")
+        Some(this.m().sprite_root().base.game_object())
     }
 
     // GameObject ISpritePackable.get_gameObject()
@@ -439,17 +533,17 @@ impl AutoSpriteBase {
     //     return base.gameObject;
     // }
     pub fn get_game_object_1<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<GameObject>> {
-        todo_port!("AutoSpriteBase.ISpritePackable.get_gameObject")
+        Some(this.m().sprite_root().base.game_object())
     }
 
     // => sourceTextures
     pub fn source_textures<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>) -> Vec<Option<Gc<Texture>>> {
-        todo_port!("AutoSpriteBase.SourceTextures.get")
+        this.m().auto_sprite_base().source_textures.clone()
     }
 
     // => spriteFrames
     pub fn sprite_frames<__T: AutoSpriteBaseVirtual + ?Sized>(this: &Gc<__T>) -> Vec<Option<Gc<CSpriteFrame>>> {
-        todo_port!("AutoSpriteBase.SpriteFrames.get")
+        this.m().auto_sprite_base().sprite_frames.clone()
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -524,12 +618,17 @@ pub trait AutoSpriteBaseVirtual: std::any::Any + SpriteBaseVirtual {
     //     return null;
     // }
     fn default_state(self: Gc<Self>) -> Option<Gc<TextureAnim>> {
-        todo_port!("AutoSpriteBase.DefaultState.get")
+        // PORT: a null States array is an empty Vec here.
+        let states = self.clone().states();
+        if states.len() != 0 {
+            return states[0].clone();
+        }
+        None
     }
 
     // => false
     fn supports_arbitrary_animations(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteBase.SupportsArbitraryAnimations.get")
+        false
     }
 
     // get
@@ -537,7 +636,7 @@ pub trait AutoSpriteBaseVirtual: std::any::Any + SpriteBaseVirtual {
     //     return doNotTrimImages;
     // }
     fn do_not_trim_images(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteBase.DoNotTrimImages.get")
+        self.m().auto_sprite_base().do_not_trim_images
     }
 
     // set
@@ -545,7 +644,7 @@ pub trait AutoSpriteBaseVirtual: std::any::Any + SpriteBaseVirtual {
     //     doNotTrimImages = value;
     // }
     fn set_do_not_trim_images(self: Gc<Self>, value: bool) {
-        todo_port!("AutoSpriteBase.DoNotTrimImages.set")
+        self.m().auto_sprite_base_mut().do_not_trim_images = value;
     }
 
     // public virtual void CopyAll(SpriteRoot s)

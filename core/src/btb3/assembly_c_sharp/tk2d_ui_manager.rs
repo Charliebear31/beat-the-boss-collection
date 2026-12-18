@@ -144,7 +144,18 @@ impl tk2dUIManager {
     //     return null;
     // }
     pub fn get_ui_camera_for_control(self: &Gc<Self>, go: Option<Gc<GameObject>>) -> Option<Gc<Camera>> {
-        todo_port!("tk2dUIManager.GetUICameraForControl")
+        let go = go.expect("NullReferenceException: go");
+        let num = 1i32 << (go.layer & 31);
+        let all = tk2dUIManager::all_cameras();
+        let count = all.len();
+        for i in 0..count {
+            let tk2d_ui_camera2 = all[i].clone().expect("NullReferenceException: allCameras[i]");
+            if (tk2d_ui_camera2.filtered_mask() & num) != 0 {
+                return tk2d_ui_camera2.host_camera();
+            }
+        }
+        crate::btb2::compat_q20::log_error(&format!("Unable to find UI camera for {}", go.name));
+        None
     }
 
     // public static void RegisterCamera(tk2dUICamera cam)
@@ -152,7 +163,7 @@ impl tk2dUIManager {
     //     allCameras.Add(cam);
     // }
     pub fn register_camera(cam: Option<Gc<tk2dUICamera>>) {
-        todo_port!("tk2dUIManager.RegisterCamera")
+        Self::statics().m().all_cameras.push(cam);
     }
 
     // public static void UnregisterCamera(tk2dUICamera cam)
@@ -160,7 +171,10 @@ impl tk2dUIManager {
     //     allCameras.Remove(cam);
     // }
     pub fn unregister_camera(cam: Option<Gc<tk2dUICamera>>) {
-        todo_port!("tk2dUIManager.UnregisterCamera")
+        let st = Self::statics();
+        if let Some(i) = st.all_cameras.iter().position(|c| match (c, &cam) { (Some(a), Some(b)) => Gc::ptr_eq(a, b), (None, None) => true, _ => false }) {
+            st.m().all_cameras.remove(i);
+        }
     }
 
     // private void SortCameras()
@@ -210,7 +224,28 @@ impl tk2dUIManager {
     //     Setup();
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dUIManager.Awake")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_time::tk2dUITime;
+        use crate::btb2::compat_q20 as cq;
+        let s = self.m();
+        if !cq::alive(&tk2dUIManager::instance_1()) {
+            tk2dUIManager::set_instance_1(Some(self.clone()));
+            if tk2dUIManager::instance_1().unwrap().base.transform().child_count() != 0 {
+                cq::log_error("You should not attach anything to the tk2dUIManager object. The tk2dUIManager will not get destroyed between scene switches and any children will persist as well.");
+            }
+            if crate::engine::application::is_playing() {
+                crate::engine::assets::dont_destroy_on_load(&s.base.game_object());
+            }
+        } else if !cq::same(&tk2dUIManager::instance_1(), &Some(self.clone())) {
+            cq::log("Discarding unnecessary tk2dUIManager instance.");
+            if cq::alive(&s.ui_camera) {
+                self.hook_up_legacy_camera(s.ui_camera.clone());
+                s.ui_camera = None;
+            }
+            cq::destroy_component(self);
+            return;
+        }
+        tk2dUITime::init();
+        self.setup();
     }
 
     // private void HookUpLegacyCamera(Camera cam)
@@ -222,7 +257,12 @@ impl tk2dUIManager {
     //     }
     // }
     pub fn hook_up_legacy_camera(self: &Gc<Self>, cam: Option<Gc<Camera>>) {
-        todo_port!("tk2dUIManager.HookUpLegacyCamera")
+        let cam = cam.expect("NullReferenceException: cam");
+        let go = cam.base.game_object();
+        if !crate::btb2::compat_q20::alive(&go.get_component::<tk2dUICamera>()) {
+            let tk2d_ui_camera2 = crate::btb2::compat_q20::add_component_default::<tk2dUICamera>(&go);
+            tk2d_ui_camera2.assign_raycast_layer_mask(self.raycast_layer_mask);
+        }
     }
 
     // private void Start()
@@ -239,7 +279,16 @@ impl tk2dUIManager {
     //     }
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dUIManager.Start")
+        use crate::btb2::compat_q20 as cq;
+        let s = self.m();
+        if cq::alive(&s.ui_camera) {
+            cq::log("It is no longer necessary to hook up a camera to the tk2dUIManager. You can simply attach a tk2dUICamera script to the cameras that interact with UI.");
+            self.hook_up_legacy_camera(s.ui_camera.clone());
+            s.ui_camera = None;
+        }
+        if tk2dUIManager::all_cameras().len() == 0 {
+            cq::log_error("Unable to find any tk2dUICameras, and no cameras are connected to the tk2dUIManager. You will not be able to interact with the UI.");
+        }
     }
 
     // private void Setup()
@@ -250,7 +299,10 @@ impl tk2dUIManager {
     //     }
     // }
     pub fn setup(self: &Gc<Self>) {
-        todo_port!("tk2dUIManager.Setup")
+        let s = self.m();
+        if !s.are_hover_events_tracked {
+            s.check_for_hovers = false;
+        }
     }
 
     // private void Update()
@@ -283,7 +335,24 @@ impl tk2dUIManager {
     //     }
     // }
     pub fn update(self: &Gc<Self>) {
-        todo_port!("tk2dUIManager.Update")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_time::tk2dUITime;
+        tk2dUITime::update();
+        if !self.input_enabled {
+            return;
+        }
+        self.sort_cameras();
+        if self.use_multi_touch {
+            self.check_multi_touch_inputs();
+        } else {
+            self.check_inputs();
+        }
+        crate::btb2::compat_q20::fire0(&self.on_input_update);
+        if self.on_scroll_wheel_change.len() > 0 {
+            let axis = crate::engine::input::get_axis("Mouse ScrollWheel");
+            if axis != 0.0 {
+                crate::btb2::compat_q20::fire1(&self.on_scroll_wheel_change, axis);
+            }
+        }
     }
 
     // private void CheckInputs()
@@ -591,7 +660,28 @@ impl tk2dUIManager {
     //     return null;
     // }
     pub fn raycast_for_ui_item(self: &Gc<Self>, screen_pos: Vec2) -> Option<Gc<tk2dUIItem>> {
-        todo_port!("tk2dUIManager.RaycastForUIItem")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_camera::tk2dUICamera_tk2dRaycastType;
+        let s = self.m();
+        let count = s.sorted_cameras.len();
+        for i in 0..count {
+            let tk2d_ui_camera2 = s.sorted_cameras[i].clone().expect("NullReferenceException: sortedCameras[i]");
+            if tk2d_ui_camera2.raycast_type() == tk2dUICamera_tk2dRaycastType::Physics3D {
+                let host = tk2d_ui_camera2.host_camera().expect("NullReferenceException: HostCamera");
+                let (o, d) = host.screen_point_to_ray(crate::engine::Vec3::new(screen_pos.x, screen_pos.y, 0.0));
+                s.ray = uc::Ray::new(o, d);
+                s.hit = crate::engine::physics::raycast(s.ray.origin, s.ray.direction, host.far - host.near, tk2d_ui_camera2.filtered_mask(), crate::engine::physics::QueryTriggerInteraction::UseGlobal);
+                if let Some(h) = &s.hit {
+                    return h.collider.base.game_object().get_component::<tk2dUIItem>();
+                }
+            } else if tk2d_ui_camera2.raycast_type() == tk2dUICamera_tk2dRaycastType::Physics2D {
+                // ENGINE-GAP: no 2D physics (Physics2D.OverlapPoint); nothing is hit.
+                let collider2d: Option<Gc<uc::Collider2D>> = None;
+                if crate::btb2::compat_q20::alive(&collider2d) {
+                    return collider2d.unwrap().base.game_object().get_component::<tk2dUIItem>();
+                }
+            }
+        }
+        None
     }
 
     // public void OverrideClearAllChildrenPresses(tk2dUIItem item)
@@ -613,7 +703,19 @@ impl tk2dUIManager {
     //     }
     // }
     pub fn override_clear_all_children_presses(self: &Gc<Self>, item: Option<Gc<tk2dUIItem>>) {
-        todo_port!("tk2dUIManager.OverrideClearAllChildrenPresses")
+        use crate::btb2::compat_q20 as cq;
+        let s = self.m();
+        let item = item.expect("NullReferenceException: item");
+        if s.use_multi_touch {
+            for i in 0..s.pressed_ui_items.len() {
+                let tk2d_ui_item2 = s.pressed_ui_items[i].clone();
+                if cq::alive(&tk2d_ui_item2) && item.check_is_ui_item_child_of_me(tk2d_ui_item2.clone()) {
+                    tk2d_ui_item2.unwrap().current_over_ui_item(Some(item.clone()));
+                }
+            }
+        } else if cq::alive(&s.pressed_ui_item) && item.check_is_ui_item_child_of_me(s.pressed_ui_item.clone()) {
+            s.pressed_ui_item.clone().unwrap().current_over_ui_item(Some(item.clone()));
+        }
     }
 
     // get
@@ -630,12 +732,20 @@ impl tk2dUIManager {
     //     return instance;
     // }
     pub fn instance() -> Option<Gc<tk2dUIManager>> {
-        todo_port!("tk2dUIManager.Instance.get")
+        use crate::btb2::compat_q20 as cq;
+        if !cq::alive(&tk2dUIManager::instance_1()) {
+            tk2dUIManager::set_instance_1(crate::engine::scene::find_objects_of_type::<tk2dUIManager>().into_iter().next());
+            if !cq::alive(&tk2dUIManager::instance_1()) {
+                let game_object = GameObject::new("tk2dUIManager");
+                tk2dUIManager::set_instance_1(Some(cq::add_component_default::<tk2dUIManager>(&game_object)));
+            }
+        }
+        tk2dUIManager::instance_1()
     }
 
     // => instance
     pub fn instance__no_create() -> Option<Gc<tk2dUIManager>> {
-        todo_port!("tk2dUIManager.Instance__NoCreate.get")
+        tk2dUIManager::instance_1()
     }
 
     // get
@@ -643,7 +753,7 @@ impl tk2dUIManager {
     //     return uiCamera;
     // }
     pub fn ui_camera(self: &Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("tk2dUIManager.UICamera.get")
+        self.ui_camera.clone()
     }
 
     // set
@@ -651,7 +761,7 @@ impl tk2dUIManager {
     //     uiCamera = value;
     // }
     pub fn set_ui_camera(self: &Gc<Self>, value: Option<Gc<Camera>>) {
-        todo_port!("tk2dUIManager.UICamera.set")
+        self.m().ui_camera = value;
     }
 
     // get
@@ -659,7 +769,7 @@ impl tk2dUIManager {
     //     return inputEnabled;
     // }
     pub fn input_enabled(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dUIManager.InputEnabled.get")
+        self.input_enabled
     }
 
     // set
@@ -683,7 +793,18 @@ impl tk2dUIManager {
     //     }
     // }
     pub fn set_input_enabled(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dUIManager.InputEnabled.set")
+        let s = self.m();
+        if s.input_enabled && !value {
+            self.sort_cameras();
+            s.input_enabled = value;
+            if s.use_multi_touch {
+                self.check_multi_touch_inputs();
+            } else {
+                self.check_inputs();
+            }
+        } else {
+            s.input_enabled = value;
+        }
     }
 
     // get
@@ -699,12 +820,18 @@ impl tk2dUIManager {
     //     return pressedUIItem;
     // }
     pub fn pressed_ui_item(self: &Gc<Self>) -> Option<Gc<tk2dUIItem>> {
-        todo_port!("tk2dUIManager.PressedUIItem.get")
+        if self.use_multi_touch {
+            if self.pressed_ui_items.len() > 0 {
+                return self.pressed_ui_items[self.pressed_ui_items.len() - 1].clone();
+            }
+            return None;
+        }
+        self.pressed_ui_item.clone()
     }
 
     // => pressedUIItems
     pub fn pressed_ui_items(self: &Gc<Self>) -> Vec<Option<Gc<tk2dUIItem>>> {
-        todo_port!("tk2dUIManager.PressedUIItems.get")
+        self.pressed_ui_items.clone()
     }
 
     // get
@@ -712,7 +839,7 @@ impl tk2dUIManager {
     //     return useMultiTouch;
     // }
     pub fn use_multi_touch(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dUIManager.UseMultiTouch.get")
+        self.use_multi_touch
     }
 
     // set
@@ -729,7 +856,13 @@ impl tk2dUIManager {
     //     }
     // }
     pub fn set_use_multi_touch(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dUIManager.UseMultiTouch.set")
+        if self.use_multi_touch != value && self.input_enabled {
+            self.set_input_enabled(false);
+            self.m().use_multi_touch = value;
+            self.set_input_enabled(true);
+        } else {
+            self.m().use_multi_touch = value;
+        }
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

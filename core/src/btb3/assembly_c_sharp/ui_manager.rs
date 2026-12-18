@@ -2,6 +2,7 @@
 //! replace each `todo_port!` with the line-by-line port of the C# block above it (PORTING.md).
 
 use crate::btb3::unity_compat as uc;
+use crate::btb3::compat_q9::c7 as c7;
 use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_EASING_TYPE;
 use crate::btb3::assembly_c_sharp::ez_camera_settings::EZCameraSettings;
 use crate::btb3::assembly_c_sharp::iui_object::IUIObject;
@@ -21,6 +22,12 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+use crate::btb3::assembly_c_sharp::ez_drag_drop_event::EZDragDropEvent;
+use crate::btb3::assembly_c_sharp::ez_drag_drop_params::EZDragDropParams;
+use crate::btb3::assembly_c_sharp::i_key_focusable::IKeyFocusable;
+use crate::btb3::assembly_c_sharp::iez_drag_drop::IEZDragDrop;
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_INPUT_EVENT;
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_POINTER_TYPE;
 
 // ==================================================================== UIManager
 /// C# MonoBehaviour `UIManager : UnityEngine.MonoBehaviour` (Assembly-CSharp\UIManager.cs:5).
@@ -177,6 +184,81 @@ impl UIManager {
     pub fn s_instance() -> Option<Gc<UIManager>> { Self::statics().s_instance.clone() }
     pub fn set_s_instance(v: Option<Gc<UIManager>>) { Self::statics().m().s_instance = v; }
 
+    // PORT: helpers carried over from the BTB2 port (flat pointer array index, nullable-string insertion point,
+    // mouse-wheel scrolling of UIScrollLists).
+    /// Index of C# `pointers[cam, ptr]` (a `[uiCameras.Length, numTouches]` array) in the flat Vec.
+    pub fn pi(&self, cam: i32, ptr: i32) -> usize { (cam * self.num_touches + ptr) as usize }
+    /// FindInsertionPoint with C# nullable strings.
+    fn find_insertion_point_opt(before: Option<&str>, after: Option<&str>) -> i32 {
+        let (Some(before), Some(after)) = (before, after) else {
+            return 0;
+        };
+        let b: Vec<char> = before.chars().collect();
+        let a: Vec<char> = after.chars().collect();
+        let mut i = 0usize;
+        while i < b.len() && i < a.len() {
+            if b[i] != a[i] {
+                return i as i32 + 1;
+            }
+            i += 1;
+        }
+        a.len() as i32
+    }
+    /// PORT: the PC mouse wheel (user request 2026-12-16: the weapon list was hard to scroll with the wheel). The
+    /// Android build polls touches only, so it never reads the wheel; EZ GUI's desktop path (PollMouse ->
+    /// UIScrollList.ScrollWheel) would, but its scrollWheelFactor (100) is in pixels and this UI is in world
+    /// units (one notch would jump past the whole list). So: the wheel turned while no finger is down scrolls the
+    /// UIScrollList under the cursor (the first UI camera whose ray hits a UI object, like a press; a modal
+    /// panel's blocker hides the list behind it) by a third of its viewable area per notch, eased over a few
+    /// frames through ScrollListTo. Wheel up (away from the user) goes toward the start, as ScrollWheel does.
+    pub fn poll_wheel(self: &Gc<Self>) {
+        use crate::btb3::assembly_c_sharp::ui_scroll_list::{UIScrollList, UIScrollList_DIRECTION, UIScrollList_ORIENTATION};
+        thread_local! { static WHEEL: core::cell::RefCell<(Option<crate::engine::gc::WeakGc<UIScrollList>>, f32)> = const { core::cell::RefCell::new((None, 0.0)) }; }
+        let s = self.m();
+        let notches = crate::engine::input::mouse_scroll_delta().y;
+        if s.num_active_pointers > 0 { WHEEL.with(|w| *w.borrow_mut() = (None, 0.0)); return; }
+        if notches != 0.0 {
+            let mut found: Option<Gc<UIScrollList>> = None;
+            if let Some(pos) = crate::engine::input::cursor_screen() {
+                for cs in s.ui_cameras.iter().flatten() {
+                    let Some(cam) = cs.camera.clone() else { continue };
+                    let ray = c7::screen_point_to_ray(&cam, Vec3::new(pos.x, pos.y, 0.0));
+                    let Some(hit) = c7::raycast(&ray, cs.ray_depth, cs.mask) else { continue };
+                    let go = hit.collider.base.game_object();
+                    if c7::get_iui_object(&go).is_none() { continue; }
+                    let mut t = Some(go.transform.clone());
+                    while let Some(tr) = t {
+                        if let Some(l) = tr.game_object().get_component::<UIScrollList>() { found = Some(l); break; }
+                        t = tr.parent();
+                    }
+                    break;
+                }
+            }
+            WHEEL.with(|w| {
+                let mut w = w.borrow_mut();
+                match found {
+                    Some(l) => {
+                        let same = w.0.as_ref().and_then(|x| x.upgrade()).map(|x| Gc::ptr_eq(&x, &l)).unwrap_or(false);
+                        let view = if l.orientation == UIScrollList_ORIENTATION::HORIZONTAL { l.viewable_area.x } else { l.viewable_area.y };
+                        let add = notches * view / 3.0;
+                        *w = (Some(Gc::downgrade(&l)), if same { w.1 + add } else { add });
+                    }
+                    None => *w = (None, 0.0),
+                }
+            });
+        }
+        WHEEL.with(|w| {
+            let mut w = w.borrow_mut();
+            let Some(l) = w.0.as_ref().and_then(|x| x.upgrade()) else { return };
+            if w.1.abs() < 1e-4 || l.amt_of_play <= 0.0 { *w = (None, 0.0); return; }
+            let step = if w.1.abs() <= 0.02 { w.1 } else { w.1 / 3.0 };
+            w.1 -= step;
+            let mut amt = step;
+            if l.direction == UIScrollList_DIRECTION::BtoT_RtoL { amt = -amt; }
+            l.scroll_list_to((l.scroll_pos - amt / l.amt_of_play).clamp(0.0, 1.0));
+        });
+    }
+
     // public static bool Exists()
     // {
     //     if (s_Instance == null)
@@ -191,7 +273,14 @@ impl UIManager {
     //     return s_Instance != null;
     // }
     pub fn exists() -> bool {
-        todo_port!("UIManager.Exists")
+        if c7::comp_null(&Self::s_instance()) {
+            let u_i_manager = crate::engine::scene::find_objects_of_type::<UIManager>().into_iter().next();
+            if let Some(u) = u_i_manager.clone() {
+                u.awake();
+            }
+            Self::set_s_instance(u_i_manager);
+        }
+        !c7::comp_null(&Self::s_instance())
     }
 
     // public void OnDestroy()
@@ -199,7 +288,8 @@ impl UIManager {
     //     s_Instance = null;
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("UIManager.OnDestroy")
+        let _ = self;
+        Self::set_s_instance(None);
     }
 
     // private void Awake()
@@ -277,7 +367,56 @@ impl UIManager {
     //     }
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("UIManager.Awake")
+        let s = self.m();
+        if s.m_awake {
+            return;
+        }
+        s.m_awake = true;
+        if !c7::comp_null(&Self::s_instance()) {
+            crate::error!("{}", "You can only have one instance of this singleton object in existence.");
+        } else {
+            Self::set_s_instance(Some(self.clone()));
+        }
+        if s.pointer_type == UIManager_POINTER_TYPE::AUTO_TOUCHPAD && !crate::engine::application::is_editor() {
+            s.pointer_type = UIManager_POINTER_TYPE::TOUCHPAD;
+        }
+        if s.pointer_type == UIManager_POINTER_TYPE::TOUCHPAD || s.pointer_type == UIManager_POINTER_TYPE::TOUCHPAD_AND_RAY {
+            // PORT: Screen.autorotateTo* = autoRotateKeyboard*; screen orientation flags do nothing in a PC window.
+            if c7::device_model() == "iPad" {
+                s.num_touches = 11;
+            } else {
+                s.num_touches = 5;
+            }
+        } else if s.pointer_type == UIManager_POINTER_TYPE::AUTO_TOUCHPAD {
+            s.num_touches = 12;
+        } else if s.pointer_type == UIManager_POINTER_TYPE::MOUSE_AND_RAY {
+            s.num_touches = 1;
+        } else {
+            s.num_touches = 1;
+        }
+        if s.pointer_type == UIManager_POINTER_TYPE::AUTO_TOUCHPAD || s.pointer_type == UIManager_POINTER_TYPE::MOUSE || s.pointer_type == UIManager_POINTER_TYPE::MOUSE_AND_RAY {
+            s.num_touch_pointers = s.num_touches - 1;
+        } else {
+            s.num_touch_pointers = s.num_touches;
+        }
+        if s.ui_cameras.len() < 1 {
+            // PORT: C# `new EZCameraSettings[1]` then `uiCameras[0].camera = ...`; the settings object is made here.
+            s.ui_cameras = vec![Some(Gc::new(EZCameraSettings::default()))];
+            s.ui_cameras[0].as_ref().unwrap().m().camera = Camera::main();
+        } else {
+            for i in 0..s.ui_cameras.len() {
+                if s.ui_cameras[i].is_none() {
+                    // PORT: a missing serialized array element is a default settings object in Unity.
+                    s.ui_cameras[i] = Some(Gc::new(EZCameraSettings::default()));
+                }
+                if c7::comp_null(&s.ui_cameras[i].as_ref().unwrap().camera) {
+                    s.ui_cameras[i].as_ref().unwrap().m().camera = Camera::main();
+                }
+            }
+        }
+        if c7::comp_null(&s.ray_camera) {
+            s.ray_camera = s.ui_cameras[0].as_ref().unwrap().camera.clone();
+        }
     }
 
     // private void Start()
@@ -295,7 +434,17 @@ impl UIManager {
     //     }
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("UIManager.Start")
+        let s = self.m();
+        if !s.m_started {
+            s.m_started = true;
+            s.num_pointers = s.num_touches;
+            s.active_pointers = vec![0; s.num_touches as usize];
+            s.used_pointers = vec![false; s.num_pointers as usize];
+            s.non_ui_hits = vec![UIManager_NonUIHitInfo::default(); s.num_touches as usize];
+            s.used_non_ui_hits = vec![false; s.num_pointers as usize];
+            s.num_non_ui_hits = 0;
+            self.setup_pointers();
+        }
     }
 
     // protected void SetupPointers()
@@ -423,7 +572,116 @@ impl UIManager {
     //     }
     // }
     pub fn setup_pointers(self: &Gc<Self>) {
-        todo_port!("UIManager.SetupPointers")
+        self.start();
+        let s = self.m();
+        s.pointers = vec![POINTER_INFO::default(); s.ui_cameras.len() * s.num_touches as usize];
+        if c7::comp_null(&s.ray_camera) {
+            match Camera::main() {
+                Some(c) => s.raycasting_transform = Some(c.base.transform()),
+                None => crate::error!("{}", "There appears to be no \"Main\" camera. Please tag one of your cameras with the \"MainCamera\" tag."),
+            }
+        } else {
+            s.raycasting_transform = Some(s.ray_camera.as_ref().unwrap().base.game_object().transform.clone());
+        }
+        match s.pointer_type {
+            UIManager_POINTER_TYPE::MOUSE => {
+                let this = self.clone();
+                s.pointer_poller = Some(std::rc::Rc::new(move || this.poll_mouse()));
+                s.active_pointers[0] = 0;
+                s.num_active_pointers = 1;
+                for n in 0..s.ui_cameras.len() {
+                    let i = s.pi(n as i32, 0);
+                    let cam = s.ui_cameras[n].clone().unwrap();
+                    s.pointers[i].id = 0;
+                    s.pointers[i].ray_depth = cam.ray_depth;
+                    s.pointers[i].layer_mask = cam.mask;
+                    s.pointers[i].camera = cam.camera.clone();
+                    s.pointers[i].type_ = POINTER_INFO_POINTER_TYPE::MOUSE;
+                }
+            }
+            UIManager_POINTER_TYPE::TOUCHPAD => {
+                let this = self.clone();
+                s.pointer_poller = Some(std::rc::Rc::new(move || this.poll_touchpad()));
+                for num in 0..s.ui_cameras.len() {
+                    for num2 in 0..s.num_pointers {
+                        let i = s.pi(num as i32, num2);
+                        let cam = s.ui_cameras[num].clone().unwrap();
+                        s.pointers[i].id = num2;
+                        s.pointers[i].ray_depth = cam.ray_depth;
+                        s.pointers[i].layer_mask = cam.mask;
+                        s.pointers[i].camera = cam.camera.clone();
+                        s.pointers[i].type_ = POINTER_INFO_POINTER_TYPE::TOUCHPAD;
+                    }
+                }
+            }
+            UIManager_POINTER_TYPE::AUTO_TOUCHPAD => {
+                let this = self.clone();
+                s.pointer_poller = Some(std::rc::Rc::new(move || this.poll_mouse_and_touchpad()));
+                for k in 0..s.ui_cameras.len() {
+                    for l in 0..s.num_pointers {
+                        let i = s.pi(k as i32, l);
+                        let cam = s.ui_cameras[k].clone().unwrap();
+                        s.pointers[i].id = l;
+                        s.pointers[i].ray_depth = cam.ray_depth;
+                        s.pointers[i].layer_mask = cam.mask;
+                        s.pointers[i].camera = cam.camera.clone();
+                        s.pointers[i].type_ = POINTER_INFO_POINTER_TYPE::TOUCHPAD;
+                    }
+                    let i = s.pi(k as i32, s.num_pointers - 1);
+                    s.pointers[i].type_ = POINTER_INFO_POINTER_TYPE::MOUSE;
+                }
+            }
+            UIManager_POINTER_TYPE::RAY => {
+                let this = self.clone();
+                s.pointer_poller = Some(std::rc::Rc::new(move || this.poll_ray()));
+                s.num_active_pointers = 0;
+                s.ray_ptr.type_ = POINTER_INFO_POINTER_TYPE::RAY;
+                s.ray_ptr.id = -1;
+                s.ray_ptr.ray_depth = s.ray_depth;
+                s.ray_ptr.layer_mask = s.ray_mask;
+                s.ray_ptr.camera = s.ray_camera.clone();
+            }
+            UIManager_POINTER_TYPE::MOUSE_AND_RAY => {
+                let this = self.clone();
+                s.pointer_poller = Some(std::rc::Rc::new(move || this.poll_mouse_ray()));
+                s.active_pointers[0] = 0;
+                s.num_active_pointers = 1;
+                for m in 0..s.ui_cameras.len() {
+                    let i = s.pi(m as i32, 0);
+                    let cam = s.ui_cameras[m].clone().unwrap();
+                    s.pointers[i].id = 0;
+                    s.pointers[i].ray_depth = cam.ray_depth;
+                    s.pointers[i].layer_mask = cam.mask;
+                    s.pointers[i].camera = cam.camera.clone();
+                    s.pointers[i].type_ = POINTER_INFO_POINTER_TYPE::MOUSE;
+                }
+                s.ray_ptr.id = -1;
+                s.ray_ptr.type_ = POINTER_INFO_POINTER_TYPE::RAY;
+                s.ray_ptr.ray_depth = s.ray_depth;
+                s.ray_ptr.layer_mask = s.ray_mask;
+                s.ray_ptr.camera = s.ray_camera.clone();
+            }
+            UIManager_POINTER_TYPE::TOUCHPAD_AND_RAY => {
+                let this = self.clone();
+                s.pointer_poller = Some(std::rc::Rc::new(move || this.poll_touchpad_ray()));
+                for i0 in 0..s.ui_cameras.len() {
+                    for j in 0..s.num_pointers {
+                        let i = s.pi(i0 as i32, j);
+                        let cam = s.ui_cameras[i0].clone().unwrap();
+                        s.pointers[i].id = j;
+                        s.pointers[i].ray_depth = cam.ray_depth;
+                        s.pointers[i].layer_mask = cam.mask;
+                        s.pointers[i].camera = cam.camera.clone();
+                        s.pointers[i].type_ = POINTER_INFO_POINTER_TYPE::TOUCHPAD;
+                    }
+                }
+                s.ray_ptr.id = -1;
+                s.ray_ptr.type_ = POINTER_INFO_POINTER_TYPE::RAY;
+                s.ray_ptr.ray_depth = s.ray_depth;
+                s.ray_ptr.layer_mask = s.ray_mask;
+                s.ray_ptr.camera = s.ray_camera.clone();
+            }
+        }
     }
 
     // public void SetNonUIHitDelegate(PointerInfoDelegate del)
@@ -431,7 +689,7 @@ impl UIManager {
     //     informNonUIHit = del;
     // }
     pub fn set_non_ui_hit_delegate(self: &Gc<Self>, del: UIManager_PointerInfoDelegate) {
-        todo_port!("UIManager.SetNonUIHitDelegate")
+        self.m().inform_non_ui_hit = del;
     }
 
     // public void AddNonUIHitDelegate(PointerInfoDelegate del)
@@ -439,7 +697,8 @@ impl UIManager {
     //     informNonUIHit = (PointerInfoDelegate)Delegate.Combine(informNonUIHit, del);
     // }
     pub fn add_non_ui_hit_delegate(self: &Gc<Self>, del: UIManager_PointerInfoDelegate) {
-        todo_port!("UIManager.AddNonUIHitDelegate")
+        let s = self.m();
+        s.inform_non_ui_hit = c7::combine(&s.inform_non_ui_hit, &del, c7::make1);
     }
 
     // public void RemoveNonUIHitDelegate(PointerInfoDelegate del)
@@ -447,7 +706,8 @@ impl UIManager {
     //     informNonUIHit = (PointerInfoDelegate)Delegate.Remove(informNonUIHit, del);
     // }
     pub fn remove_non_ui_hit_delegate(self: &Gc<Self>, del: UIManager_PointerInfoDelegate) {
-        todo_port!("UIManager.RemoveNonUIHitDelegate")
+        let s = self.m();
+        s.inform_non_ui_hit = c7::remove(&s.inform_non_ui_hit, &del, c7::make1);
     }
 
     // public void AddMouseTouchPtrListener(PointerInfoDelegate del)
@@ -455,7 +715,8 @@ impl UIManager {
     //     mouseTouchListeners = (PointerInfoDelegate)Delegate.Combine(mouseTouchListeners, del);
     // }
     pub fn add_mouse_touch_ptr_listener(self: &Gc<Self>, del: UIManager_PointerInfoDelegate) {
-        todo_port!("UIManager.AddMouseTouchPtrListener")
+        let s = self.m();
+        s.mouse_touch_listeners = c7::combine(&s.mouse_touch_listeners, &del, c7::make1);
     }
 
     // public void AddRayPtrListener(PointerInfoDelegate del)
@@ -463,7 +724,8 @@ impl UIManager {
     //     rayListeners = (PointerInfoDelegate)Delegate.Combine(rayListeners, del);
     // }
     pub fn add_ray_ptr_listener(self: &Gc<Self>, del: UIManager_PointerInfoDelegate) {
-        todo_port!("UIManager.AddRayPtrListener")
+        let s = self.m();
+        s.ray_listeners = c7::combine(&s.ray_listeners, &del, c7::make1);
     }
 
     // public void RemoveMouseTouchPtrListener(PointerInfoDelegate del)
@@ -471,7 +733,8 @@ impl UIManager {
     //     mouseTouchListeners = (PointerInfoDelegate)Delegate.Remove(mouseTouchListeners, del);
     // }
     pub fn remove_mouse_touch_ptr_listener(self: &Gc<Self>, del: UIManager_PointerInfoDelegate) {
-        todo_port!("UIManager.RemoveMouseTouchPtrListener")
+        let s = self.m();
+        s.mouse_touch_listeners = c7::remove(&s.mouse_touch_listeners, &del, c7::make1);
     }
 
     // public void RemoveRayPtrListener(PointerInfoDelegate del)
@@ -479,7 +742,8 @@ impl UIManager {
     //     rayListeners = (PointerInfoDelegate)Delegate.Remove(rayListeners, del);
     // }
     pub fn remove_ray_ptr_listener(self: &Gc<Self>, del: UIManager_PointerInfoDelegate) {
-        todo_port!("UIManager.RemoveRayPtrListener")
+        let s = self.m();
+        s.ray_listeners = c7::remove(&s.ray_listeners, &del, c7::make1);
     }
 
     // protected void AddNonUIHit(int ptrIndex, int camIndex)
@@ -500,7 +764,17 @@ impl UIManager {
     //     }
     // }
     pub fn add_non_ui_hit(self: &Gc<Self>, ptr_index: i32, cam_index: i32) {
-        todo_port!("UIManager.AddNonUIHit")
+        let s = self.m();
+        if s.inform_non_ui_hit.is_some() {
+            if cam_index == -1 {
+                s.ray_is_non_ui_hit = true;
+            } else if !s.used_pointers[ptr_index as usize] && !s.used_non_ui_hits[ptr_index as usize] {
+                s.used_non_ui_hits[ptr_index as usize] = true;
+                let n = s.num_non_ui_hits as usize;
+                s.non_ui_hits[n] = UIManager_NonUIHitInfo::new(ptr_index, cam_index);
+                s.num_non_ui_hits += 1;
+            }
+        }
     }
 
     // protected void CallNonUIHitDelegate()
@@ -524,7 +798,21 @@ impl UIManager {
     //     }
     // }
     pub fn call_non_ui_hit_delegate(self: &Gc<Self>) {
-        todo_port!("UIManager.CallNonUIHitDelegate")
+        let s = self.m();
+        let Some(inform_non_ui_hit) = s.inform_non_ui_hit.clone() else {
+            return;
+        };
+        for i in 0..s.num_non_ui_hits as usize {
+            let non_ui_hit_info = s.non_ui_hits[i];
+            s.used_non_ui_hits[non_ui_hit_info.ptr_index as usize] = false;
+            if !s.used_pointers[non_ui_hit_info.ptr_index as usize] {
+                let p = s.pointers[s.pi(non_ui_hit_info.cam_index, non_ui_hit_info.ptr_index)].clone();
+                inform_non_ui_hit(p);
+            }
+        }
+        if s.ray_is_non_ui_hit {
+            inform_non_ui_hit(s.ray_ptr.clone());
+        }
     }
 
     // public bool DidPointerHitUI(int id)
@@ -541,7 +829,15 @@ impl UIManager {
     //     return usedPointers[id];
     // }
     pub fn did_pointer_hit_ui(self: &Gc<Self>, id: i32) -> bool {
-        todo_port!("UIManager.DidPointerHitUI")
+        if self.last_update_frame != crate::engine::time::frame_count() as i32 {
+            self.update();
+        }
+        if id == -1 {
+            return self.ray_ptr.target_obj.is_some();
+        }
+        // C#: `Mathf.Clamp(id, 0, usedPointers.Length - 1);` result discarded.
+        let _ = c7::clamp_i(id, 0, self.used_pointers.len() as i32 - 1);
+        self.used_pointers[id as usize]
     }
 
     // public bool DidAnyPointerHitUI()
@@ -564,7 +860,18 @@ impl UIManager {
     //     return false;
     // }
     pub fn did_any_pointer_hit_ui(self: &Gc<Self>) -> bool {
-        todo_port!("UIManager.DidAnyPointerHitUI")
+        if self.last_update_frame != crate::engine::time::frame_count() as i32 {
+            self.update();
+        }
+        if self.ray_ptr.target_obj.is_some() {
+            return true;
+        }
+        for i in 0..self.used_pointers.len() {
+            if self.used_pointers[i] {
+                return true;
+            }
+        }
+        false
     }
 
     // public void AddCamera(Camera cam, LayerMask mask, float depth, int index)
@@ -591,7 +898,27 @@ impl UIManager {
     //     SetupPointers();
     // }
     pub fn add_camera(self: &Gc<Self>, cam: Option<Gc<Camera>>, mask: i32, depth: f32, index: i32) {
-        todo_port!("UIManager.AddCamera")
+        let mut index = index;
+        let s = self.m();
+        let mut array: Vec<Option<Gc<EZCameraSettings>>> = vec![None; s.ui_cameras.len() + 1];
+        index = c7::clamp_i(index, 0, s.ui_cameras.len() as i32 + 1);
+        let mut i = 0usize;
+        let mut num = 0usize;
+        while i < array.len() {
+            if i as i32 == index {
+                let mut settings = EZCameraSettings::default();
+                settings.camera = cam.clone();
+                settings.mask = mask;
+                settings.ray_depth = depth;
+                array[i] = Some(Gc::new(settings));
+            } else {
+                array[i] = s.ui_cameras[num].clone();
+                num += 1;
+            }
+            i += 1;
+        }
+        s.ui_cameras = array;
+        self.setup_pointers();
     }
 
     // public void RemoveCamera(int index)
@@ -611,7 +938,19 @@ impl UIManager {
     //     SetupPointers();
     // }
     pub fn remove_camera(self: &Gc<Self>, index: i32) {
-        todo_port!("UIManager.RemoveCamera")
+        let mut index = index;
+        let s = self.m();
+        let mut array: Vec<Option<Gc<EZCameraSettings>>> = vec![None; s.ui_cameras.len() - 1];
+        index = c7::clamp_i(index, 0, s.ui_cameras.len() as i32);
+        let mut num = 0usize;
+        for i in 0..s.ui_cameras.len() {
+            if i as i32 != index {
+                array[num] = s.ui_cameras[i].clone();
+                num += 1;
+            }
+        }
+        s.ui_cameras = array;
+        self.setup_pointers();
     }
 
     // public void ReplaceCamera(int index, Camera cam)
@@ -621,7 +960,11 @@ impl UIManager {
     //     SetupPointers();
     // }
     pub fn replace_camera(self: &Gc<Self>, index: i32, cam: Option<Gc<Camera>>) {
-        todo_port!("UIManager.ReplaceCamera")
+        let mut index = index;
+        let s = self.m();
+        index = c7::clamp_i(index, 0, s.ui_cameras.len() as i32);
+        s.ui_cameras[index as usize].as_ref().unwrap().m().camera = cam;
+        self.setup_pointers();
     }
 
     // public void OnLevelWasLoaded(int level)
@@ -645,7 +988,22 @@ impl UIManager {
     //     inputLockCount = 0;
     // }
     pub fn on_level_was_loaded(self: &Gc<Self>, level: i32) {
-        todo_port!("UIManager.OnLevelWasLoaded")
+        let _ = level;
+        let s = self.m();
+        for i in 0..s.ui_cameras.len() {
+            if c7::comp_null(&s.ui_cameras[i].as_ref().unwrap().camera) {
+                s.ui_cameras[i].as_ref().unwrap().m().camera = Camera::main();
+            }
+        }
+        if c7::comp_null(&s.ray_camera) {
+            s.ray_camera = Camera::main();
+        }
+        if s.focus_obj.is_none() {
+            self.set_focus_object(None);
+        }
+        let s = self.m();
+        s.block_input = false;
+        s.input_lock_count = 0;
     }
 
     // protected void BeginDrag(ref POINTER_INFO curPtr)
@@ -654,7 +1012,10 @@ impl UIManager {
     //     curPtr.targetObj.DragUpdatePosition(curPtr);
     // }
     pub fn begin_drag(self: &Gc<Self>, cur_ptr: &mut POINTER_INFO) {
-        todo_port!("UIManager.BeginDrag")
+        let _ = self;
+        let target = cur_ptr.target_obj.clone().unwrap();
+        target.clone().on_ez_drag_drop_internal(EZDragDropParams::new(EZDragDropEvent::Begin, cur_ptr.target_obj.clone(), cur_ptr.clone()));
+        target.drag_update_position(cur_ptr.clone());
     }
 
     // protected void DoDragUpdate(POINTER_INFO curPtr)
@@ -699,7 +1060,40 @@ impl UIManager {
     //     }
     // }
     pub fn do_drag_update(self: &Gc<Self>, cur_ptr: POINTER_INFO) {
-        todo_port!("UIManager.DoDragUpdate")
+        let s = self.m();
+        let target_obj = cur_ptr.target_obj.clone().unwrap();
+        target_obj.clone().drag_update_position(cur_ptr.clone());
+        let mut array = c7::raycast_all(&cur_ptr.ray, cur_ptr.ray_depth, cur_ptr.layer_mask & target_obj.clone().drop_mask());
+        let target_transform = target_obj.clone().transform();
+        if array.len() == 0 || (array.len() == 1 && c7::same(&Some(array[0].transform()), &target_transform)) {
+            for i in 0..s.ui_cameras.len() {
+                if !c7::same(&s.ui_cameras[i].as_ref().unwrap().camera, &cur_ptr.camera) {
+                    let p_o_i_n_t_e_r_i_n_f_o = s.pointers[s.pi(i as i32, cur_ptr.id)].clone();
+                    array = c7::raycast_all(&p_o_i_n_t_e_r_i_n_f_o.ray, p_o_i_n_t_e_r_i_n_f_o.ray_depth, p_o_i_n_t_e_r_i_n_f_o.layer_mask & target_obj.clone().drop_mask());
+                    if array.len() != 0 && (array.len() != 1 || !c7::same(&Some(array[0].transform()), &target_transform)) {
+                        break;
+                    }
+                }
+            }
+        }
+        let mut raycast_hit: Option<RaycastHit> = None;
+        let mut raycast_hit_distance = f32::INFINITY;
+        for j in 0..array.len() {
+            if !c7::same(&Some(array[j].transform()), &target_transform) && array[j].distance < raycast_hit_distance {
+                raycast_hit = Some(array[j].clone());
+                raycast_hit_distance = array[j].distance;
+            }
+        }
+        target_obj.clone().set_drop_target(raycast_hit.as_ref().map(|h| h.transform().game_object()));
+        match cur_ptr.evt {
+            POINTER_INFO_INPUT_EVENT::NO_CHANGE | POINTER_INFO_INPUT_EVENT::DRAG => {
+                cur_ptr.target_obj.clone().unwrap().on_ez_drag_drop_internal(EZDragDropParams::new(EZDragDropEvent::Update, Some(target_obj.clone()), cur_ptr.clone()));
+            }
+            POINTER_INFO_INPUT_EVENT::RELEASE => {
+                cur_ptr.target_obj.clone().unwrap().on_ez_drag_drop_internal(EZDragDropParams::new(EZDragDropEvent::Dropped, Some(target_obj.clone()), cur_ptr.clone()));
+            }
+            _ => {}
+        }
     }
 
     // public virtual void Update()
@@ -719,7 +1113,21 @@ impl UIManager {
     //     }
     // }
     pub fn update(self: &Gc<Self>) {
-        todo_port!("UIManager.Update")
+        let s = self.m();
+        s.time = crate::engine::time::realtime_since_startup();
+        s.realtime_delta = s.time - s.start_time;
+        s.start_time = s.time;
+        if s.last_update_frame != crate::engine::time::frame_count() as i32 {
+            s.last_update_frame = crate::engine::time::frame_count() as i32;
+            // PORT: C# would throw on a null poller (only before Start has run); skipped here.
+            if let Some(p) = s.pointer_poller.clone() {
+                p();
+            }
+            if self.focus_obj.is_some() {
+                self.poll_keyboard();
+            }
+            self.dispatch_input();
+        }
     }
 
     // protected void DispatchInput()
@@ -779,7 +1187,48 @@ impl UIManager {
     //     CallNonUIHitDelegate();
     // }
     pub fn dispatch_input(self: &Gc<Self>) {
-        todo_port!("UIManager.DispatchInput")
+        // BTB3: checked against the C# above; the obsolete gameObject.active getter reads activeInHierarchy.
+        let s = self.m();
+        s.num_non_ui_hits = 0;
+        s.ray_is_non_ui_hit = false;
+        for i in 0..s.used_pointers.len() {
+            s.used_pointers[i] = false;
+        }
+        if s.mouse_touch_listeners.is_some() {
+            for j in 0..s.num_active_pointers as usize {
+                for k in 0..s.ui_cameras.len() {
+                    if s.ui_cameras[k].as_ref().unwrap().camera.as_ref().unwrap().base.game_object().active_in_hierarchy() {
+                        let idx = s.pi(k as i32, s.active_pointers[j]);
+                        self.dispatch_helper(&mut self.m().pointers[idx], k as i32);
+                        if let Some(l) = s.mouse_touch_listeners.clone() {
+                            l(s.pointers[idx].clone());
+                        }
+                        if s.used_pointers[s.active_pointers[j] as usize] {
+                            break;
+                        }
+                    }
+                }
+            }
+        } else {
+            for l in 0..s.num_active_pointers as usize {
+                for m in 0..s.ui_cameras.len() {
+                    if s.ui_cameras[m].as_ref().unwrap().camera.as_ref().unwrap().base.game_object().active_in_hierarchy() {
+                        let idx = s.pi(m as i32, s.active_pointers[l]);
+                        self.dispatch_helper(&mut self.m().pointers[idx], m as i32);
+                        if s.used_pointers[s.active_pointers[l] as usize] {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if s.pointer_type == UIManager_POINTER_TYPE::RAY || s.pointer_type == UIManager_POINTER_TYPE::MOUSE_AND_RAY || s.pointer_type == UIManager_POINTER_TYPE::TOUCHPAD_AND_RAY {
+            self.dispatch_helper(&mut self.m().ray_ptr, -1);
+            if let Some(l) = s.ray_listeners.clone() {
+                l(s.ray_ptr.clone());
+            }
+        }
+        self.call_non_ui_hit_delegate();
     }
 
     // protected void DispatchHelper(ref POINTER_INFO curPtr, int camIndex)
@@ -1018,7 +1467,181 @@ impl UIManager {
     //     }
     // }
     pub fn dispatch_helper(self: &Gc<Self>, cur_ptr: &mut POINTER_INFO, cam_index: i32) {
-        todo_port!("UIManager.DispatchHelper")
+        let s = self.m();
+        if cur_ptr.target_obj.is_some() && cur_ptr.target_obj.clone().unwrap().is_dragging() {
+            self.do_drag_update(cur_ptr.clone());
+        } else {
+            match cur_ptr.evt {
+                POINTER_INFO_INPUT_EVENT::RELEASE | POINTER_INFO_INPUT_EVENT::TAP | POINTER_INFO_INPUT_EVENT::DRAG => {
+                    if cur_ptr.evt == POINTER_INFO_INPUT_EVENT::RELEASE || cur_ptr.evt == POINTER_INFO_INPUT_EVENT::TAP {
+                        s.temp_obj = None;
+                        s.hit = c7::raycast(&cur_ptr.ray, cur_ptr.ray_depth, cur_ptr.layer_mask);
+                        if let Some(hit) = s.hit.clone() {
+                            s.temp_obj = c7::get_iui_object(&hit.collider.base.game_object());
+                            cur_ptr.hit_info = Some(hit.clone());
+                            if let Some(t) = s.temp_obj.clone() {
+                                s.temp_obj = t.get_control(cur_ptr);
+                            }
+                            if s.temp_obj.is_none() {
+                                self.add_non_ui_hit(cur_ptr.id, cam_index);
+                            }
+                        } else {
+                            cur_ptr.hit_info = None;
+                        }
+                        if !c7::same(&s.temp_obj, &cur_ptr.target_obj) {
+                            if let Some(target) = cur_ptr.target_obj.clone() {
+                                s.temp_ptr.copy(cur_ptr.clone());
+                                if cur_ptr.evt == POINTER_INFO_INPUT_EVENT::RELEASE {
+                                    s.temp_ptr.evt = POINTER_INFO_INPUT_EVENT::RELEASE_OFF;
+                                } else {
+                                    s.temp_ptr.evt = POINTER_INFO_INPUT_EVENT::TAP;
+                                }
+                                target.on_input(s.temp_ptr.clone());
+                            }
+                            if cur_ptr.id >= 0 {
+                                s.used_pointers[cur_ptr.id as usize] = true;
+                            }
+                            if !s.block_input {
+                                cur_ptr.target_obj = s.temp_obj.clone();
+                            }
+                            if s.temp_obj.is_some() && cur_ptr.evt != POINTER_INFO_INPUT_EVENT::TAP && !s.block_input {
+                                s.temp_obj.clone().unwrap().on_input(cur_ptr.clone());
+                            }
+                        } else if let Some(target) = cur_ptr.target_obj.clone() {
+                            target.on_input(cur_ptr.clone());
+                            if cur_ptr.id >= 0 {
+                                s.used_pointers[cur_ptr.id as usize] = true;
+                            }
+                        }
+                        if cur_ptr.type_ == POINTER_INFO_POINTER_TYPE::TOUCHPAD {
+                            cur_ptr.target_obj = None;
+                        }
+                    } else {
+                        s.hit = c7::raycast(&cur_ptr.ray, cur_ptr.ray_depth, cur_ptr.layer_mask);
+                        if let Some(hit) = s.hit.clone() {
+                            cur_ptr.hit_info = Some(hit);
+                            if cur_ptr.target_obj.is_none() {
+                                self.add_non_ui_hit(cur_ptr.id, cam_index);
+                            }
+                        } else {
+                            cur_ptr.hit_info = None;
+                        }
+                        if cur_ptr.target_obj.is_some() && !s.block_input {
+                            cur_ptr.target_obj.clone().unwrap().on_input(cur_ptr.clone());
+                            let target = cur_ptr.target_obj.clone().unwrap();
+                            if target.clone().is_draggable() && !cur_ptr.is_tap && target.clone().control_is_enabled() {
+                                self.begin_drag(cur_ptr);
+                            }
+                        }
+                    }
+                }
+                POINTER_INFO_INPUT_EVENT::NO_CHANGE | POINTER_INFO_INPUT_EVENT::MOVE => {
+                    s.temp_obj = None;
+                    s.hit = c7::raycast(&cur_ptr.ray, cur_ptr.ray_depth, cur_ptr.layer_mask);
+                    if let Some(hit) = s.hit.clone() {
+                        s.temp_obj = c7::get_iui_object(&hit.collider.base.game_object());
+                        cur_ptr.hit_info = Some(hit.clone());
+                        if let Some(t) = s.temp_obj.clone() {
+                            s.temp_obj = t.get_control(cur_ptr);
+                        }
+                        if s.temp_obj.is_none() {
+                            self.add_non_ui_hit(cur_ptr.id, cam_index);
+                            if s.warn_on_non_ui_hits {
+                                self.log_non_ui_obj_err(Some(hit.collider.base.game_object()));
+                            }
+                        }
+                        if !cur_ptr.active {
+                            if !c7::same(&cur_ptr.target_obj, &s.temp_obj) && cur_ptr.target_obj.is_some() {
+                                s.temp_ptr.copy(cur_ptr.clone());
+                                s.temp_ptr.evt = POINTER_INFO_INPUT_EVENT::MOVE_OFF;
+                                if !s.block_input {
+                                    cur_ptr.target_obj.clone().unwrap().on_input(s.temp_ptr.clone());
+                                }
+                            }
+                            if !s.block_input {
+                                cur_ptr.target_obj = s.temp_obj.clone();
+                                if s.temp_obj.is_some() {
+                                    cur_ptr.evt = POINTER_INFO_INPUT_EVENT::MOVE;
+                                    cur_ptr.target_obj.clone().unwrap().on_input(cur_ptr.clone());
+                                }
+                            }
+                        } else if cur_ptr.target_obj.is_some() && !s.block_input {
+                            cur_ptr.target_obj.clone().unwrap().on_input(cur_ptr.clone());
+                        }
+                    } else {
+                        cur_ptr.hit_info = None;
+                        if cur_ptr.target_obj.is_some() {
+                            if !cur_ptr.active {
+                                cur_ptr.evt = POINTER_INFO_INPUT_EVENT::MOVE_OFF;
+                            }
+                            // BTB3: OnInput is sent also when the pointer went inactive (MOVE_OFF).
+                            cur_ptr.target_obj.clone().unwrap().on_input(cur_ptr.clone());
+                        }
+                        if !cur_ptr.active {
+                            cur_ptr.target_obj = None;
+                        }
+                    }
+                }
+                POINTER_INFO_INPUT_EVENT::PRESS => {
+                    s.hit = c7::raycast(&cur_ptr.ray, cur_ptr.ray_depth, cur_ptr.layer_mask);
+                    if let Some(hit) = s.hit.clone() {
+                        s.temp_obj = c7::get_iui_object(&hit.collider.base.game_object());
+                        cur_ptr.hit_info = Some(hit.clone());
+                        if let Some(t) = s.temp_obj.clone() {
+                            s.temp_obj = t.get_control(cur_ptr);
+                        }
+                        if s.temp_obj.is_none() {
+                            self.add_non_ui_hit(cur_ptr.id, cam_index);
+                            if s.warn_on_non_ui_hits {
+                                self.log_non_ui_obj_err(Some(hit.collider.base.game_object()));
+                            }
+                        }
+                        if !c7::same(&s.temp_obj, &cur_ptr.target_obj) && cur_ptr.target_obj.is_some() {
+                            s.temp_ptr.copy(cur_ptr.clone());
+                            s.temp_ptr.evt = POINTER_INFO_INPUT_EVENT::MOVE_OFF;
+                            if !s.block_input {
+                                cur_ptr.target_obj.clone().unwrap().on_input(s.temp_ptr.clone());
+                            }
+                        }
+                        if !s.block_input {
+                            cur_ptr.target_obj = s.temp_obj.clone();
+                        } else {
+                            if cur_ptr.target_obj.is_some() {
+                                s.temp_ptr.copy(cur_ptr.clone());
+                                s.temp_ptr.evt = POINTER_INFO_INPUT_EVENT::RELEASE_OFF;
+                                cur_ptr.target_obj.clone().unwrap().on_input(s.temp_ptr.clone());
+                            }
+                            cur_ptr.target_obj = None;
+                        }
+                        if cur_ptr.target_obj.is_some() {
+                            if !s.block_input {
+                                cur_ptr.target_obj.clone().unwrap().on_input(cur_ptr.clone());
+                            }
+                            if !c7::same(&cur_ptr.target_obj, &s.focus_obj) && ((cur_ptr.type_ == POINTER_INFO_POINTER_TYPE::RAY && s.focus_with_ray) || cur_ptr.type_ != POINTER_INFO_POINTER_TYPE::RAY) {
+                                self.set_focus_object(cur_ptr.target_obj.clone());
+                            }
+                        } else if (cur_ptr.type_ == POINTER_INFO_POINTER_TYPE::RAY) == s.focus_with_ray {
+                            self.set_focus_object(None);
+                        }
+                    } else {
+                        cur_ptr.hit_info = None;
+                        if s.block_input && cur_ptr.target_obj.is_some() {
+                            s.temp_ptr.copy(cur_ptr.clone());
+                            s.temp_ptr.evt = POINTER_INFO_INPUT_EVENT::RELEASE_OFF;
+                            cur_ptr.target_obj.clone().unwrap().on_input(s.temp_ptr.clone());
+                        }
+                        cur_ptr.target_obj = None;
+                        if (cur_ptr.type_ == POINTER_INFO_POINTER_TYPE::RAY) == s.focus_with_ray {
+                            self.set_focus_object(None);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if cur_ptr.target_obj.is_some() && cur_ptr.id >= 0 {
+            s.used_pointers[cur_ptr.id as usize] = true;
+        }
     }
 
     // protected void PollMouse()
@@ -1039,7 +1662,22 @@ impl UIManager {
     //     }
     // }
     pub fn poll_mouse(self: &Gc<Self>) {
-        todo_port!("UIManager.PollMouse")
+        // BTB3: checked against the C# above; the obsolete gameObject.active getter reads activeInHierarchy.
+        let s = self.m();
+        self.poll_mouse_1(&mut self.m().pointers[0]);
+        let mut i = 1usize;
+        while i < s.ui_cameras.len() {
+            if c7::comp_null(&s.ui_cameras[i].as_ref().unwrap().camera) {
+                self.remove_camera(i as i32);
+            } else if s.ui_cameras[i].as_ref().unwrap().camera.as_ref().unwrap().base.game_object().active_in_hierarchy() {
+                let idx = s.pi(i as i32, 0);
+                let p0 = s.pointers[0].clone();
+                s.pointers[idx].reuse(p0);
+                s.pointers[idx].prev_ray = s.pointers[idx].ray;
+                s.pointers[idx].ray = c7::screen_point_to_ray(s.ui_cameras[i].as_ref().unwrap().camera.as_ref().unwrap(), s.pointers[idx].device_pos);
+            }
+            i += 1;
+        }
     }
 
     // protected void PollMouseAndTouchpad()
@@ -1047,7 +1685,7 @@ impl UIManager {
     //     PollTouchpad();
     // }
     pub fn poll_mouse_and_touchpad(self: &Gc<Self>) {
-        todo_port!("UIManager.PollMouseAndTouchpad")
+        self.poll_touchpad();
     }
 
     // protected void PollMouse(ref POINTER_INFO curPtr)
@@ -1132,7 +1770,68 @@ impl UIManager {
     //     curPtr.ray = uiCameras[0].camera.ScreenPointToRay(curPtr.devicePos);
     // }
     pub fn poll_mouse_1(self: &Gc<Self>, cur_ptr: &mut POINTER_INFO) {
-        todo_port!("UIManager.PollMouse")
+        let s = self.m();
+        s.down = crate::engine::input::get_mouse_button(0);
+        let mut axis = c7::mouse_scroll_wheel();
+        axis *= s.realtime_delta;
+        let flag = axis != 0.0;
+        let mouse_position = c7::mouse_position();
+        if s.down && cur_ptr.active {
+            if !c7::v3_eq(mouse_position, cur_ptr.device_pos) {
+                cur_ptr.evt = POINTER_INFO_INPUT_EVENT::DRAG;
+                cur_ptr.input_delta = mouse_position - cur_ptr.device_pos;
+                cur_ptr.device_pos = mouse_position;
+                if cur_ptr.is_tap {
+                    s.temp_vec = cur_ptr.orig_pos - cur_ptr.device_pos;
+                    if s.temp_vec.x.abs() > s.drag_threshold || s.temp_vec.y.abs() > s.drag_threshold {
+                        cur_ptr.is_tap = false;
+                    }
+                }
+            } else {
+                cur_ptr.evt = POINTER_INFO_INPUT_EVENT::NO_CHANGE;
+                cur_ptr.input_delta = Vec3::ZERO;
+            }
+        } else if s.down && !cur_ptr.active {
+            let id = s.cur_action_id;
+            s.cur_action_id += 1;
+            cur_ptr.reset(id);
+            cur_ptr.evt = POINTER_INFO_INPUT_EVENT::PRESS;
+            cur_ptr.active = true;
+            cur_ptr.input_delta = mouse_position - cur_ptr.device_pos;
+            cur_ptr.orig_pos = mouse_position;
+            cur_ptr.is_tap = true;
+            cur_ptr.active_time = crate::engine::time::time();
+            cur_ptr.target_obj = None;
+        } else if !s.down && cur_ptr.active {
+            cur_ptr.input_delta = mouse_position - cur_ptr.device_pos;
+            cur_ptr.device_pos = mouse_position;
+            if cur_ptr.is_tap {
+                s.temp_vec = cur_ptr.orig_pos - cur_ptr.device_pos;
+                if s.temp_vec.x.abs() > s.drag_threshold || s.temp_vec.y.abs() > s.drag_threshold {
+                    cur_ptr.is_tap = false;
+                }
+            }
+            if cur_ptr.is_tap {
+                cur_ptr.evt = POINTER_INFO_INPUT_EVENT::TAP;
+            } else {
+                cur_ptr.evt = POINTER_INFO_INPUT_EVENT::RELEASE;
+            }
+            cur_ptr.active = false;
+            cur_ptr.active_time = 0.0;
+        } else if !s.down && !c7::v3_eq(mouse_position, cur_ptr.device_pos) {
+            cur_ptr.evt = POINTER_INFO_INPUT_EVENT::MOVE;
+            cur_ptr.input_delta = mouse_position - cur_ptr.device_pos;
+            cur_ptr.device_pos = mouse_position;
+        } else {
+            cur_ptr.evt = POINTER_INFO_INPUT_EVENT::NO_CHANGE;
+            cur_ptr.input_delta = Vec3::ZERO;
+        }
+        if flag {
+            cur_ptr.input_delta.z = axis;
+        }
+        cur_ptr.device_pos = mouse_position;
+        cur_ptr.prev_ray = cur_ptr.ray;
+        cur_ptr.ray = c7::screen_point_to_ray(s.ui_cameras[0].as_ref().unwrap().camera.as_ref().unwrap(), cur_ptr.device_pos);
     }
 
     // protected void PollTouchpad()
@@ -1207,7 +1906,71 @@ impl UIManager {
     //     }
     // }
     pub fn poll_touchpad(self: &Gc<Self>) {
-        todo_port!("UIManager.PollTouchpad")
+        let s = self.m();
+        s.num_active_pointers = s.num_touches.min(c7::touch_count());
+        for i in 0..s.num_active_pointers {
+            let touch = c7::get_touch(i);
+            let mut num = touch.finger_id;
+            if num >= s.num_touch_pointers {
+                num = s.num_touch_pointers - 1;
+            }
+            s.active_pointers[i as usize] = num;
+            let idx = s.pi(0, num);
+            match touch.phase {
+                c7::TouchPhase::Moved => {
+                    s.pointers[idx].evt = POINTER_INFO_INPUT_EVENT::DRAG;
+                    s.pointers[idx].input_delta = touch.delta_position;
+                    s.pointers[idx].device_pos = touch.position;
+                    if s.pointers[idx].is_tap {
+                        s.temp_vec = s.pointers[idx].orig_pos - s.pointers[idx].device_pos;
+                        if s.temp_vec.x.abs() > s.drag_threshold || s.temp_vec.y.abs() > s.drag_threshold {
+                            s.pointers[idx].is_tap = false;
+                        }
+                    }
+                }
+                c7::TouchPhase::Began => {
+                    let id = s.cur_action_id;
+                    s.cur_action_id += 1;
+                    s.pointers[idx].reset(id);
+                    s.pointers[idx].evt = POINTER_INFO_INPUT_EVENT::PRESS;
+                    s.pointers[idx].active = true;
+                    s.pointers[idx].input_delta = Vec3::ZERO;
+                    s.pointers[idx].orig_pos = touch.position;
+                    s.pointers[idx].is_tap = true;
+                    s.pointers[idx].active_time = crate::engine::time::time();
+                    s.pointers[idx].target_obj = None;
+                }
+                c7::TouchPhase::Ended | c7::TouchPhase::Canceled => {
+                    if s.pointers[idx].is_tap {
+                        s.pointers[idx].evt = POINTER_INFO_INPUT_EVENT::TAP;
+                    } else {
+                        s.pointers[idx].evt = POINTER_INFO_INPUT_EVENT::RELEASE;
+                    }
+                    s.pointers[idx].input_delta = touch.delta_position;
+                    s.pointers[idx].active = false;
+                    s.pointers[idx].active_time = 0.0;
+                }
+                c7::TouchPhase::Stationary => {
+                    s.pointers[idx].evt = POINTER_INFO_INPUT_EVENT::NO_CHANGE;
+                    s.pointers[idx].input_delta = Vec3::ZERO;
+                }
+            }
+            s.pointers[idx].device_pos = touch.position;
+            s.pointers[idx].prev_ray = s.pointers[idx].ray;
+            s.pointers[idx].ray = c7::screen_point_to_ray(s.ui_cameras[0].as_ref().unwrap().camera.as_ref().unwrap(), s.pointers[idx].device_pos);
+        }
+        for j in 1..s.ui_cameras.len() {
+            for k in 0..s.num_active_pointers as usize {
+                let num2 = s.active_pointers[k];
+                let idx = s.pi(j as i32, num2);
+                let p0 = s.pointers[s.pi(0, num2)].clone();
+                s.pointers[idx].reuse(p0);
+                s.pointers[idx].prev_ray = s.pointers[idx].ray;
+                s.pointers[idx].ray = c7::screen_point_to_ray(s.ui_cameras[j].as_ref().unwrap().camera.as_ref().unwrap(), s.pointers[idx].device_pos);
+            }
+        }
+
+        self.poll_wheel();
     }
 
     // protected void PollRay()
@@ -1291,7 +2054,66 @@ impl UIManager {
     //     rayPtr.ray = new Ray(raycastingTransform.position, raycastingTransform.forward);
     // }
     pub fn poll_ray(self: &Gc<Self>) {
-        todo_port!("UIManager.PollRay")
+        let s = self.m();
+        if s.action_axis.len() != 0 {
+            s.ray_active = c7::get_button(&s.action_axis);
+        } else {
+            s.ray_active = s.ray_state != UIManager_RAY_ACTIVE_STATE::Inactive;
+            if s.ray_state == UIManager_RAY_ACTIVE_STATE::Momentary {
+                s.ray_state = UIManager_RAY_ACTIVE_STATE::Inactive;
+            }
+        }
+        let rt = s.raycasting_transform.clone().unwrap();
+        if s.ray_active && s.ray_ptr.active {
+            if !c7::v3_eq(rt.forward(), s.ray_ptr.ray.direction) || !c7::v3_eq(rt.position(), s.ray_ptr.ray.origin) {
+                s.ray_ptr.evt = POINTER_INFO_INPUT_EVENT::DRAG;
+                s.temp_vec = rt.position() + rt.forward() * s.ray_depth;
+                s.ray_ptr.input_delta = s.temp_vec - s.ray_ptr.device_pos;
+                s.ray_ptr.device_pos = s.temp_vec;
+                if s.ray_ptr.is_tap {
+                    s.temp_vec = s.ray_ptr.orig_pos - s.ray_ptr.device_pos;
+                    if s.temp_vec.length_squared() > s.ray_drag_threshold * s.ray_drag_threshold {
+                        s.ray_ptr.is_tap = false;
+                    }
+                }
+            } else {
+                s.ray_ptr.evt = POINTER_INFO_INPUT_EVENT::NO_CHANGE;
+                s.ray_ptr.input_delta = Vec3::ZERO;
+            }
+        } else if s.ray_active && !s.ray_ptr.active {
+            let id = s.cur_action_id;
+            s.cur_action_id += 1;
+            s.ray_ptr.reset(id);
+            s.ray_ptr.evt = POINTER_INFO_INPUT_EVENT::PRESS;
+            s.ray_ptr.active = true;
+            s.ray_ptr.orig_pos = rt.position() + rt.forward() * s.ray_depth;
+            s.ray_ptr.input_delta = s.ray_ptr.orig_pos - s.ray_ptr.device_pos;
+            s.ray_ptr.device_pos = s.ray_ptr.orig_pos;
+            s.ray_ptr.is_tap = true;
+            s.ray_ptr.active_time = crate::engine::time::time();
+            s.ray_ptr.target_obj = None;
+        } else if !s.ray_active && s.ray_ptr.active {
+            if s.ray_ptr.is_tap {
+                s.ray_ptr.evt = POINTER_INFO_INPUT_EVENT::TAP;
+            } else {
+                s.ray_ptr.evt = POINTER_INFO_INPUT_EVENT::RELEASE;
+            }
+            s.temp_vec = rt.position() + rt.forward() * s.ray_depth;
+            s.ray_ptr.input_delta = s.temp_vec - s.ray_ptr.device_pos;
+            s.ray_ptr.device_pos = s.temp_vec;
+            s.ray_ptr.active = false;
+            s.ray_ptr.active_time = 0.0;
+        } else if !s.ray_active && !c7::v3_eq(c7::mouse_position(), s.ray_ptr.device_pos) {
+            s.ray_ptr.evt = POINTER_INFO_INPUT_EVENT::MOVE;
+            s.temp_vec = rt.position() + rt.forward() * s.ray_depth;
+            s.ray_ptr.input_delta = s.temp_vec - s.ray_ptr.device_pos;
+            s.ray_ptr.device_pos = s.temp_vec;
+        } else {
+            s.ray_ptr.evt = POINTER_INFO_INPUT_EVENT::NO_CHANGE;
+            s.ray_ptr.input_delta = Vec3::ZERO;
+        }
+        s.ray_ptr.prev_ray = s.ray_ptr.ray;
+        s.ray_ptr.ray = uc::Ray::new(rt.position(), rt.forward());
     }
 
     // protected void PollMouseRay()
@@ -1300,7 +2122,8 @@ impl UIManager {
     //     PollRay();
     // }
     pub fn poll_mouse_ray(self: &Gc<Self>) {
-        todo_port!("UIManager.PollMouseRay")
+        self.poll_mouse();
+        self.poll_ray();
     }
 
     // protected void PollTouchpadRay()
@@ -1309,7 +2132,8 @@ impl UIManager {
     //     PollRay();
     // }
     pub fn poll_touchpad_ray(self: &Gc<Self>) {
-        todo_port!("UIManager.PollTouchpadRay")
+        self.poll_touchpad();
+        self.poll_ray();
     }
 
     // protected void PollKeyboard()
@@ -1341,7 +2165,27 @@ impl UIManager {
     //     }
     // }
     pub fn poll_keyboard(self: &Gc<Self>) {
-        todo_port!("UIManager.PollKeyboard")
+        // BTB3: checked against the C# above; the obsolete gameObject.active getter reads activeInHierarchy.
+        let s = self.m();
+        if !crate::engine::application::is_editor() {
+            if let Some(i_keyboard) = s.i_keyboard.clone() {
+                if c7::tsk_done(&i_keyboard) || !c7::tsk_active(&i_keyboard) {
+                    s.control_text = Some(c7::tsk_text(&i_keyboard));
+                    let kf = c7::as_key_focusable(s.focus_obj.as_ref().unwrap()).unwrap();
+                    s.control_text = Some(kf.clone().set_input_text(s.control_text.as_deref().unwrap_or(""), &mut s.insert));
+                    kf.commit();
+                    self.set_focus_object(None);
+                } else if !(s.control_text.as_deref() == Some(c7::tsk_text(&i_keyboard).as_str())) {
+                    let before = s.control_text.clone();
+                    s.control_text = Some(c7::tsk_text(&i_keyboard));
+                    s.insert = Self::find_insertion_point_opt(before.as_deref(), s.control_text.as_deref());
+                    let kf = c7::as_key_focusable(s.focus_obj.as_ref().unwrap()).unwrap();
+                    kf.set_input_text(s.control_text.as_deref().unwrap_or(""), &mut s.insert);
+                }
+            }
+        } else {
+            self.process_keyboard();
+        }
     }
 
     // protected void ProcessKeyboard()
@@ -1382,7 +2226,38 @@ impl UIManager {
     //     controlText = ((IKeyFocusable)focusObj).SetInputText(controlText, ref insert);
     // }
     pub fn process_keyboard(self: &Gc<Self>) {
-        todo_port!("UIManager.ProcessKeyboard")
+        // BTB3: checked against the C# above; the obsolete gameObject.active getter reads activeInHierarchy.
+        let s = self.m();
+        if c7::input_string().len() == 0 && !c7::get_key_down_delete() {
+            return;
+        }
+        let kf = c7::as_key_focusable(s.focus_obj.as_ref().unwrap()).unwrap();
+        s.control_text = Some(kf.clone().content());
+        s.insert = c7::clamp_i(s.insert, 0, s.control_text.as_ref().unwrap().chars().count() as i32);
+        let sb = s.sb.clone().unwrap();
+        let mut chars: Vec<char> = Vec::new();
+        chars.extend(s.control_text.as_ref().unwrap().chars());
+        let input_string = c7::input_string();
+        for c in input_string.chars() {
+            if c == '\u{8}' {
+                // BTB3: backspace only acts when insert > 0.
+                if s.insert > 0 {
+                    s.insert = 0.max(s.insert - 1);
+                    if (s.insert as usize) < chars.len() {
+                        chars.remove(s.insert as usize);
+                    }
+                }
+            } else {
+                chars.insert(s.insert as usize, c);
+                s.insert += 1;
+            }
+        }
+        if c7::get_key_down_delete() && (s.insert as usize) < chars.len() {
+            chars.remove(s.insert as usize);
+        }
+        sb.m().s = chars.iter().collect();
+        s.control_text = Some(sb.s.clone());
+        s.control_text = Some(kf.set_input_text(s.control_text.as_deref().unwrap_or(""), &mut s.insert));
     }
 
     // public void Detarget(IUIObject obj)
@@ -1390,7 +2265,7 @@ impl UIManager {
     //     Retarget(obj, null);
     // }
     pub fn detarget(self: &Gc<Self>, obj: Option<Gc<dyn IUIObject>>) {
-        todo_port!("UIManager.Detarget")
+        self.retarget(obj, None);
     }
 
     // public void Detarget(int pointerID)
@@ -1413,7 +2288,21 @@ impl UIManager {
     //     }
     // }
     pub fn detarget_1(self: &Gc<Self>, pointer_id: i32) {
-        todo_port!("UIManager.Detarget")
+        // BTB3: checked against the C# above; the obsolete gameObject.active getter reads activeInHierarchy.
+        let s = self.m();
+        // (uiCameras == null) cannot happen: it is a Vec.
+        for i in 0..s.ui_cameras.len() {
+            let idx = s.pi(i as i32, pointer_id);
+            let cam = s.ui_cameras[i].as_ref().unwrap().camera.clone();
+            if !c7::comp_null(&cam) && cam.as_ref().unwrap().base.game_object().active_in_hierarchy() && s.pointers[idx].target_obj.is_some() {
+                let mut ptr = POINTER_INFO::default();
+                ptr.copy(s.pointers[idx].clone());
+                ptr.is_tap = false;
+                ptr.evt = POINTER_INFO_INPUT_EVENT::RELEASE_OFF;
+                s.pointers[idx].target_obj.clone().unwrap().on_input(ptr);
+                s.pointers[idx].target_obj = None;
+            }
+        }
     }
 
     // public void DetargetAllExcept(int pointerID)
@@ -1442,7 +2331,28 @@ impl UIManager {
     //     }
     // }
     pub fn detarget_all_except(self: &Gc<Self>, pointer_id: i32) {
-        todo_port!("UIManager.DetargetAllExcept")
+        // BTB3: checked against the C# above; the obsolete gameObject.active getter reads activeInHierarchy.
+        let s = self.m();
+        for i in 0..s.num_active_pointers as usize {
+            if s.active_pointers[i] == pointer_id {
+                continue;
+            }
+            for j in 0..s.ui_cameras.len() {
+                let cam = s.ui_cameras[j].as_ref().unwrap().camera.clone();
+                let idx_a = s.pi(j as i32, s.active_pointers[i]);
+                if !c7::comp_null(&cam) && cam.as_ref().unwrap().base.game_object().active_in_hierarchy() && s.pointers[idx_a].target_obj.is_some() {
+                    let idx_p = s.pi(j as i32, pointer_id);
+                    let mut ptr = POINTER_INFO::default();
+                    ptr.copy(s.pointers[idx_p].clone());
+                    ptr.is_tap = false;
+                    ptr.evt = POINTER_INFO_INPUT_EVENT::RELEASE_OFF;
+                    if let Some(t) = s.pointers[idx_p].target_obj.clone() {
+                        t.on_input(ptr);
+                    }
+                    s.pointers[idx_a].target_obj = None;
+                }
+            }
+        }
     }
 
     // public void Retarget(IUIObject oldObj, IUIObject newObj)
@@ -1467,7 +2377,21 @@ impl UIManager {
     //     }
     // }
     pub fn retarget(self: &Gc<Self>, old_obj: Option<Gc<dyn IUIObject>>, new_obj: Option<Gc<dyn IUIObject>>) {
-        todo_port!("UIManager.Retarget")
+        // BTB3: checked against the C# above; the obsolete gameObject.active getter reads activeInHierarchy.
+        let s = self.m();
+        // (uiCameras == null) cannot happen: it is a Vec.
+        for i in 0..s.num_active_pointers as usize {
+            for j in 0..s.ui_cameras.len() {
+                let cam = s.ui_cameras[j].as_ref().unwrap().camera.clone();
+                let idx = s.pi(j as i32, s.active_pointers[i]);
+                if !c7::comp_null(&cam) && cam.as_ref().unwrap().base.game_object().active_in_hierarchy() && s.pointers[idx].target_obj.is_some() && c7::same(&s.pointers[idx].target_obj, &old_obj) {
+                    s.pointers[idx].target_obj = new_obj.clone();
+                }
+            }
+        }
+        if c7::same(&s.ray_ptr.target_obj, &old_obj) {
+            s.ray_ptr.target_obj = new_obj.clone();
+        }
     }
 
     // public bool GetPointer(IUIObject obj, out POINTER_INFO ptr)
@@ -1501,7 +2425,28 @@ impl UIManager {
     //     return false;
     // }
     pub fn get_pointer(self: &Gc<Self>, obj: Option<Gc<dyn IUIObject>>, ptr: &mut POINTER_INFO) -> bool {
-        todo_port!("UIManager.GetPointer")
+        // BTB3: checked against the C# above; the obsolete gameObject.active getter reads activeInHierarchy.
+        let s = self.m();
+        // (uiCameras == null) cannot happen: it is a Vec.
+        for i in 0..s.num_active_pointers as usize {
+            for j in 0..s.ui_cameras.len() {
+                let cam = s.ui_cameras[j].as_ref().unwrap().camera.clone();
+                let idx = s.pi(j as i32, s.active_pointers[i]);
+                if !c7::comp_null(&cam) && cam.as_ref().unwrap().base.game_object().active_in_hierarchy() && s.pointers[idx].target_obj.is_some() {
+                    if c7::same(&s.pointers[idx].target_obj, &obj) {
+                        *ptr = s.pointers[idx].clone();
+                        return true;
+                    }
+                    break;
+                }
+            }
+        }
+        if c7::same(&s.ray_ptr.target_obj, &obj) {
+            *ptr = s.ray_ptr.clone();
+            return true;
+        }
+        *ptr = POINTER_INFO::default();
+        false
     }
 
     // public bool GetPointer(int pointerID, int camera, out POINTER_INFO ptr)
@@ -1523,7 +2468,19 @@ impl UIManager {
     //     return false;
     // }
     pub fn get_pointer_1(self: &Gc<Self>, pointer_id: i32, camera: i32, ptr: &mut POINTER_INFO) -> bool {
-        todo_port!("UIManager.GetPointer")
+        let s = self.m();
+        if camera < 0 || camera >= s.ui_cameras.len() as i32 || pointer_id < 0 || pointer_id >= s.num_pointers {
+            *ptr = POINTER_INFO::default();
+            return false;
+        }
+        for i in 0..s.num_active_pointers as usize {
+            if s.active_pointers[i] == pointer_id {
+                *ptr = s.pointers[s.pi(camera, s.active_pointers[i])].clone();
+                return true;
+            }
+        }
+        *ptr = POINTER_INFO::default();
+        false
     }
 
     // public void LockInput()
@@ -1532,7 +2489,9 @@ impl UIManager {
     //     inputLockCount++;
     // }
     pub fn lock_input(self: &Gc<Self>) {
-        todo_port!("UIManager.LockInput")
+        let s = self.m();
+        s.block_input = true;
+        s.input_lock_count += 1;
     }
 
     // public void UnlockInput()
@@ -1545,7 +2504,12 @@ impl UIManager {
     //     }
     // }
     pub fn unlock_input(self: &Gc<Self>) {
-        todo_port!("UIManager.UnlockInput")
+        let s = self.m();
+        s.input_lock_count -= 1;
+        if s.input_lock_count < 1 {
+            s.input_lock_count = 0;
+            s.block_input = false;
+        }
     }
 
     // protected static int FindInsertionPoint(string before, string after)
@@ -1564,7 +2528,7 @@ impl UIManager {
     //     return after.Length;
     // }
     pub fn find_insertion_point(before: &str, after: &str) -> i32 {
-        todo_port!("UIManager.FindInsertionPoint")
+        Self::find_insertion_point_opt(Some(before), Some(after))
     }
 
     // protected void LogNonUIObjErr(GameObject obj)
@@ -1572,7 +2536,8 @@ impl UIManager {
     //     Debug.LogWarning("The UIManager encountered a collider on object \"" + obj.name + "\" that does not not contain an IUIObject or derivative component.  Please double-check that this object has the correct layer and components assigned.");
     // }
     pub fn log_non_ui_obj_err(self: &Gc<Self>, obj: Option<Gc<GameObject>>) {
-        todo_port!("UIManager.LogNonUIObjErr")
+        let _ = self;
+        crate::warn!("{}", format!("The UIManager encountered a collider on object \"{}\" that does not not contain an IUIObject or derivative component.  Please double-check that this object has the correct layer and components assigned.", obj.unwrap().name));
     }
 
     // get
@@ -1593,7 +2558,17 @@ impl UIManager {
     //     return s_Instance;
     // }
     pub fn instance() -> Option<Gc<UIManager>> {
-        todo_port!("UIManager.instance.get")
+        if c7::comp_null(&Self::s_instance()) {
+            let u_i_manager = crate::engine::scene::find_objects_of_type::<UIManager>().into_iter().next();
+            if let Some(u) = u_i_manager.clone() {
+                u.awake();
+            }
+            Self::set_s_instance(u_i_manager);
+            if c7::comp_null(&Self::s_instance()) && crate::engine::application::is_editor() {
+                crate::error!("{}", "Could not locate a UIManager object. You have to have exactly one UIManager in the scene.");
+            }
+        }
+        Self::s_instance()
     }
 
     // get
@@ -1601,7 +2576,7 @@ impl UIManager {
     //     return rayState;
     // }
     pub fn ray_active(self: &Gc<Self>) -> UIManager_RAY_ACTIVE_STATE {
-        todo_port!("UIManager.RayActive.get")
+        self.ray_state
     }
 
     // set
@@ -1609,7 +2584,7 @@ impl UIManager {
     //     rayState = value;
     // }
     pub fn set_ray_active(self: &Gc<Self>, value: UIManager_RAY_ACTIVE_STATE) {
-        todo_port!("UIManager.RayActive.set")
+        self.m().ray_state = value;
     }
 
     // get
@@ -1617,7 +2592,7 @@ impl UIManager {
     //     return focusObj;
     // }
     pub fn focus_object(self: &Gc<Self>) -> Option<Gc<dyn IUIObject>> {
-        todo_port!("UIManager.FocusObject.get")
+        self.focus_obj.clone()
     }
 
     // set
@@ -1663,7 +2638,44 @@ impl UIManager {
     //     }
     // }
     pub fn set_focus_object(self: &Gc<Self>, value: Option<Gc<dyn IUIObject>>) {
-        todo_port!("UIManager.FocusObject.set")
+        // BTB3: checked against the C# above; the obsolete gameObject.active getter reads activeInHierarchy.
+        let s = self.m();
+        let i_ui_object = if value.is_none() || !value.clone().unwrap().got_focus() { None } else { value.clone() };
+        if let Some(f) = s.focus_obj.clone() {
+            if let Some(k) = c7::as_key_focusable(&f) {
+                k.lost_focus();
+            }
+        }
+        s.focus_obj = i_ui_object;
+        if let Some(f) = s.focus_obj.clone() {
+            let kf = c7::as_key_focusable(&f).unwrap();
+            s.control_text = Some(kf.clone().get_input_text(&mut s.kb_info));
+            if s.control_text.is_none() {
+                s.control_text = Some(String::new());
+            }
+            if !crate::engine::application::is_editor() {
+                c7::tsk_set_static_flag("hideInput", s.kb_info.hide_input);
+                let ct = s.control_text.clone().unwrap();
+                // BTB3: the placeholder is string.Empty for password fields.
+                let empty = if kf.clone().password() { String::new() } else { ct.clone() };
+                s.i_keyboard = c7::touch_screen_keyboard_open(&ct, s.kb_info.type_.clone(), s.kb_info.auto_correct, s.kb_info.multiline, s.kb_info.secure, s.kb_info.alert, &empty);
+                // Open always returns a keyboard (engine/touch_keyboard.rs, the host's software keyboard).
+                if let Some(k) = s.i_keyboard.clone() {
+                    c7::tsk_set_text(&k, &ct);
+                }
+            }
+            s.insert = s.kb_info.insert;
+            let sb = s.sb.clone().unwrap();
+            if sb.s.len() > 0 {
+                let cur = sb.s.clone();
+                sb.m().s = sb.s.replace(&cur, s.control_text.as_deref().unwrap());
+            } else {
+                sb.m().s.push_str(s.control_text.as_deref().unwrap());
+            }
+        } else if let Some(k) = s.i_keyboard.clone() {
+            c7::tsk_set_active(&k, false);
+            s.i_keyboard = None;
+        }
     }
 
     // get
@@ -1671,7 +2683,7 @@ impl UIManager {
     //     return insert;
     // }
     pub fn insertion_point(self: &Gc<Self>) -> i32 {
-        todo_port!("UIManager.InsertionPoint.get")
+        self.insert
     }
 
     // set
@@ -1679,12 +2691,12 @@ impl UIManager {
     //     insert = value;
     // }
     pub fn set_insertion_point(self: &Gc<Self>, value: i32) {
-        todo_port!("UIManager.InsertionPoint.set")
+        self.m().insert = value;
     }
 
     // => numPointers
     pub fn pointer_count(self: &Gc<Self>) -> i32 {
-        todo_port!("UIManager.PointerCount.get")
+        self.num_pointers
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.
@@ -1853,7 +2865,10 @@ impl UIManager_NonUIHitInfo {
     //     camIndex = cIndex;
     // }
     pub fn new(p_index: i32, c_index: i32) -> Self {
-        let this = Self::default(); todo_port!(void "UIManager_NonUIHitInfo..ctor"); this
+        let mut this = Self::default();
+        this.ptr_index = p_index;
+        this.cam_index = c_index;
+        this
     }
 }
 

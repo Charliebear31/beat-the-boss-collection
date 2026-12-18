@@ -74,7 +74,10 @@ impl tk2dCameraResolutionOverride {
     //     }
     // }
     pub fn upgrade(self: &Gc<Self>, version: i32) {
-        todo_port!("tk2dCameraResolutionOverride.Upgrade")
+        if version == 0 {
+            let s = self.m();
+            s.match_by = if (s.width == -1 && s.height == -1) || (s.width == 0 && s.height == 0) { tk2dCameraResolutionOverride_MatchByType::Wildcard } else { tk2dCameraResolutionOverride_MatchByType::Resolution };
+        }
     }
 
     // get
@@ -87,7 +90,12 @@ impl tk2dCameraResolutionOverride {
     //     return tk2dCameraResolutionOverride2;
     // }
     pub fn default_override() -> Option<Gc<tk2dCameraResolutionOverride>> {
-        todo_port!("tk2dCameraResolutionOverride.DefaultOverride.get")
+        let mut o = tk2dCameraResolutionOverride::default();
+        o.name = "Override".to_string();
+        o.match_by = tk2dCameraResolutionOverride_MatchByType::Wildcard;
+        o.auto_scale_mode = tk2dCameraResolutionOverride_AutoScaleMode::FitVisible;
+        o.fit_mode = tk2dCameraResolutionOverride_FitMode::Center;
+        Some(Gc::new(o))
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

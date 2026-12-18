@@ -18,6 +18,8 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+use crate::btb3::compat_b2::*;
+use crate::btb3::compat_b2::prelude::*;
 
 // ==================================================================== MingVaseWeaponScript
 /// C# MonoBehaviour `MingVaseWeaponScript : ShardMakerWeaponScript` (Assembly-CSharp\MingVaseWeaponScript.cs:3).

@@ -20,6 +20,17 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::engine::Vec4;
+use crate::btb2::compat_q13 as cq;
+use crate::btb3::assembly_c_sharp::auto_sprite_control_base::AutoSpriteControlBaseVirtual;
+use crate::btb3::assembly_c_sharp::ez_input_delegate::{EZInputDelegate, EZInputDelegate_Fn};
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_INPUT_EVENT;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::hud::HUD;
+use crate::btb3::assembly_c_sharp::localization::Localization;
+use crate::engine::coroutine;
 
 // ==================================================================== BankMenuItemScript
 /// C# MonoBehaviour `BankMenuItemScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\BankMenuItemScript.cs:5).
@@ -239,7 +250,12 @@ impl BankMenuItemScript {
     //     }
     // }
     pub fn add_hot_icon(self: &Gc<Self>, i_hot_icon: Option<Gc<GameObject>>) {
-        todo_port!("BankMenuItemScript.AddHotIcon")
+        if cq::alive(&i_hot_icon) {
+            self.m().hot_icon = i_hot_icon;
+            let t = cq::nn(&self.hot_icon, "hotIcon").transform.clone();
+            cq::set_parent(&t, Some(&self.base.transform()));
+            cq::set_local_pos(&t, self.hot_icon_pos);
+        }
     }
 
     // public void StartPulsateHotIcon()
@@ -248,7 +264,8 @@ impl BankMenuItemScript {
     //     StartCoroutine("PulsateHotIconHelper");
     // }
     pub fn start_pulsate_hot_icon(self: &Gc<Self>) {
-        todo_port!("BankMenuItemScript.StartPulsateHotIcon")
+        coroutine::stop_coroutine_named(&self.base, "PulsateHotIconHelper");
+        coroutine::start_coroutine_named(&self.base, "PulsateHotIconHelper", Self::pulsate_hot_icon_helper(self.clone()));
     }
 
     // public void StopPulsateHotIcon()
@@ -256,7 +273,7 @@ impl BankMenuItemScript {
     //     StopCoroutine("PulsateHotIconHelper");
     // }
     pub fn stop_pulsate_hot_icon(self: &Gc<Self>) {
-        todo_port!("BankMenuItemScript.StopPulsateHotIcon")
+        coroutine::stop_coroutine_named(&self.base, "PulsateHotIconHelper");
     }
 
     // private IEnumerator PulsateHotIconHelper()
@@ -287,7 +304,7 @@ impl BankMenuItemScript {
     //     }
     // }
     pub async fn pulsate_hot_icon_helper(this: Gc<Self>) {
-        todo_port!("BankMenuItemScript.PulsateHotIconHelper")
+        coroutine::stop_coroutine_named(&this.base, "PulsateHotIconHelper");
     }
 
     // private void BankMenuItemHandler(ref POINTER_INFO ptr)

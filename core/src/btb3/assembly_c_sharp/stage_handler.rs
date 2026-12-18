@@ -13,6 +13,10 @@ use crate::engine::assets::Value;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::engine::scene::MSG_UPDATE;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== StageHandler
 /// C# MonoBehaviour `StageHandler : UnityEngine.MonoBehaviour` (Assembly-CSharp\StageHandler.cs:3).
@@ -62,7 +66,11 @@ impl StageHandler {
     //     return result;
     // }
     pub fn get_current_stage_id(self: &Gc<Self>) -> StageID {
-        todo_port!("StageHandler.GetCurrentStageID")
+        let mut result = StageID::None;
+        if !stage_null(&self.current_stage) {
+            result = self.current_stage.as_ref().unwrap().stage_script().stage_id;
+        }
+        result
     }
 
     // public StageScript GetCurrentStage()
@@ -70,7 +78,7 @@ impl StageHandler {
     //     return currentStage;
     // }
     pub fn get_current_stage(self: &Gc<Self>) -> Option<Gc<dyn StageScriptVirtual>> {
-        todo_port!("StageHandler.GetCurrentStage")
+        self.current_stage.clone()
     }
 
     // public void SelectStage(StageID iStageID)
@@ -142,7 +150,7 @@ impl StageHandler {
     //     SpawnStage(GetCurrentStageID());
     // }
     pub fn reset_stage(self: &Gc<Self>) {
-        todo_port!("StageHandler.ResetStage")
+        self.spawn_stage(self.get_current_stage_id());
     }
 
     // public void LoadDefaultStage()
@@ -162,7 +170,9 @@ impl StageHandler {
     //     }
     // }
     pub fn remove_current_stage(self: &Gc<Self>) {
-        todo_port!("StageHandler.RemoveCurrentStage")
+        if !stage_null(&self.current_stage) {
+            crate::engine::scene::destroy(&self.current_stage.as_ref().unwrap().stage_script().base.game_object());
+        }
     }
 
     // public bool IsBackWall(Vector3 iPos)
@@ -175,21 +185,25 @@ impl StageHandler {
     //     return result;
     // }
     pub fn is_back_wall(self: &Gc<Self>, i_pos: Vec3) -> bool {
-        todo_port!("StageHandler.IsBackWall")
+        let mut result = false;
+        if !stage_null(&self.current_stage) {
+            result = StageScript::is_back_wall(self.current_stage.as_ref().unwrap(), i_pos);
+        }
+        result
     }
 
     // public void InitStagePreload(StageID iStageID)
     // {
     // }
     pub fn init_stage_preload(self: &Gc<Self>, i_stage_id: StageID) {
-        todo_port!("StageHandler.InitStagePreload")
+        let _ = (self, i_stage_id);
     }
 
     // public void CreateEffectOnWall()
     // {
     // }
     pub fn create_effect_on_wall(self: &Gc<Self>) {
-        todo_port!("StageHandler.CreateEffectOnWall")
+        let _ = self;
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

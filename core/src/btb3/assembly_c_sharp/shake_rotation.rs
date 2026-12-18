@@ -11,6 +11,10 @@ use crate::engine::Gc;
 use crate::engine::Vec3;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q7 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_MODE;
 
 // ==================================================================== ShakeRotation
 /// C# class `ShakeRotation : EZAnimation` (Assembly-CSharp\ShakeRotation.cs:4).
@@ -71,7 +75,10 @@ impl ShakeRotation {
     //     }
     // }
     pub fn start_1(self: &Gc<Self>, sub: Option<Gc<GameObject>>, mag: Vec3, oscill: f32, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("ShakeRotation.Start")
+        if !compat::go_null(&sub) {
+            let le = compat::local_euler_angles(&sub.as_ref().unwrap().transform);
+            self.start_2(sub, le, mag, oscill, dur, delay, start_del, del);
+        }
     }
 
     // public void Start(GameObject sub, Vector3 begin, Vector3 mag, float oscill, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -119,7 +126,13 @@ impl EZAnimationVirtual for ShakeRotation {
     //     base._end();
     // }
     fn _end(self: Gc<Self>) {
-        todo_port!("ShakeRotation._end")
+        let s = self.m();
+        if let Some(t) = compat::live_trans(&s.sub_trans) {
+            compat::set_local_euler_angles(&t, s.start);
+            compat::broadcast_message(&t, "OnEZRotated");
+        }
+        // base._end() = _stop()
+        EZAnimation::_stop(&self);
     }
 
     // protected override void WaitDone()
@@ -131,7 +144,11 @@ impl EZAnimationVirtual for ShakeRotation {
     //     }
     // }
     fn wait_done(self: Gc<Self>) {
-        todo_port!("ShakeRotation.WaitDone")
+        let s = self.m();
+        // base.WaitDone(): empty
+        if let Some(t) = compat::live_trans(&s.sub_trans) {
+            s.start = compat::local_euler_angles(&t);
+        }
     }
 
     // protected override void DoAnim()
@@ -149,7 +166,17 @@ impl EZAnimationVirtual for ShakeRotation {
     //     subTrans.BroadcastMessage("OnEZRotated", SendMessageOptions.DontRequireReceiver);
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("ShakeRotation.DoAnim")
+        let s = self.m();
+        let Some(t) = compat::live_trans(&s.sub_trans) else {
+            EZAnimation::_stop(&self);
+            return;
+        };
+        s.factor = compat::sin(s.base_class.time_elapsed / s.base_class.interval * (std::f32::consts::PI * 2.0) * s.oscillations);
+        s.temp.x = s.start.x + s.factor * s.magnitude.x;
+        s.temp.y = s.start.y + s.factor * s.magnitude.y;
+        s.temp.z = s.start.z + s.factor * s.magnitude.z;
+        t.m().local_rotation = compat::euler(s.temp);
+        compat::broadcast_message(&t, "OnEZRotated");
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)

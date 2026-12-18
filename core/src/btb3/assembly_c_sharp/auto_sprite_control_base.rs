@@ -50,6 +50,13 @@ use crate::engine::scene::CompSlot;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::sprite_text::SpriteText;
+use crate::engine::physics::ColliderShape;
+use crate::engine::umath3::mathf;
+use crate::btb3::assembly_c_sharp::ui_manager::UIManager;
+use crate::btb3::assembly_c_sharp::uv_animation::UVAnimation;
+use crate::btb2::compat_q6::{add_box_collider, add_collider_like, as_auto_sprite_control_base, as_icontrol, as_sprite_root, as_uiobject, box_set_size, box_size, collider_of, iface_probe, Probe};
 
 // ==================================================================== AutoSpriteControlBase
 /// C# MonoBehaviour `AutoSpriteControlBase : AutoSpriteBase` (Assembly-CSharp\AutoSpriteControlBase.cs:4).
@@ -143,7 +150,7 @@ impl AutoSpriteControlBase {
     //     UpdateCollider();
     // }
     pub fn on_resize<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, new_width: f32, new_height: f32, sprite: Option<Gc<dyn SpriteRootVirtual>>) {
-        todo_port!("AutoSpriteControlBase.OnResize")
+        this.clone().update_collider();
     }
 
     // public IUIObject GetControl(ref POINTER_INFO ptr)
@@ -174,7 +181,23 @@ impl AutoSpriteControlBase {
     //     return false;
     // }
     pub fn request_containership<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, cont: Option<Gc<dyn IUIContainer>>) -> bool {
-        todo_port!("AutoSpriteControlBase.RequestContainership")
+        let mut parent = this.m().sprite_root().base.transform().parent();
+        let cont_g = cont.clone().expect("NullReferenceException");
+        let transform = cont_g.clone().transform();
+        while let Some(p) = parent.clone() {
+            if Some(p.clone()) == transform {
+                this.clone().set_container(cont);
+                return true;
+            }
+            // PORT: GetComponent("IUIContainer") looks a component up by script class name; no class is named
+            // "IUIContainer" (it is an interface), so Unity returns null and this early exit never runs.
+            let by_name: Option<Gc<dyn IUIContainer>> = None;
+            if by_name.is_some() {
+                return false;
+            }
+            parent = p.parent();
+        }
+        false
     }
 
     // public void DragUpdatePosition(POINTER_INFO ptr)
@@ -182,7 +205,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.DragUpdatePosition(ptr);
     // }
     pub fn drag_update_position<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, ptr: POINTER_INFO) {
-        todo_port!("AutoSpriteControlBase.DragUpdatePosition")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").drag_update_position(ptr);
     }
 
     // public void DefaultDragUpdatePosition(POINTER_INFO ptr)
@@ -190,7 +213,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.DefaultDragUpdatePosition(ptr);
     // }
     pub fn default_drag_update_position<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, ptr: POINTER_INFO) {
-        todo_port!("AutoSpriteControlBase.DefaultDragUpdatePosition")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").default_drag_update_position(ptr);
     }
 
     // public void SetDragPosUpdater(EZDragDropHelper.UpdateDragPositionDelegate del)
@@ -198,7 +221,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.SetDragPosUpdater(del);
     // }
     pub fn set_drag_pos_updater<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropHelper_UpdateDragPositionDelegate) {
-        todo_port!("AutoSpriteControlBase.SetDragPosUpdater")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").set_drag_pos_updater(del);
     }
 
     // public void CancelDrag()
@@ -206,7 +229,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.CancelDrag();
     // }
     pub fn cancel_drag<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("AutoSpriteControlBase.CancelDrag")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").cancel_drag();
     }
 
     // public void CancelFinished()
@@ -214,7 +237,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.CancelFinished();
     // }
     pub fn cancel_finished<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("AutoSpriteControlBase.CancelFinished")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").cancel_finished();
     }
 
     // public void DoDefaultCancelDrag()
@@ -222,7 +245,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.DoDefaultCancelDrag();
     // }
     pub fn do_default_cancel_drag<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("AutoSpriteControlBase.DoDefaultCancelDrag")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").do_default_cancel_drag();
     }
 
     // public void OnEZDragDrop_Internal(EZDragDropParams parms)
@@ -230,7 +253,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.OnEZDragDrop_Internal(parms);
     // }
     pub fn on_ez_drag_drop_internal<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, parms: EZDragDropParams) {
-        todo_port!("AutoSpriteControlBase.OnEZDragDrop_Internal")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").on_ez_drag_drop_internal(parms);
     }
 
     // public void AddDragDropDelegate(EZDragDropDelegate del)
@@ -238,7 +261,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.AddDragDropDelegate(del);
     // }
     pub fn add_drag_drop_delegate<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropDelegate) {
-        todo_port!("AutoSpriteControlBase.AddDragDropDelegate")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").add_drag_drop_delegate(del);
     }
 
     // public void RemoveDragDropDelegate(EZDragDropDelegate del)
@@ -246,7 +269,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.RemoveDragDropDelegate(del);
     // }
     pub fn remove_drag_drop_delegate<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropDelegate) {
-        todo_port!("AutoSpriteControlBase.RemoveDragDropDelegate")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").remove_drag_drop_delegate(del);
     }
 
     // public void SetDragDropDelegate(EZDragDropDelegate del)
@@ -254,7 +277,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.SetDragDropDelegate(del);
     // }
     pub fn set_drag_drop_delegate<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropDelegate) {
-        todo_port!("AutoSpriteControlBase.SetDragDropDelegate")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").set_drag_drop_delegate(del);
     }
 
     // public void SetDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
@@ -262,7 +285,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.SetDragDropInternalDelegate(del);
     // }
     pub fn set_drag_drop_internal_delegate<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("AutoSpriteControlBase.SetDragDropInternalDelegate")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").set_drag_drop_internal_delegate(del);
     }
 
     // public void AddDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
@@ -270,7 +293,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.AddDragDropInternalDelegate(del);
     // }
     pub fn add_drag_drop_internal_delegate<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("AutoSpriteControlBase.AddDragDropInternalDelegate")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").add_drag_drop_internal_delegate(del);
     }
 
     // public void RemoveDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
@@ -278,7 +301,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.RemoveDragDropInternalDelegate(del);
     // }
     pub fn remove_drag_drop_internal_delegate<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("AutoSpriteControlBase.RemoveDragDropInternalDelegate")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").remove_drag_drop_internal_delegate(del);
     }
 
     // public EZDragDropHelper.DragDrop_InternalDelegate GetDragDropInternalDelegate()
@@ -286,7 +309,7 @@ impl AutoSpriteControlBase {
     //     return dragDropHelper.GetDragDropInternalDelegate();
     // }
     pub fn get_drag_drop_internal_delegate<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> EZDragDropHelper_DragDrop_InternalDelegate {
-        todo_port!("AutoSpriteControlBase.GetDragDropInternalDelegate")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").get_drag_drop_internal_delegate()
     }
 
     // protected void UseStateLabel(int index)
@@ -298,7 +321,11 @@ impl AutoSpriteControlBase {
     //     }
     // }
     pub fn use_state_label<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, index: i32) {
-        todo_port!("AutoSpriteControlBase.UseStateLabel")
+        // PORT: GetStateLabel's C# null is the empty string here (see get_state_label).
+        let state_label = this.clone().get_state_label(index);
+        if !(state_label == "[\"]") && (!(state_label == "") || !(this.m().auto_sprite_control_base().sprite_text.is_none())) {
+            this.clone().set_text(state_label);
+        }
     }
 
     // Transform IControl.get_transform()
@@ -338,7 +365,7 @@ impl AutoSpriteControlBase {
     //     return base.name;
     // }
     pub fn get_name<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> String {
-        todo_port!("AutoSpriteControlBase.IUIObject.get_name")
+        this.m().sprite_root().base.game_object().name.clone()
     }
 
     // get
@@ -386,7 +413,7 @@ impl AutoSpriteControlBase {
     //     return data;
     // }
     pub fn data<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> uc::Object {
-        todo_port!("AutoSpriteControlBase.Data.get")
+        this.m().auto_sprite_control_base().data.clone()
     }
 
     // set
@@ -394,17 +421,17 @@ impl AutoSpriteControlBase {
     //     data = value;
     // }
     pub fn set_data<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: uc::Object) {
-        todo_port!("AutoSpriteControlBase.Data.set")
+        this.m().auto_sprite_control_base_mut().data = value;
     }
 
     // => topLeftEdge
     pub fn top_left_edge<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> Vec2 {
-        todo_port!("AutoSpriteControlBase.TopLeftEdge.get")
+        this.m().auto_sprite_control_base().top_left_edge
     }
 
     // => bottomRightEdge
     pub fn bottom_right_edge<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> Vec2 {
-        todo_port!("AutoSpriteControlBase.BottomRightEdge.get")
+        this.m().auto_sprite_control_base().bottom_right_edge
     }
 
     // get
@@ -412,7 +439,7 @@ impl AutoSpriteControlBase {
     //     return dropMask;
     // }
     pub fn drop_mask<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> i32 {
-        todo_port!("AutoSpriteControlBase.DropMask.get")
+        this.m().auto_sprite_control_base().drop_mask
     }
 
     // set
@@ -420,7 +447,7 @@ impl AutoSpriteControlBase {
     //     dropMask = value;
     // }
     pub fn set_drop_mask<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: i32) {
-        todo_port!("AutoSpriteControlBase.DropMask.set")
+        this.m().auto_sprite_control_base_mut().drop_mask = value;
     }
 
     // get
@@ -428,7 +455,7 @@ impl AutoSpriteControlBase {
     //     return isDraggable;
     // }
     pub fn is_draggable<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("AutoSpriteControlBase.IsDraggable.get")
+        this.m().auto_sprite_control_base().is_draggable
     }
 
     // set
@@ -436,7 +463,7 @@ impl AutoSpriteControlBase {
     //     isDraggable = value;
     // }
     pub fn set_is_draggable<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("AutoSpriteControlBase.IsDraggable.set")
+        this.m().auto_sprite_control_base_mut().is_draggable = value;
     }
 
     // get
@@ -444,7 +471,7 @@ impl AutoSpriteControlBase {
     //     return dragOffset;
     // }
     pub fn drag_offset<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("AutoSpriteControlBase.DragOffset.get")
+        this.m().auto_sprite_control_base().drag_offset
     }
 
     // set
@@ -464,7 +491,7 @@ impl AutoSpriteControlBase {
     //     return cancelDragEasing;
     // }
     pub fn cancel_drag_easing<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> EZAnimation_EASING_TYPE {
-        todo_port!("AutoSpriteControlBase.CancelDragEasing.get")
+        this.m().auto_sprite_control_base().cancel_drag_easing
     }
 
     // set
@@ -472,7 +499,7 @@ impl AutoSpriteControlBase {
     //     cancelDragEasing = value;
     // }
     pub fn set_cancel_drag_easing<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: EZAnimation_EASING_TYPE) {
-        todo_port!("AutoSpriteControlBase.CancelDragEasing.set")
+        this.m().auto_sprite_control_base_mut().cancel_drag_easing = value;
     }
 
     // get
@@ -480,7 +507,7 @@ impl AutoSpriteControlBase {
     //     return cancelDragDuration;
     // }
     pub fn cancel_drag_duration<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("AutoSpriteControlBase.CancelDragDuration.get")
+        this.m().auto_sprite_control_base().cancel_drag_duration
     }
 
     // set
@@ -488,7 +515,7 @@ impl AutoSpriteControlBase {
     //     cancelDragDuration = value;
     // }
     pub fn set_cancel_drag_duration<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: f32) {
-        todo_port!("AutoSpriteControlBase.CancelDragDuration.set")
+        this.m().auto_sprite_control_base_mut().cancel_drag_duration = value;
     }
 
     // get
@@ -496,7 +523,7 @@ impl AutoSpriteControlBase {
     //     return dragDropHelper.IsDragging;
     // }
     pub fn is_dragging<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("AutoSpriteControlBase.IsDragging.get")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").is_dragging()
     }
 
     // set
@@ -504,7 +531,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.IsDragging = value;
     // }
     pub fn set_is_dragging<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("AutoSpriteControlBase.IsDragging.set")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").set_is_dragging(value);
     }
 
     // get
@@ -512,7 +539,7 @@ impl AutoSpriteControlBase {
     //     return dragDropHelper.DropTarget;
     // }
     pub fn drop_target<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<GameObject>> {
-        todo_port!("AutoSpriteControlBase.DropTarget.get")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").drop_target()
     }
 
     // set
@@ -520,7 +547,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.DropTarget = value;
     // }
     pub fn set_drop_target<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: Option<Gc<GameObject>>) {
-        todo_port!("AutoSpriteControlBase.DropTarget.set")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").set_drop_target(value);
     }
 
     // get
@@ -528,7 +555,7 @@ impl AutoSpriteControlBase {
     //     return dragDropHelper.DropHandled;
     // }
     pub fn drop_handled<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("AutoSpriteControlBase.DropHandled.get")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").drop_handled()
     }
 
     // set
@@ -536,7 +563,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.DropHandled = value;
     // }
     pub fn set_drop_handled<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("AutoSpriteControlBase.DropHandled.set")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").set_drop_handled(value);
     }
 
     // get
@@ -544,7 +571,7 @@ impl AutoSpriteControlBase {
     //     return dragDropHelper.UseDefaultCancelDragAnim;
     // }
     pub fn use_default_cancel_drag_anim<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("AutoSpriteControlBase.UseDefaultCancelDragAnim.get")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").use_default_cancel_drag_anim()
     }
 
     // set
@@ -552,7 +579,7 @@ impl AutoSpriteControlBase {
     //     dragDropHelper.UseDefaultCancelDragAnim = value;
     // }
     pub fn set_use_default_cancel_drag_anim<__T: AutoSpriteControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("AutoSpriteControlBase.UseDefaultCancelDragAnim.set")
+        this.m().auto_sprite_control_base().drag_drop_helper.clone().expect("NullReferenceException").set_use_default_cancel_drag_anim(value);
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -664,7 +691,7 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     return includeTextInAutoCollider;
     // }
     fn include_text_in_auto_collider(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteControlBase.IncludeTextInAutoCollider.get")
+        self.m().auto_sprite_control_base().include_text_in_auto_collider
     }
 
     // set
@@ -673,7 +700,8 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     UpdateCollider();
     // }
     fn set_include_text_in_auto_collider(self: Gc<Self>, value: bool) {
-        todo_port!("AutoSpriteControlBase.IncludeTextInAutoCollider.set")
+        self.m().auto_sprite_control_base_mut().include_text_in_auto_collider = value;
+        self.clone().update_collider();
     }
 
     // get
@@ -681,7 +709,7 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteControlBase.controlIsEnabled.get")
+        self.m().auto_sprite_control_base().m_control_is_enabled
     }
 
     // set
@@ -689,7 +717,7 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     m_controlIsEnabled = value;
     // }
     fn set_control_is_enabled(self: Gc<Self>, value: bool) {
-        todo_port!("AutoSpriteControlBase.controlIsEnabled.set")
+        self.m().auto_sprite_control_base_mut().m_control_is_enabled = value;
     }
 
     // get
@@ -697,7 +725,9 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     return DetargetOnDisable;
     // }
     fn detarget_on_disable(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteControlBase.DetargetOnDisable.get")
+        // PORT: the decompiled getter returns the property itself (`return DetargetOnDisable;`, as in EZ GUI's
+        // own source), which recurses until the stack overflows in C# as well.
+        self.clone().detarget_on_disable()
     }
 
     // set
@@ -705,7 +735,9 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     DetargetOnDisable = value;
     // }
     fn set_detarget_on_disable(self: Gc<Self>, value: bool) {
-        todo_port!("AutoSpriteControlBase.DetargetOnDisable.set")
+        // PORT: the decompiled setter assigns the property to itself (`DetargetOnDisable = value;`), which
+        // recurses until the stack overflows in C# as well.
+        self.clone().set_detarget_on_disable(value);
     }
 
     // get
@@ -713,7 +745,7 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     return container;
     // }
     fn container(self: Gc<Self>) -> Option<Gc<dyn IUIContainer>> {
-        todo_port!("AutoSpriteControlBase.Container.get")
+        self.m().auto_sprite_control_base().container.clone()
     }
 
     // set
@@ -1084,7 +1116,7 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     return false;
     // }
     fn got_focus(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteControlBase.GotFocus")
+        false
     }
 
     // public virtual void SetInputDelegate(EZInputDelegate del)
@@ -1092,7 +1124,7 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     inputDelegate = del;
     // }
     fn set_input_delegate(self: Gc<Self>, del: EZInputDelegate) {
-        todo_port!("AutoSpriteControlBase.SetInputDelegate")
+        self.m().auto_sprite_control_base_mut().input_delegate = del;
     }
 
     // public virtual void AddInputDelegate(EZInputDelegate del)
@@ -1116,7 +1148,7 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     changeDelegate = del;
     // }
     fn set_value_changed_delegate(self: Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("AutoSpriteControlBase.SetValueChangedDelegate")
+        self.m().auto_sprite_control_base_mut().change_delegate = del;
     }
 
     // public virtual void AddValueChangedDelegate(EZValueChangedDelegate del)
@@ -1140,7 +1172,8 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     OnInput(ref ptr);
     // }
     fn on_input(self: Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("AutoSpriteControlBase.OnInput")
+        let mut ptr = ptr;
+        self.clone().on_input_1(&mut ptr);
     }
 
     // public virtual void OnInput(ref POINTER_INFO ptr)
@@ -1152,7 +1185,10 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     }
     // }
     fn on_input_1(self: Gc<Self>, ptr: &mut POINTER_INFO) {
-        todo_port!("AutoSpriteControlBase.OnInput")
+        if let Some(container) = self.clone().container() {
+            ptr.caller_is_control = true;
+            container.on_input(ptr.clone());
+        }
     }
 
     // public virtual int DrawPreStateSelectGUI(int selState, bool inspector)
@@ -1160,7 +1196,7 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     return 0;
     // }
     fn draw_pre_state_select_gui(self: Gc<Self>, sel_state: i32, inspector: bool) -> i32 {
-        todo_port!("AutoSpriteControlBase.DrawPreStateSelectGUI")
+        0
     }
 
     // public virtual int DrawPostStateSelectGUI(int selState)
@@ -1168,14 +1204,13 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     return 0;
     // }
     fn draw_post_state_select_gui(self: Gc<Self>, sel_state: i32) -> i32 {
-        todo_port!("AutoSpriteControlBase.DrawPostStateSelectGUI")
+        0
     }
 
     // public virtual void DrawPreTransitionUI(int selState, IGUIScriptSelector gui)
     // {
     // }
     fn draw_pre_transition_ui(self: Gc<Self>, sel_state: i32, gui: Option<Gc<dyn IGUIScriptSelector>>) {
-        todo_port!("AutoSpriteControlBase.DrawPreTransitionUI")
     }
 
     // public virtual string[] EnumStateElements()
@@ -1188,7 +1223,12 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     return array;
     // }
     fn enum_state_elements(self: Gc<Self>) -> Vec<String> {
-        todo_port!("AutoSpriteControlBase.EnumStateElements")
+        let states = self.clone().states();
+        let mut array: Vec<String> = vec![String::new(); states.len()];
+        for i in 0..states.len() {
+            array[i] = states[i].clone().expect("NullReferenceException").name.clone();
+        }
+        array
     }
 
     // public virtual EZTransitionList GetTransitions(int index)
@@ -1196,7 +1236,7 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     return null;
     // }
     fn get_transitions(self: Gc<Self>, index: i32) -> Option<Gc<EZTransitionList>> {
-        todo_port!("AutoSpriteControlBase.GetTransitions")
+        None
     }
 
     // public virtual string GetStateLabel(int index)
@@ -1204,14 +1244,14 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     return null;
     // }
     fn get_state_label(self: Gc<Self>, index: i32) -> String {
-        todo_port!("AutoSpriteControlBase.GetStateLabel")
+        // PORT: C# returns null; the skeleton's string type has no null, so this is the empty string.
+        String::new()
     }
 
     // public virtual void SetStateLabel(int index, string label)
     // {
     // }
     fn set_state_label(self: Gc<Self>, index: i32, label: &str) {
-        todo_port!("AutoSpriteControlBase.SetStateLabel")
     }
 
     // public virtual ASCSEInfo GetStateElementInfo(int stateNum)
@@ -1223,7 +1263,11 @@ pub trait AutoSpriteControlBaseVirtual: std::any::Any + AutoSpriteBaseVirtual {
     //     return aSCSEInfo;
     // }
     fn get_state_element_info(self: Gc<Self>, state_num: i32) -> Option<Gc<ASCSEInfo>> {
-        todo_port!("AutoSpriteControlBase.GetStateElementInfo")
+        let a_s_c_s_e_info = Gc::new(ASCSEInfo::default());
+        a_s_c_s_e_info.m().state_obj = self.clone().states()[state_num as usize].clone();
+        a_s_c_s_e_info.m().transitions = self.clone().get_transitions(state_num);
+        a_s_c_s_e_info.m().state_label = self.clone().get_state_label(state_num);
+        Some(a_s_c_s_e_info)
     }
 }
 

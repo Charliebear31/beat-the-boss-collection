@@ -82,7 +82,7 @@ impl AutoSpriteBaseVirtual for AutoSprite {
     //     return textureAnimations;
     // }
     fn states(self: Gc<Self>) -> Vec<Option<Gc<TextureAnim>>> {
-        todo_port!("AutoSprite.States.get")
+        self.m().texture_animations.clone()
     }
 
     // set
@@ -90,7 +90,7 @@ impl AutoSpriteBaseVirtual for AutoSprite {
     //     textureAnimations = value;
     // }
     fn set_states(self: Gc<Self>, value: Vec<Option<Gc<TextureAnim>>>) {
-        todo_port!("AutoSprite.States.set")
+        self.m().texture_animations = value;
     }
 }
 

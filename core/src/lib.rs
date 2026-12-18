@@ -55,6 +55,7 @@ fn boot(txt: &str, with_scripts: bool) {
         }
         "btb3" => {
             collection::set_in_game();
+            collection::options::boot(3);
             btb3::boot(if rest.is_empty() { None } else { Some(rest) }, with_scripts)
         }
         other => error!("boot: unknown mode '{other}'"),

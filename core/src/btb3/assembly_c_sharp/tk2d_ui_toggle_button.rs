@@ -54,7 +54,7 @@ impl tk2dUIToggleButton {
     //     SetState();
     // }
     pub fn start<__T: tk2dUIToggleButtonVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("tk2dUIToggleButton.Start")
+        tk2dUIToggleButton::set_state(this);
     }
 
     // private void OnEnable()
@@ -66,7 +66,14 @@ impl tk2dUIToggleButton {
     //     }
     // }
     pub fn on_enable<__T: tk2dUIToggleButtonVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("tk2dUIToggleButton.OnEnable")
+        let ui_item = this.tk2d_ui_base_item_control().ui_item.clone();
+        if crate::btb2::compat_q21::alive(&ui_item) {
+            let ui_item = ui_item.unwrap();
+            let t = this.clone();
+            crate::btb2::compat_q21::event_add(&mut ui_item.m().on_click, this.addr(), "ButtonClick", std::rc::Rc::new(move || tk2dUIToggleButton::button_click(&t)));
+            let t = this.clone();
+            crate::btb2::compat_q21::event_add(&mut ui_item.m().on_down, this.addr(), "ButtonDown", std::rc::Rc::new(move || tk2dUIToggleButton::button_down(&t)));
+        }
     }
 
     // private void OnDisable()
@@ -78,7 +85,12 @@ impl tk2dUIToggleButton {
     //     }
     // }
     pub fn on_disable<__T: tk2dUIToggleButtonVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("tk2dUIToggleButton.OnDisable")
+        let ui_item = this.tk2d_ui_base_item_control().ui_item.clone();
+        if crate::btb2::compat_q21::alive(&ui_item) {
+            let ui_item = ui_item.unwrap();
+            crate::btb2::compat_q21::event_remove(&mut ui_item.m().on_click, this.addr(), "ButtonClick");
+            crate::btb2::compat_q21::event_remove(&mut ui_item.m().on_down, this.addr(), "ButtonDown");
+        }
     }
 
     // private void ButtonClick()
@@ -89,7 +101,9 @@ impl tk2dUIToggleButton {
     //     }
     // }
     pub fn button_click<__T: tk2dUIToggleButtonVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("tk2dUIToggleButton.ButtonClick")
+        if !this.tk2d_ui_toggle_button().activate_on_press {
+            tk2dUIToggleButton::button_toggle(this);
+        }
     }
 
     // private void ButtonDown()
@@ -100,7 +114,9 @@ impl tk2dUIToggleButton {
     //     }
     // }
     pub fn button_down<__T: tk2dUIToggleButtonVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("tk2dUIToggleButton.ButtonDown")
+        if this.tk2d_ui_toggle_button().activate_on_press {
+            tk2dUIToggleButton::button_toggle(this);
+        }
     }
 
     // private void ButtonToggle()
@@ -126,7 +142,9 @@ impl tk2dUIToggleButton {
     //     tk2dUIBaseItemControl.ChangeGameObjectActiveStateWithNullCheck(onStateGO, isOn);
     // }
     pub fn set_state<__T: tk2dUIToggleButtonVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("tk2dUIToggleButton.SetState")
+        let s = this.tk2d_ui_toggle_button();
+        tk2dUIBaseItemControl::change_game_object_active_state_with_null_check(s.off_state_go.clone(), !s.is_on);
+        tk2dUIBaseItemControl::change_game_object_active_state_with_null_check(s.on_state_go.clone(), s.is_on);
     }
 
     // get
@@ -134,7 +152,7 @@ impl tk2dUIToggleButton {
     //     return isOn;
     // }
     pub fn is_on<__T: tk2dUIToggleButtonVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("tk2dUIToggleButton.IsOn.get")
+        this.tk2d_ui_toggle_button().is_on
     }
 
     // set
@@ -158,7 +176,7 @@ impl tk2dUIToggleButton {
     //     return isInToggleGroup;
     // }
     pub fn is_in_toggle_group<__T: tk2dUIToggleButtonVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("tk2dUIToggleButton.IsInToggleGroup.get")
+        this.tk2d_ui_toggle_button().is_in_toggle_group
     }
 
     // set
@@ -166,7 +184,7 @@ impl tk2dUIToggleButton {
     //     isInToggleGroup = value;
     // }
     pub fn set_is_in_toggle_group<__T: tk2dUIToggleButtonVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("tk2dUIToggleButton.IsInToggleGroup.set")
+        this.m().tk2d_ui_toggle_button_mut().is_in_toggle_group = value;
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.

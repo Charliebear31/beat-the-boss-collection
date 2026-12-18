@@ -58,7 +58,8 @@ impl tk2dUIDemoController {
     //     HideWindow(window2.transform);
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dUIDemoController.Awake")
+        tk2dUIBaseDemoController::show_window(self, Some(self.window1.as_ref().expect("NullReferenceException: window1").transform.clone()));
+        tk2dUIBaseDemoController::hide_window(self, Some(self.window2.as_ref().expect("NullReferenceException: window2").transform.clone()));
     }
 
     // private void OnEnable()
@@ -67,7 +68,9 @@ impl tk2dUIDemoController {
     //     prevPage.OnClick += GoToPage1;
     // }
     pub fn on_enable(self: &Gc<Self>) {
-        todo_port!("tk2dUIDemoController.OnEnable")
+        use crate::btb2::compat_q20 as cq;
+        cq::ev_add(&mut self.next_page.as_ref().expect("NullReferenceException: nextPage").m().on_click, cq::handler0(self, "GoToPage2", |s| s.go_to_page2()));
+        cq::ev_add(&mut self.prev_page.as_ref().expect("NullReferenceException: prevPage").m().on_click, cq::handler0(self, "GoToPage1", |s| s.go_to_page1()));
     }
 
     // private void OnDisable()
@@ -76,7 +79,9 @@ impl tk2dUIDemoController {
     //     prevPage.OnClick -= GoToPage1;
     // }
     pub fn on_disable(self: &Gc<Self>) {
-        todo_port!("tk2dUIDemoController.OnDisable")
+        use crate::btb2::compat_q20 as cq;
+        cq::ev_remove(&mut self.next_page.as_ref().expect("NullReferenceException: nextPage").m().on_click, &cq::handler0(self, "GoToPage2", |s| s.go_to_page2()));
+        cq::ev_remove(&mut self.prev_page.as_ref().expect("NullReferenceException: prevPage").m().on_click, &cq::handler0(self, "GoToPage1", |s| s.go_to_page1()));
     }
 
     // private void GoToPage1()
@@ -87,7 +92,10 @@ impl tk2dUIDemoController {
     //     currWindow = window1;
     // }
     pub fn go_to_page1(self: &Gc<Self>) {
-        todo_port!("tk2dUIDemoController.GoToPage1")
+        self.m().time_since_page_start = 0.0;
+        tk2dUIBaseDemoController::animate_hide_window(self, Some(self.window2.as_ref().expect("NullReferenceException: window2").transform.clone()));
+        tk2dUIBaseDemoController::animate_show_window(self, Some(self.window1.as_ref().expect("NullReferenceException: window1").transform.clone()));
+        self.m().curr_window = self.window1.clone();
     }
 
     // private void GoToPage2()
@@ -103,7 +111,15 @@ impl tk2dUIDemoController {
     //     AnimateShowWindow(window2.transform);
     // }
     pub fn go_to_page2(self: &Gc<Self>) {
-        todo_port!("tk2dUIDemoController.GoToPage2")
+        use crate::btb2::compat_q20 as cq;
+        self.m().time_since_page_start = 0.0;
+        if !cq::same(&self.curr_window, &self.window2) {
+            self.progress_bar.as_ref().expect("NullReferenceException: progressBar").set_value(0.0);
+            self.m().curr_window = self.window2.clone();
+            crate::engine::coroutine::start_coroutine(&self.base_class.base, tk2dUIDemoController::move_progress_bar(self.clone()));
+        }
+        tk2dUIBaseDemoController::animate_hide_window(self, Some(self.window1.as_ref().expect("NullReferenceException: window1").transform.clone()));
+        tk2dUIBaseDemoController::animate_show_window(self, Some(self.window2.as_ref().expect("NullReferenceException: window2").transform.clone()));
     }
 
     // private IEnumerator MoveProgressBar()

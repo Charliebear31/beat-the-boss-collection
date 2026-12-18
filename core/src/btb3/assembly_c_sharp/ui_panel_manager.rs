@@ -26,6 +26,11 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q10 as c7;
+use crate::btb3::assembly_c_sharp::ui_panel_base::UIPanelBase_TransitionCompleteDelegate_Fn;
+use crate::engine::scene::CompSlot;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== UIPanelManager
 /// C# MonoBehaviour `UIPanelManager : UnityEngine.MonoBehaviour` (Assembly-CSharp\UIPanelManager.cs:6).
@@ -98,7 +103,8 @@ impl UIPanelManager {
     //     m_instance = null;
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("UIPanelManager.OnDestroy")
+        let _ = self;
+        Self::set_m_instance(None);
     }
 
     // public void AddChild(GameObject go)
@@ -132,14 +138,14 @@ impl UIPanelManager {
     // {
     // }
     pub fn add_subject(self: &Gc<Self>, go: Option<Gc<GameObject>>) {
-        todo_port!("UIPanelManager.AddSubject")
+        let _ = go;
     }
 
     // public void RemoveSubject(GameObject go)
     // {
     // }
     pub fn remove_subject(self: &Gc<Self>, go: Option<Gc<GameObject>>) {
-        todo_port!("UIPanelManager.RemoveSubject")
+        let _ = go;
     }
 
     // public void MakeChild(GameObject go)
@@ -159,7 +165,7 @@ impl UIPanelManager {
     //     return panels.ToArray();
     // }
     pub fn get_panels(self: &Gc<Self>) -> Vec<Option<Gc<dyn UIPanelBaseVirtual>>> {
-        todo_port!("UIPanelManager.GetPanels")
+        self.panels.clone()
     }
 
     // public int GetPanelCount()
@@ -167,7 +173,7 @@ impl UIPanelManager {
     //     return panels.Count;
     // }
     pub fn get_panel_count(self: &Gc<Self>) -> i32 {
-        todo_port!("UIPanelManager.GetPanelCount")
+        self.panels.len() as i32
     }
 
     // private void Awake()
@@ -178,7 +184,9 @@ impl UIPanelManager {
     //     }
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("UIPanelManager.Awake")
+        if c7::comp_null(&Self::m_instance()) {
+            Self::set_m_instance(Some(self.clone()));
+        }
     }
 
     // private IEnumerator Start()
@@ -257,7 +265,8 @@ impl UIPanelManager {
     //     transitioningPanelCount--;
     // }
     pub fn decrement_transitioning_panels(self: &Gc<Self>, p: Option<Gc<dyn UIPanelBaseVirtual>>, t: Option<Gc<EZTransition>>) {
-        todo_port!("UIPanelManager.DecrementTransitioningPanels")
+        let _ = (p, t);
+        self.m().transitioning_panel_count -= 1;
     }
 
     // protected void StartAndTrack(UIPanelBase p, SHOW_MODE mode)
@@ -270,7 +279,14 @@ impl UIPanelManager {
     //     }
     // }
     pub fn start_and_track(self: &Gc<Self>, p: Option<Gc<dyn UIPanelBaseVirtual>>, mode: UIPanelManager_SHOW_MODE) {
-        todo_port!("UIPanelManager.StartAndTrack")
+        let p = p.unwrap();
+        p.clone().start_transition(mode);
+        if UIPanelBase::is_transitioning(&p) {
+            let this = self.clone();
+            let del: UIPanelBase_TransitionCompleteDelegate_Fn = std::rc::Rc::new(move |p: Option<Gc<dyn UIPanelBaseVirtual>>, t: Option<Gc<EZTransition>>| this.decrement_transitioning_panels(p, t));
+            UIPanelBase::add_temp_transition_delegate(&p, Some(del));
+            self.m().transitioning_panel_count += 1;
+        }
     }
 
     // public bool MoveForward()
@@ -472,7 +488,24 @@ impl UIPanelManager {
     //     }
     // }
     pub fn bring_in_immediate(self: &Gc<Self>, panel: Option<Gc<dyn UIPanelBaseVirtual>>, dir: UIPanelManager_MENU_DIRECTION) {
-        todo_port!("UIPanelManager.BringInImmediate")
+        let mut dir = dir;
+        let _ = start_coroutine(&self.base, UIPanelManager::start(self.clone()));
+        let s = self.m();
+        let u_i_panel_base = s.cur_panel.clone();
+        if dir == UIPanelManager_MENU_DIRECTION::Auto {
+            dir = if s.cur_panel.is_some() { if s.cur_panel.as_ref().unwrap().ui_panel_base().index > panel.as_ref().unwrap().ui_panel_base().index { UIPanelManager_MENU_DIRECTION::Backwards } else { UIPanelManager_MENU_DIRECTION::Forwards } } else { UIPanelManager_MENU_DIRECTION::Forwards };
+        }
+        let transition = if dir as i32 != 0 { UIPanelManager_SHOW_MODE::DismissBack } else { UIPanelManager_SHOW_MODE::DismissForward };
+        let transition2 = if dir as i32 != 0 { UIPanelManager_SHOW_MODE::BringInBack } else { UIPanelManager_SHOW_MODE::BringInForward };
+        self.bring_in(panel, dir);
+        if let Some(u_i_panel_base) = u_i_panel_base {
+            let transition3 = UIPanelBase::get_transition_1(&u_i_panel_base, transition);
+            transition3.unwrap().end();
+        }
+        if let Some(cur) = self.cur_panel.clone() {
+            let transition3 = UIPanelBase::get_transition_1(&cur, transition2);
+            transition3.unwrap().end();
+        }
     }
 
     // public void BringIn(string panelName, MENU_DIRECTION dir)
@@ -493,7 +526,17 @@ impl UIPanelManager {
     //     }
     // }
     pub fn bring_in_1(self: &Gc<Self>, panel_name: &str, dir: UIPanelManager_MENU_DIRECTION) {
-        todo_port!("UIPanelManager.BringIn")
+        let _ = start_coroutine(&self.base, UIPanelManager::start(self.clone()));
+        let mut u_i_panel_base = None;
+        for i in 0..self.panels.len() {
+            if c7::eq_ignore_case(&self.panels[i].as_ref().unwrap().ui_panel_base().base.game_object().name, panel_name) {
+                u_i_panel_base = self.panels[i].clone();
+                break;
+            }
+        }
+        if u_i_panel_base.is_some() {
+            self.bring_in(u_i_panel_base, dir);
+        }
     }
 
     // public void BringIn(UIPanelBase panel)
@@ -501,7 +544,7 @@ impl UIPanelManager {
     //     BringIn(panel, MENU_DIRECTION.Auto);
     // }
     pub fn bring_in_2(self: &Gc<Self>, panel: Option<Gc<dyn UIPanelBaseVirtual>>) {
-        todo_port!("UIPanelManager.BringIn")
+        self.bring_in(panel, UIPanelManager_MENU_DIRECTION::Auto);
     }
 
     // public void BringIn(string panelName)
@@ -509,7 +552,7 @@ impl UIPanelManager {
     //     BringIn(panelName, MENU_DIRECTION.Auto);
     // }
     pub fn bring_in_3(self: &Gc<Self>, panel_name: &str) {
-        todo_port!("UIPanelManager.BringIn")
+        self.bring_in_1(panel_name, UIPanelManager_MENU_DIRECTION::Auto);
     }
 
     // public void BringIn(int panelIndex)
@@ -526,7 +569,14 @@ impl UIPanelManager {
     //     Debug.LogWarning("No panel found with index value of " + panelIndex);
     // }
     pub fn bring_in_4(self: &Gc<Self>, panel_index: i32) {
-        todo_port!("UIPanelManager.BringIn")
+        let _ = start_coroutine(&self.base, UIPanelManager::start(self.clone()));
+        for i in 0..self.panels.len() {
+            if self.panels[i].as_ref().unwrap().ui_panel_base().index == panel_index {
+                self.bring_in_2(self.panels[i].clone());
+                return;
+            }
+        }
+        crate::warn!("{}", format!("No panel found with index value of {}", panel_index));
     }
 
     // public void BringIn(int panelIndex, MENU_DIRECTION dir)
@@ -543,7 +593,14 @@ impl UIPanelManager {
     //     Debug.LogWarning("No panel found with index value of " + panelIndex);
     // }
     pub fn bring_in_5(self: &Gc<Self>, panel_index: i32, dir: UIPanelManager_MENU_DIRECTION) {
-        todo_port!("UIPanelManager.BringIn")
+        let _ = start_coroutine(&self.base, UIPanelManager::start(self.clone()));
+        for i in 0..self.panels.len() {
+            if self.panels[i].as_ref().unwrap().ui_panel_base().index == panel_index {
+                self.bring_in(self.panels[i].clone(), dir);
+                return;
+            }
+        }
+        crate::warn!("{}", format!("No panel found with index value of {}", panel_index));
     }
 
     // public void BringInImmediate(string panelName, MENU_DIRECTION dir)
@@ -564,7 +621,17 @@ impl UIPanelManager {
     //     }
     // }
     pub fn bring_in_immediate_1(self: &Gc<Self>, panel_name: &str, dir: UIPanelManager_MENU_DIRECTION) {
-        todo_port!("UIPanelManager.BringInImmediate")
+        let _ = start_coroutine(&self.base, UIPanelManager::start(self.clone()));
+        let mut u_i_panel_base = None;
+        for i in 0..self.panels.len() {
+            if c7::eq_ignore_case(&self.panels[i].as_ref().unwrap().ui_panel_base().base.game_object().name, panel_name) {
+                u_i_panel_base = self.panels[i].clone();
+                break;
+            }
+        }
+        if u_i_panel_base.is_some() {
+            self.bring_in_immediate(u_i_panel_base, dir);
+        }
     }
 
     // public void BringInImmediate(UIPanelBase panel)
@@ -572,7 +639,7 @@ impl UIPanelManager {
     //     BringInImmediate(panel, MENU_DIRECTION.Auto);
     // }
     pub fn bring_in_immediate_2(self: &Gc<Self>, panel: Option<Gc<dyn UIPanelBaseVirtual>>) {
-        todo_port!("UIPanelManager.BringInImmediate")
+        self.bring_in_immediate(panel, UIPanelManager_MENU_DIRECTION::Auto);
     }
 
     // public void BringInImmediate(string panelName)
@@ -580,7 +647,7 @@ impl UIPanelManager {
     //     BringInImmediate(panelName, MENU_DIRECTION.Auto);
     // }
     pub fn bring_in_immediate_3(self: &Gc<Self>, panel_name: &str) {
-        todo_port!("UIPanelManager.BringInImmediate")
+        self.bring_in_immediate_1(panel_name, UIPanelManager_MENU_DIRECTION::Auto);
     }
 
     // public void BringInImmediate(int panelIndex)
@@ -597,7 +664,14 @@ impl UIPanelManager {
     //     Debug.LogWarning("No panel found with index value of " + panelIndex);
     // }
     pub fn bring_in_immediate_4(self: &Gc<Self>, panel_index: i32) {
-        todo_port!("UIPanelManager.BringInImmediate")
+        let _ = start_coroutine(&self.base, UIPanelManager::start(self.clone()));
+        for i in 0..self.panels.len() {
+            if self.panels[i].as_ref().unwrap().ui_panel_base().index == panel_index {
+                self.bring_in_immediate_2(self.panels[i].clone());
+                return;
+            }
+        }
+        crate::warn!("{}", format!("No panel found with index value of {}", panel_index));
     }
 
     // public void BringInImmediate(int panelIndex, MENU_DIRECTION dir)
@@ -614,7 +688,14 @@ impl UIPanelManager {
     //     Debug.LogWarning("No panel found with index value of " + panelIndex);
     // }
     pub fn bring_in_immediate_5(self: &Gc<Self>, panel_index: i32, dir: UIPanelManager_MENU_DIRECTION) {
-        todo_port!("UIPanelManager.BringInImmediate")
+        let _ = start_coroutine(&self.base, UIPanelManager::start(self.clone()));
+        for i in 0..self.panels.len() {
+            if self.panels[i].as_ref().unwrap().ui_panel_base().index == panel_index {
+                self.bring_in_immediate(self.panels[i].clone(), dir);
+                return;
+            }
+        }
+        crate::warn!("{}", format!("No panel found with index value of {}", panel_index));
     }
 
     // public void Dismiss(MENU_DIRECTION dir)
@@ -636,7 +717,20 @@ impl UIPanelManager {
     //     }
     // }
     pub fn dismiss(self: &Gc<Self>, dir: UIPanelManager_MENU_DIRECTION) {
-        todo_port!("UIPanelManager.Dismiss")
+        let mut dir = dir;
+        let _ = start_coroutine(&self.base, UIPanelManager::start(self.clone()));
+        if dir == UIPanelManager_MENU_DIRECTION::Auto {
+            dir = UIPanelManager_MENU_DIRECTION::Backwards;
+        }
+        let mode = if dir as i32 != 0 { UIPanelManager_SHOW_MODE::DismissBack } else { UIPanelManager_SHOW_MODE::DismissForward };
+        let s = self.m();
+        if s.cur_panel.is_some() {
+            self.start_and_track(s.cur_panel.clone(), mode);
+        }
+        s.cur_panel = None;
+        if s.breadcrumbs.len() > 0 && s.breadcrumbs[s.breadcrumbs.len() - 1].is_some() {
+            s.breadcrumbs.push(None);
+        }
     }
 
     // public void Dismiss()
@@ -644,7 +738,7 @@ impl UIPanelManager {
     //     Dismiss(MENU_DIRECTION.Auto);
     // }
     pub fn dismiss_1(self: &Gc<Self>) {
-        todo_port!("UIPanelManager.Dismiss")
+        self.dismiss(UIPanelManager_MENU_DIRECTION::Auto);
     }
 
     // public void DismissImmediate(MENU_DIRECTION dir)
@@ -663,7 +757,17 @@ impl UIPanelManager {
     //     }
     // }
     pub fn dismiss_immediate(self: &Gc<Self>, dir: UIPanelManager_MENU_DIRECTION) {
-        todo_port!("UIPanelManager.DismissImmediate")
+        let mut dir = dir;
+        let _ = start_coroutine(&self.base, UIPanelManager::start(self.clone()));
+        if dir == UIPanelManager_MENU_DIRECTION::Auto {
+            dir = UIPanelManager_MENU_DIRECTION::Backwards;
+        }
+        let transition = if dir as i32 != 0 { UIPanelManager_SHOW_MODE::DismissBack } else { UIPanelManager_SHOW_MODE::DismissForward };
+        let u_i_panel_base = self.cur_panel.clone();
+        self.dismiss(dir);
+        if let Some(u_i_panel_base) = u_i_panel_base {
+            UIPanelBase::get_transition_1(&u_i_panel_base, transition).unwrap().end();
+        }
     }
 
     // public void DismissImmediate()
@@ -671,7 +775,7 @@ impl UIPanelManager {
     //     DismissImmediate(MENU_DIRECTION.Auto);
     // }
     pub fn dismiss_immediate_1(self: &Gc<Self>) {
-        todo_port!("UIPanelManager.DismissImmediate")
+        self.dismiss_immediate(UIPanelManager_MENU_DIRECTION::Auto);
     }
 
     // public void ClearHistory()
@@ -691,7 +795,12 @@ impl UIPanelManager {
     //     }
     // }
     pub fn set_layer_recursively(go: Option<Gc<GameObject>>, layer: i32) {
-        todo_port!("UIPanelManager.SetLayerRecursively")
+        let go = go.unwrap();
+        go.m().layer = layer;
+        let children: Vec<Gc<Transform>> = go.transform.children.clone();
+        for item in children.iter() {
+            Self::set_layer_recursively(Some(item.game_object()), layer);
+        }
     }
 
     // public IUIObject GetControl(ref POINTER_INFO ptr)
@@ -699,7 +808,8 @@ impl UIPanelManager {
     //     return this;
     // }
     pub fn get_control(self: &Gc<Self>, ptr: &mut POINTER_INFO) -> Option<Gc<dyn IUIObject>> {
-        todo_port!("UIPanelManager.GetControl")
+        let _ = ptr;
+        Some(self.clone())
     }
 
     // public bool RequestContainership(IUIContainer cont)
@@ -730,7 +840,7 @@ impl UIPanelManager {
     //     return false;
     // }
     pub fn got_focus(self: &Gc<Self>) -> bool {
-        todo_port!("UIPanelManager.GotFocus")
+        false
     }
 
     // public virtual void SetInputDelegate(EZInputDelegate del)
@@ -738,7 +848,7 @@ impl UIPanelManager {
     //     inputDelegate = del;
     // }
     pub fn set_input_delegate(self: &Gc<Self>, del: EZInputDelegate) {
-        todo_port!("UIPanelManager.SetInputDelegate")
+        self.m().input_delegate = del;
     }
 
     // public virtual void AddInputDelegate(EZInputDelegate del)
@@ -746,7 +856,8 @@ impl UIPanelManager {
     //     inputDelegate = (EZInputDelegate)Delegate.Combine(inputDelegate, del);
     // }
     pub fn add_input_delegate(self: &Gc<Self>, del: EZInputDelegate) {
-        todo_port!("UIPanelManager.AddInputDelegate")
+        let s = self.m();
+        s.input_delegate = c7::combine(&s.input_delegate, &del, c7::make_ref1);
     }
 
     // public virtual void RemoveInputDelegate(EZInputDelegate del)
@@ -754,7 +865,8 @@ impl UIPanelManager {
     //     inputDelegate = (EZInputDelegate)Delegate.Remove(inputDelegate, del);
     // }
     pub fn remove_input_delegate(self: &Gc<Self>, del: EZInputDelegate) {
-        todo_port!("UIPanelManager.RemoveInputDelegate")
+        let s = self.m();
+        s.input_delegate = c7::remove(&s.input_delegate, &del, c7::make_ref1);
     }
 
     // public virtual void SetValueChangedDelegate(EZValueChangedDelegate del)
@@ -762,7 +874,7 @@ impl UIPanelManager {
     //     changeDelegate = del;
     // }
     pub fn set_value_changed_delegate(self: &Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("UIPanelManager.SetValueChangedDelegate")
+        self.m().change_delegate = del;
     }
 
     // public virtual void AddValueChangedDelegate(EZValueChangedDelegate del)
@@ -770,7 +882,8 @@ impl UIPanelManager {
     //     changeDelegate = (EZValueChangedDelegate)Delegate.Combine(changeDelegate, del);
     // }
     pub fn add_value_changed_delegate(self: &Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("UIPanelManager.AddValueChangedDelegate")
+        let s = self.m();
+        s.change_delegate = c7::combine(&s.change_delegate, &del, c7::make1);
     }
 
     // public virtual void RemoveValueChangedDelegate(EZValueChangedDelegate del)
@@ -778,28 +891,28 @@ impl UIPanelManager {
     //     changeDelegate = (EZValueChangedDelegate)Delegate.Remove(changeDelegate, del);
     // }
     pub fn remove_value_changed_delegate(self: &Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("UIPanelManager.RemoveValueChangedDelegate")
+        let s = self.m();
+        s.change_delegate = c7::remove(&s.change_delegate, &del, c7::make1);
     }
 
     // public virtual void OnInput(POINTER_INFO ptr)
     // {
     // }
     pub fn on_input(self: &Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("UIPanelManager.OnInput")
+        let _ = ptr;
     }
 
     // public void DragUpdatePosition(POINTER_INFO ptr)
     // {
     // }
     pub fn drag_update_position(self: &Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("UIPanelManager.DragUpdatePosition")
+        let _ = ptr;
     }
 
     // public void CancelDrag()
     // {
     // }
     pub fn cancel_drag(self: &Gc<Self>) {
-        todo_port!("UIPanelManager.CancelDrag")
     }
 
     // public void OnEZDragDrop_Internal(EZDragDropParams parms)
@@ -810,7 +923,9 @@ impl UIPanelManager {
     //     }
     // }
     pub fn on_ez_drag_drop_internal(self: &Gc<Self>, parms: EZDragDropParams) {
-        todo_port!("UIPanelManager.OnEZDragDrop_Internal")
+        if let Some(d) = self.drag_drop_delegate.clone() {
+            d(parms);
+        }
     }
 
     // public void AddDragDropDelegate(EZDragDropDelegate del)
@@ -818,7 +933,8 @@ impl UIPanelManager {
     //     dragDropDelegate = (EZDragDropDelegate)Delegate.Combine(dragDropDelegate, del);
     // }
     pub fn add_drag_drop_delegate(self: &Gc<Self>, del: EZDragDropDelegate) {
-        todo_port!("UIPanelManager.AddDragDropDelegate")
+        let s = self.m();
+        s.drag_drop_delegate = c7::combine(&s.drag_drop_delegate, &del, c7::make1);
     }
 
     // public void RemoveDragDropDelegate(EZDragDropDelegate del)
@@ -826,7 +942,8 @@ impl UIPanelManager {
     //     dragDropDelegate = (EZDragDropDelegate)Delegate.Remove(dragDropDelegate, del);
     // }
     pub fn remove_drag_drop_delegate(self: &Gc<Self>, del: EZDragDropDelegate) {
-        todo_port!("UIPanelManager.RemoveDragDropDelegate")
+        let s = self.m();
+        s.drag_drop_delegate = c7::remove(&s.drag_drop_delegate, &del, c7::make1);
     }
 
     // public void SetDragDropDelegate(EZDragDropDelegate del)
@@ -834,28 +951,28 @@ impl UIPanelManager {
     //     dragDropDelegate = del;
     // }
     pub fn set_drag_drop_delegate(self: &Gc<Self>, del: EZDragDropDelegate) {
-        todo_port!("UIPanelManager.SetDragDropDelegate")
+        self.m().drag_drop_delegate = del;
     }
 
     // public void SetDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn set_drag_drop_internal_delegate(self: &Gc<Self>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIPanelManager.SetDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public void AddDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn add_drag_drop_internal_delegate(self: &Gc<Self>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIPanelManager.AddDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public void RemoveDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn remove_drag_drop_internal_delegate(self: &Gc<Self>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIPanelManager.RemoveDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public EZDragDropHelper.DragDrop_InternalDelegate GetDragDropInternalDelegate()
@@ -863,7 +980,7 @@ impl UIPanelManager {
     //     return null;
     // }
     pub fn get_drag_drop_internal_delegate(self: &Gc<Self>) -> EZDragDropHelper_DragDrop_InternalDelegate {
-        todo_port!("UIPanelManager.GetDragDropInternalDelegate")
+        None
     }
 
     // public static UIPanelManager Create(string name, Vector3 pos)
@@ -873,7 +990,9 @@ impl UIPanelManager {
     //     return (UIPanelManager)gameObject.AddComponent(typeof(UIPanelManager));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UIPanelManager>> {
-        todo_port!("UIPanelManager.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIPanelManager::default()))
     }
 
     // GameObject IUIObject.get_gameObject()
@@ -881,7 +1000,7 @@ impl UIPanelManager {
     //     return base.gameObject;
     // }
     pub fn get_game_object(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("UIPanelManager.IUIObject.get_gameObject")
+        Some(self.base.game_object())
     }
 
     // Transform IUIObject.get_transform()
@@ -889,7 +1008,7 @@ impl UIPanelManager {
     //     return base.transform;
     // }
     pub fn get_transform(self: &Gc<Self>) -> Option<Gc<Transform>> {
-        todo_port!("UIPanelManager.IUIObject.get_transform")
+        Some(self.base.transform())
     }
 
     // string IUIObject.get_name()
@@ -897,22 +1016,22 @@ impl UIPanelManager {
     //     return base.name;
     // }
     pub fn get_name(self: &Gc<Self>) -> String {
-        todo_port!("UIPanelManager.IUIObject.get_name")
+        self.base.game_object().name.clone()
     }
 
     // => m_instance
     pub fn instance() -> Option<Gc<UIPanelManager>> {
-        todo_port!("UIPanelManager.instance.get")
+        Self::m_instance()
     }
 
     // => curPanel
     pub fn current_panel(self: &Gc<Self>) -> Option<Gc<dyn UIPanelBaseVirtual>> {
-        todo_port!("UIPanelManager.CurrentPanel.get")
+        self.cur_panel.clone()
     }
 
     // => transitioningPanelCount
     pub fn transitioning_panel_count(self: &Gc<Self>) -> i32 {
-        todo_port!("UIPanelManager.TransitioningPanelCount.get")
+        self.transitioning_panel_count
     }
 
     // get
@@ -920,7 +1039,7 @@ impl UIPanelManager {
     //     return m_controlIsEnabled;
     // }
     pub fn control_is_enabled(self: &Gc<Self>) -> bool {
-        todo_port!("UIPanelManager.controlIsEnabled.get")
+        self.m_control_is_enabled
     }
 
     // set
@@ -928,7 +1047,7 @@ impl UIPanelManager {
     //     m_controlIsEnabled = value;
     // }
     pub fn set_control_is_enabled(self: &Gc<Self>, value: bool) {
-        todo_port!("UIPanelManager.controlIsEnabled.set")
+        self.m().m_control_is_enabled = value;
     }
 
     // get
@@ -936,14 +1055,14 @@ impl UIPanelManager {
     //     return false;
     // }
     pub fn detarget_on_disable(self: &Gc<Self>) -> bool {
-        todo_port!("UIPanelManager.DetargetOnDisable.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_detarget_on_disable(self: &Gc<Self>, value: bool) {
-        todo_port!("UIPanelManager.DetargetOnDisable.set")
+        let _ = value;
     }
 
     // get
@@ -951,7 +1070,7 @@ impl UIPanelManager {
     //     return container;
     // }
     pub fn container(self: &Gc<Self>) -> Option<Gc<dyn IUIContainer>> {
-        todo_port!("UIPanelManager.Container.get")
+        self.container.clone()
     }
 
     // set
@@ -959,7 +1078,7 @@ impl UIPanelManager {
     //     container = value;
     // }
     pub fn set_container(self: &Gc<Self>, value: Option<Gc<dyn IUIContainer>>) {
-        todo_port!("UIPanelManager.Container.set")
+        self.m().container = value;
     }
 
     // get
@@ -967,14 +1086,14 @@ impl UIPanelManager {
     //     return null;
     // }
     pub fn data(self: &Gc<Self>) -> uc::Object {
-        todo_port!("UIPanelManager.Data.get")
+        None
     }
 
     // set
     // {
     // }
     pub fn set_data(self: &Gc<Self>, value: uc::Object) {
-        todo_port!("UIPanelManager.Data.set")
+        let _ = value;
     }
 
     // get
@@ -982,14 +1101,14 @@ impl UIPanelManager {
     //     return false;
     // }
     pub fn is_draggable(self: &Gc<Self>) -> bool {
-        todo_port!("UIPanelManager.IsDraggable.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_is_draggable(self: &Gc<Self>, value: bool) {
-        todo_port!("UIPanelManager.IsDraggable.set")
+        let _ = value;
     }
 
     // get
@@ -997,14 +1116,14 @@ impl UIPanelManager {
     //     return -1;
     // }
     pub fn drop_mask(self: &Gc<Self>) -> i32 {
-        todo_port!("UIPanelManager.DropMask.get")
+        -1
     }
 
     // set
     // {
     // }
     pub fn set_drop_mask(self: &Gc<Self>, value: i32) {
-        todo_port!("UIPanelManager.DropMask.set")
+        let _ = value;
     }
 
     // get
@@ -1012,14 +1131,14 @@ impl UIPanelManager {
     //     return 0f;
     // }
     pub fn drag_offset(self: &Gc<Self>) -> f32 {
-        todo_port!("UIPanelManager.DragOffset.get")
+        0.0
     }
 
     // set
     // {
     // }
     pub fn set_drag_offset(self: &Gc<Self>, value: f32) {
-        todo_port!("UIPanelManager.DragOffset.set")
+        let _ = value;
     }
 
     // get
@@ -1027,14 +1146,14 @@ impl UIPanelManager {
     //     return EZAnimation.EASING_TYPE.Default;
     // }
     pub fn cancel_drag_easing(self: &Gc<Self>) -> EZAnimation_EASING_TYPE {
-        todo_port!("UIPanelManager.CancelDragEasing.get")
+        EZAnimation_EASING_TYPE::Default
     }
 
     // set
     // {
     // }
     pub fn set_cancel_drag_easing(self: &Gc<Self>, value: EZAnimation_EASING_TYPE) {
-        todo_port!("UIPanelManager.CancelDragEasing.set")
+        let _ = value;
     }
 
     // get
@@ -1042,14 +1161,14 @@ impl UIPanelManager {
     //     return 0f;
     // }
     pub fn cancel_drag_duration(self: &Gc<Self>) -> f32 {
-        todo_port!("UIPanelManager.CancelDragDuration.get")
+        0.0
     }
 
     // set
     // {
     // }
     pub fn set_cancel_drag_duration(self: &Gc<Self>, value: f32) {
-        todo_port!("UIPanelManager.CancelDragDuration.set")
+        let _ = value;
     }
 
     // get
@@ -1057,14 +1176,14 @@ impl UIPanelManager {
     //     return false;
     // }
     pub fn is_dragging(self: &Gc<Self>) -> bool {
-        todo_port!("UIPanelManager.IsDragging.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_is_dragging(self: &Gc<Self>, value: bool) {
-        todo_port!("UIPanelManager.IsDragging.set")
+        let _ = value;
     }
 
     // get
@@ -1072,14 +1191,14 @@ impl UIPanelManager {
     //     return null;
     // }
     pub fn drop_target(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("UIPanelManager.DropTarget.get")
+        None
     }
 
     // set
     // {
     // }
     pub fn set_drop_target(self: &Gc<Self>, value: Option<Gc<GameObject>>) {
-        todo_port!("UIPanelManager.DropTarget.set")
+        let _ = value;
     }
 
     // get
@@ -1087,14 +1206,14 @@ impl UIPanelManager {
     //     return false;
     // }
     pub fn drop_handled(self: &Gc<Self>) -> bool {
-        todo_port!("UIPanelManager.DropHandled.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_drop_handled(self: &Gc<Self>, value: bool) {
-        todo_port!("UIPanelManager.DropHandled.set")
+        let _ = value;
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

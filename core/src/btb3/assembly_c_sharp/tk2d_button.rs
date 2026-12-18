@@ -89,7 +89,7 @@ impl tk2dButton {
     //     buttonDown = false;
     // }
     pub fn on_enable(self: &Gc<Self>) {
-        todo_port!("tk2dButton.OnEnable")
+        self.m().button_down = false;
     }
 
     // private void Start()
@@ -143,7 +143,12 @@ impl tk2dButton {
     //     buttonPressedSpriteId = ((buttonPressedSprite.Length <= 0) ? (-1) : sprite.GetSpriteIdByName(buttonPressedSprite));
     // }
     pub fn update_sprite_ids(self: &Gc<Self>) {
-        todo_port!("tk2dButton.UpdateSpriteIds")
+        let s = self.m();
+        let sprite = s.sprite.clone().expect("NullReferenceException: sprite");
+        // PORT: String.Length counts UTF-16 units; only the <= 0 test matters, so byte length is equivalent.
+        s.button_down_sprite_id = if s.button_down_sprite.len() <= 0 { -1 } else { tk2dBaseSprite::get_sprite_id_by_name(&sprite, &s.button_down_sprite) };
+        s.button_up_sprite_id = if s.button_up_sprite.len() <= 0 { -1 } else { tk2dBaseSprite::get_sprite_id_by_name(&sprite, &s.button_up_sprite) };
+        s.button_pressed_sprite_id = if s.button_pressed_sprite.len() <= 0 { -1 } else { tk2dBaseSprite::get_sprite_id_by_name(&sprite, &s.button_pressed_sprite) };
     }
 
     // private void PlaySound(AudioClip source)

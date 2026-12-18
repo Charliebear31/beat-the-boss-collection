@@ -11,6 +11,12 @@ use crate::engine::assets::Value;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q13 as cq;
+use crate::btb3::assembly_c_sharp::game_model::{GameModel, GameModel_UpdateCoinsDelegate_Fn, GameModel_UpdateDiamondsDelegate_Fn, GameModel_UpdateHeartsDelegate_Fn};
+use crate::engine::clr;
+use crate::engine::coroutine;
+use std::rc::Rc;
 
 // ==================================================================== CoinDiamondDisplayScript
 /// C# MonoBehaviour `CoinDiamondDisplayScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\CoinDiamondDisplayScript.cs:5).

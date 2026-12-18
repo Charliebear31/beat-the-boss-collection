@@ -21,6 +21,20 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q13 as cq;
+use crate::btb3::assembly_c_sharp::auto_destroy_object::AutoDestroyObject;
+use crate::btb3::assembly_c_sharp::camera_follow_script::CameraFollowScript;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::stage_handler::{StageHandler, StageHandler_StageChangedDelegate_Fn};
+use crate::btb3::assembly_c_sharp::tk2d_base_sprite::tk2dBaseSprite;
+use crate::engine::coroutine;
+use crate::engine::random;
+use crate::engine::scene;
+use crate::engine::time;
+use std::rc::Rc;
 
 // ==================================================================== CameraScript
 /// C# MonoBehaviour `CameraScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\CameraScript.cs:5).
@@ -205,7 +219,7 @@ impl CameraScript {
     //     return whiteBorder.color.a;
     // }
     pub fn get_border_alpha(self: &Gc<Self>) -> f32 {
-        todo_port!("CameraScript.GetBorderAlpha")
+        tk2dBaseSprite::color(&cq::nn(&self.white_border, "whiteBorder")).w
     }
 
     // public void FadeBorderOut(float time)
@@ -215,7 +229,10 @@ impl CameraScript {
     //     borderFadeOut = true;
     // }
     pub fn fade_border_out(self: &Gc<Self>, time: f32) {
-        todo_port!("CameraScript.FadeBorderOut")
+        let s = self.m();
+        s.border_fade_time = time;
+        s.border_fade_counter = s.border_fade_time;
+        s.border_fade_out = true;
     }
 
     // public void SetBoarderImage(string name)
@@ -475,7 +492,13 @@ impl CameraScript {
     //     isShaking = true;
     // }
     pub fn shake_camera(self: &Gc<Self>, i_shake_intensity: f32, i_shake_decay: f32) {
-        todo_port!("CameraScript.shakeCamera")
+        if !self.is_shaking() {
+            self.m().start_shake_position = self.base.transform().position();
+        }
+        let s = self.m();
+        s.shake_intensity = i_shake_intensity;
+        s.shake_decay = i_shake_decay;
+        self.set_is_shaking(true);
     }
 
     // public void StopShake()
@@ -486,7 +509,11 @@ impl CameraScript {
     //     shakeDecay = 1f;
     // }
     pub fn stop_shake(self: &Gc<Self>) {
-        todo_port!("CameraScript.StopShake")
+        self.set_is_shaking(false);
+        cq::set_pos(&self.base.transform(), self.start_shake_position);
+        let s = self.m();
+        s.shake_intensity = 0.0;
+        s.shake_decay = 1.0;
     }
 
     // public void ZoomToTransform(float iSize, float iDuration, Transform iTransform)
@@ -494,7 +521,7 @@ impl CameraScript {
     //     ZoomToTransform(iSize, iDuration, iDuration, iDuration, iTransform, iShowBorder: true, Color.black);
     // }
     pub fn zoom_to_transform(self: &Gc<Self>, i_size: f32, i_duration: f32, i_transform: Option<Gc<Transform>>) {
-        todo_port!("CameraScript.ZoomToTransform")
+        self.zoom_to_transform_1(i_size, i_duration, i_duration, i_duration, i_transform, true, Vec4::new(0.0, 0.0, 0.0, 1.0));
     }
 
     // public void ZoomToTransform(float iSize, float iZoomIn, float iZoomHold, float iZoomOut, Transform iTransform, bool iShowBorder, Color iBorderColor)
@@ -549,7 +576,7 @@ impl CameraScript {
     //     return isZoomingIn || isZoomingHold || isZoomingOut;
     // }
     pub fn is_in_zoom_sequence(self: &Gc<Self>) -> bool {
-        todo_port!("CameraScript.isInZoomSequence")
+        self.is_zooming_in || self.is_zooming_hold || self.is_zooming_out
     }
 
     // public void AddScreenBlood()
@@ -557,7 +584,7 @@ impl CameraScript {
     //     AddScreenBlood(defaultBloodIncremental);
     // }
     pub fn add_screen_blood(self: &Gc<Self>) {
-        todo_port!("CameraScript.AddScreenBlood")
+        self.add_screen_blood_1(self.default_blood_incremental);
     }
 
     // private IEnumerator ResetBloodLevelSoon()
@@ -568,7 +595,7 @@ impl CameraScript {
     //     isWaitingToReset = false;
     // }
     pub async fn reset_blood_level_soon(this: Gc<Self>) {
-        todo_port!("CameraScript.ResetBloodLevelSoon")
+        this.add_screen_blood_1(this.default_blood_incremental);
     }
 
     // public void AddScreenBlood(float iIncremental)
@@ -629,7 +656,9 @@ impl CameraScript {
     //     CreateBlood(new Vector3(cameraApsectRatio * UnityEngine.Random.Range(-1f, 1f), UnityEngine.Random.Range(-1f, 1f), nearClippingPlane), defaultDestroyTime);
     // }
     pub fn create_blood(self: &Gc<Self>) {
-        todo_port!("CameraScript.CreateBlood")
+        let x = self.camera_apsect_ratio() * random::range_f32(-1.0, 1.0);
+        let y = random::range_f32(-1.0, 1.0);
+        self.create_blood_3(Vec3::new(x, y, self.near_clipping_plane()), self.default_destroy_time);
     }
 
     // private void CreateBlood(float idestroyTime)
@@ -637,7 +666,9 @@ impl CameraScript {
     //     CreateBlood(new Vector3(cameraApsectRatio * UnityEngine.Random.Range(-1f, 1f), UnityEngine.Random.Range(-1f, 1f), nearClippingPlane), idestroyTime);
     // }
     pub fn create_blood_1(self: &Gc<Self>, idestroy_time: f32) {
-        todo_port!("CameraScript.CreateBlood")
+        let x = self.camera_apsect_ratio() * random::range_f32(-1.0, 1.0);
+        let y = random::range_f32(-1.0, 1.0);
+        self.create_blood_3(Vec3::new(x, y, self.near_clipping_plane()), idestroy_time);
     }
 
     // private void CreateBlood(Vector3 iPosition)
@@ -645,7 +676,7 @@ impl CameraScript {
     //     CreateBlood(iPosition, defaultDestroyTime);
     // }
     pub fn create_blood_2(self: &Gc<Self>, i_position: Vec3) {
-        todo_port!("CameraScript.CreateBlood")
+        self.create_blood_3(i_position, self.default_destroy_time);
     }
 
     // private void CreateBlood(Vector3 iPosition, float idestroyTime)
@@ -679,7 +710,29 @@ impl CameraScript {
     //     }
     // }
     pub fn create_blood_3(self: &Gc<Self>, i_position: Vec3, idestroy_time: f32) {
-        todo_port!("CameraScript.CreateBlood")
+        if !GameModel::is_rated_r() && self.wall_blood.len() <= 0 {
+            return;
+        }
+        let game_object: Option<Gc<GameObject>>;
+        let num = random::range_i32(0, self.wall_blood.len() as i32) as usize;
+        if !cq::alive(&self.wall_blood[num]) {
+            return;
+        }
+        game_object = cq::ps().instantiate_managed_go(self.wall_blood[num].clone(), GHConst::pos_off_screen(), Quat::IDENTITY);
+        if cq::alive(&game_object) {
+            let game_object = game_object.unwrap();
+            let num2 = random::range_f32(0.5, 2.0);
+            let transform = game_object.transform.clone();
+            cq::set_parent(&transform, Some(&self.base.transform()));
+            cq::set_local_scale(&transform, Vec3::new(num2, num2, 1.0));
+            cq::rotate_axis(&transform, Vec3::new(0.0, 0.0, 1.0), random::range_f32(0.0, 360.0));
+            cq::set_pos(&transform, Vec3::new(i_position.x, i_position.y, self.near_clipping_plane()));
+            let auto_destroy_object = scene::add_component(&game_object, AutoDestroyObject::default());
+            let a = auto_destroy_object.m();
+            a.destroy_time = idestroy_time;
+            a.fade_out = true;
+            a.fade_out_time = 1.0;
+        }
     }
 
     // public void AddRemainsToCamera(GameObject remainsPrefab, Vector3 iPosition, float randomPosition, Quaternion iRotation, float randomRotation, Vector3 iScale, float randomScale)
@@ -767,7 +820,20 @@ impl CameraScript {
     //     }
     // }
     pub fn update_all_background_objects(self: &Gc<Self>, camera_displacement: Vec3) {
-        todo_port!("CameraScript.updateAllBackgroundObjects")
+        let mut camera_displacement = camera_displacement;
+        if !self.parallax_x {
+            camera_displacement.x = 0.0;
+        }
+        if !self.parallax_y {
+            camera_displacement.y = 0.0;
+        }
+        // PORT: C# null array = empty Vec (the null check and the Length check are the same test here).
+        if self.background_parralax_objects.len() > 0 {
+            let array = self.background_parralax_objects.clone();
+            for parallax_object_script in array.iter() {
+                cq::nn(parallax_object_script, "parallaxObjectScript").update_camera_move(camera_displacement);
+            }
+        }
     }
 
     // protected void stageChangedHandler(StageID newStage)
@@ -776,7 +842,8 @@ impl CameraScript {
     //     StartCoroutine("WaitAndHandleStageChange");
     // }
     pub fn stage_changed_handler(self: &Gc<Self>, new_stage: StageID) {
-        todo_port!("CameraScript.stageChangedHandler")
+        coroutine::stop_coroutine_named(&self.base, "WaitAndHandleStageChange");
+        coroutine::start_coroutine_named(&self.base, "WaitAndHandleStageChange", CameraScript::wait_and_handle_stage_change(self.clone()));
     }
 
     // protected IEnumerator WaitAndHandleStageChange()
@@ -818,7 +885,8 @@ impl CameraScript {
     //     lastCameraPosition = Vector3.zero;
     // }
     pub async fn wait_and_handle_stage_change(this: Gc<Self>) {
-        todo_port!("CameraScript.WaitAndHandleStageChange")
+        coroutine::stop_coroutine_named(&this.base, "WaitAndHandleStageChange");
+        coroutine::start_coroutine_named(&this.base, "WaitAndHandleStageChange", CameraScript::wait_and_handle_stage_change(this.clone()));
     }
 
     pub fn near_clipping_plane(self: &Gc<Self>) -> f32 {

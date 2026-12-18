@@ -95,7 +95,7 @@ impl StageDropItemWeaponPartScript {
     //     weaponPartToSpawn = weaponPartID;
     // }
     pub fn set_contents(self: &Gc<Self>, weapon_part_id: WeaponPartID) {
-        todo_port!("StageDropItemWeaponPartScript.SetContents")
+        self.m().weapon_part_to_spawn = weapon_part_id;
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.

@@ -53,7 +53,7 @@ impl tk2dUIUpDownHoverButton {
     //     SetState();
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dUIUpDownHoverButton.Start")
+        self.set_state();
     }
 
     // private void OnEnable()
@@ -74,7 +74,23 @@ impl tk2dUIUpDownHoverButton {
     //     }
     // }
     pub fn on_enable(self: &Gc<Self>) {
-        todo_port!("tk2dUIUpDownHoverButton.OnEnable")
+        let ui_item = self.base_class.ui_item.clone();
+        if crate::btb2::compat_q21::alive(&ui_item) {
+            let ui_item = ui_item.unwrap();
+            let t = self.clone();
+            crate::btb2::compat_q21::event_add(&mut ui_item.m().on_down, self.addr(), "ButtonDown", std::rc::Rc::new(move || t.button_down()));
+            if self.use_on_release_instead_of_on_up {
+                let t = self.clone();
+                crate::btb2::compat_q21::event_add(&mut ui_item.m().on_release, self.addr(), "ButtonUp", std::rc::Rc::new(move || t.button_up()));
+            } else {
+                let t = self.clone();
+                crate::btb2::compat_q21::event_add(&mut ui_item.m().on_up, self.addr(), "ButtonUp", std::rc::Rc::new(move || t.button_up()));
+            }
+            let t = self.clone();
+            crate::btb2::compat_q21::event_add(&mut ui_item.m().on_hover_over, self.addr(), "ButtonHoverOver", std::rc::Rc::new(move || t.button_hover_over()));
+            let t = self.clone();
+            crate::btb2::compat_q21::event_add(&mut ui_item.m().on_hover_out, self.addr(), "ButtonHoverOut", std::rc::Rc::new(move || t.button_hover_out()));
+        }
     }
 
     // private void OnDisable()
@@ -95,7 +111,18 @@ impl tk2dUIUpDownHoverButton {
     //     }
     // }
     pub fn on_disable(self: &Gc<Self>) {
-        todo_port!("tk2dUIUpDownHoverButton.OnDisable")
+        let ui_item = self.base_class.ui_item.clone();
+        if crate::btb2::compat_q21::alive(&ui_item) {
+            let ui_item = ui_item.unwrap();
+            crate::btb2::compat_q21::event_remove(&mut ui_item.m().on_down, self.addr(), "ButtonDown");
+            if self.use_on_release_instead_of_on_up {
+                crate::btb2::compat_q21::event_remove(&mut ui_item.m().on_release, self.addr(), "ButtonUp");
+            } else {
+                crate::btb2::compat_q21::event_remove(&mut ui_item.m().on_up, self.addr(), "ButtonUp");
+            }
+            crate::btb2::compat_q21::event_remove(&mut ui_item.m().on_hover_over, self.addr(), "ButtonHoverOver");
+            crate::btb2::compat_q21::event_remove(&mut ui_item.m().on_hover_out, self.addr(), "ButtonHoverOut");
+        }
     }
 
     // private void ButtonUp()
@@ -111,7 +138,16 @@ impl tk2dUIUpDownHoverButton {
     //     }
     // }
     pub fn button_up(self: &Gc<Self>) {
-        todo_port!("tk2dUIUpDownHoverButton.ButtonUp")
+        if self.is_down {
+            self.m().is_down = false;
+            self.set_state();
+            if !self.is_hover {
+                let handlers = self.on_toggle_over.clone();
+                for h in handlers.iter() {
+                    h(Some(self.clone()));
+                }
+            }
+        }
     }
 
     // private void ButtonDown()
@@ -127,7 +163,16 @@ impl tk2dUIUpDownHoverButton {
     //     }
     // }
     pub fn button_down(self: &Gc<Self>) {
-        todo_port!("tk2dUIUpDownHoverButton.ButtonDown")
+        if !self.is_down {
+            self.m().is_down = true;
+            self.set_state();
+            if !self.is_hover {
+                let handlers = self.on_toggle_over.clone();
+                for h in handlers.iter() {
+                    h(Some(self.clone()));
+                }
+            }
+        }
     }
 
     // private void ButtonHoverOver()
@@ -143,7 +188,16 @@ impl tk2dUIUpDownHoverButton {
     //     }
     // }
     pub fn button_hover_over(self: &Gc<Self>) {
-        todo_port!("tk2dUIUpDownHoverButton.ButtonHoverOver")
+        if !self.is_hover {
+            self.m().is_hover = true;
+            self.set_state();
+            if !self.is_down {
+                let handlers = self.on_toggle_over.clone();
+                for h in handlers.iter() {
+                    h(Some(self.clone()));
+                }
+            }
+        }
     }
 
     // private void ButtonHoverOut()
@@ -159,7 +213,16 @@ impl tk2dUIUpDownHoverButton {
     //     }
     // }
     pub fn button_hover_out(self: &Gc<Self>) {
-        todo_port!("tk2dUIUpDownHoverButton.ButtonHoverOut")
+        if self.is_hover {
+            self.m().is_hover = false;
+            self.set_state();
+            if !self.is_down {
+                let handlers = self.on_toggle_over.clone();
+                for h in handlers.iter() {
+                    h(Some(self.clone()));
+                }
+            }
+        }
     }
 
     // public void SetState()
@@ -174,7 +237,13 @@ impl tk2dUIUpDownHoverButton {
     //     tk2dUIBaseItemControl.ChangeGameObjectActiveStateWithNullCheck(hoverOverStateGO, isHover);
     // }
     pub fn set_state(self: &Gc<Self>) {
-        todo_port!("tk2dUIUpDownHoverButton.SetState")
+        tk2dUIBaseItemControl::change_game_object_active_state_with_null_check(self.up_state_go.clone(), !self.is_down && !self.is_hover);
+        if crate::btb2::compat_q21::same(&self.down_state_go, &self.hover_over_state_go) {
+            tk2dUIBaseItemControl::change_game_object_active_state_with_null_check(self.down_state_go.clone(), self.is_down || self.is_hover);
+            return;
+        }
+        tk2dUIBaseItemControl::change_game_object_active_state_with_null_check(self.down_state_go.clone(), self.is_down);
+        tk2dUIBaseItemControl::change_game_object_active_state_with_null_check(self.hover_over_state_go.clone(), self.is_hover);
     }
 
     // public void InternalSetUseOnReleaseInsteadOfOnUp(bool state)
@@ -182,12 +251,12 @@ impl tk2dUIUpDownHoverButton {
     //     useOnReleaseInsteadOfOnUp = state;
     // }
     pub fn internal_set_use_on_release_instead_of_on_up(self: &Gc<Self>, state: bool) {
-        todo_port!("tk2dUIUpDownHoverButton.InternalSetUseOnReleaseInsteadOfOnUp")
+        self.m().use_on_release_instead_of_on_up = state;
     }
 
     // => useOnReleaseInsteadOfOnUp
     pub fn use_on_release_instead_of_on_up(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dUIUpDownHoverButton.UseOnReleaseInsteadOfOnUp.get")
+        self.use_on_release_instead_of_on_up
     }
 
     // get
@@ -195,7 +264,7 @@ impl tk2dUIUpDownHoverButton {
     //     return isDown || isHover;
     // }
     pub fn is_over(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dUIUpDownHoverButton.IsOver.get")
+        self.is_down || self.is_hover
     }
 
     // set
@@ -244,7 +313,49 @@ impl tk2dUIUpDownHoverButton {
     //     DoSendMessage(SendMessageOnToggleOverMethodName, this);
     // }
     pub fn set_is_over(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dUIUpDownHoverButton.IsOver.set")
+        if value == self.is_down && !self.is_hover {
+            return;
+        }
+        if value {
+            self.m().is_hover = true;
+            self.set_state();
+            {
+                let handlers = self.on_toggle_over.clone();
+                for h in handlers.iter() {
+                    h(Some(self.clone()));
+                }
+            }
+        } else if self.is_down && self.is_hover {
+            self.m().is_down = false;
+            self.m().is_hover = false;
+            self.set_state();
+            {
+                let handlers = self.on_toggle_over.clone();
+                for h in handlers.iter() {
+                    h(Some(self.clone()));
+                }
+            }
+        } else if self.is_down {
+            self.m().is_down = false;
+            self.set_state();
+            {
+                let handlers = self.on_toggle_over.clone();
+                for h in handlers.iter() {
+                    h(Some(self.clone()));
+                }
+            }
+        } else {
+            self.m().is_hover = false;
+            self.set_state();
+            {
+                let handlers = self.on_toggle_over.clone();
+                for h in handlers.iter() {
+                    h(Some(self.clone()));
+                }
+            }
+        }
+        let name = self.send_message_on_toggle_over_method_name.clone();
+        tk2dUIBaseItemControl::do_send_message(self, &name, Some(self.clone().into_any()));
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.

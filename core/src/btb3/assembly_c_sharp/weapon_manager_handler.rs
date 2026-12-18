@@ -15,6 +15,15 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q4 as q;
+use crate::btb3::assembly_c_sharp::narrator_message_id::NarratorMessageID;
+use crate::btb3::assembly_c_sharp::objective_id::ObjectiveID;
+use crate::btb3::assembly_c_sharp::objective_state::ObjectiveState;
+use crate::btb3::assembly_c_sharp::stage_object_script::{StageObjectScript, StageObjectScriptVirtual};
+use crate::btb3::assembly_c_sharp::weapon_script::WeaponScriptVirtual;
+use crate::engine::{time, Quat};
+use crate::engine::scene::MSG_UPDATE;
 
 // ==================================================================== WeaponManagerHandler
 /// C# MonoBehaviour `WeaponManagerHandler : UnityEngine.MonoBehaviour` (Assembly-CSharp\WeaponManagerHandler.cs:5).
@@ -67,15 +76,18 @@ impl Default for WeaponManagerHandlerStatics {
             max_misc_go_count: 50,
             current_misc_go_index: 0,
             // PORT: init new GameObject[MAX_MISC_GO_COUNT]
-            all_misc_g_os: Default::default(),
+            // PORT: C# `new GameObject[MAX_MISC_GO_COUNT] (= 50)` (skelgen dropped the non-literal size).
+            all_misc_g_os: vec![None; 50],
             max_permanent_go_count: 15,
             current_permanent_go_index: 0,
             // PORT: init new GameObject[MAX_PERMANENT_GO_COUNT]
-            all_permanent_weapons: Default::default(),
+            // PORT: C# `new GameObject[MAX_PERMANENT_GO_COUNT] (= 15)` (skelgen dropped the non-literal size).
+            all_permanent_weapons: vec![None; 15],
             max_temporary_go_count: 100,
             current_temporary_go_index: 0,
             // PORT: init new GameObject[MAX_TEMPORARY_GO_COUNT]
-            all_temporary_weapons: Default::default(),
+            // PORT: C# `new GameObject[MAX_TEMPORARY_GO_COUNT] (= 100)` (skelgen dropped the non-literal size).
+            all_temporary_weapons: vec![None; 100],
             weapon_selected_delegate: Default::default(),
         }
     }
@@ -116,7 +128,7 @@ impl WeaponManagerHandler {
     //     return currentWeaponID;
     // }
     pub fn get_current_weapon_id(self: &Gc<Self>) -> WeaponID {
-        todo_port!("WeaponManagerHandler.GetCurrentWeaponID")
+        self.current_weapon_id
     }
 
     // public void SelectWeapon(WeaponID iWeaponID)
@@ -434,7 +446,11 @@ impl WeaponManagerHandler {
     //     DestroyAllWeaponsInArray(allMiscGOs);
     // }
     pub fn reset_weapons(self: &Gc<Self>) {
-        todo_port!("WeaponManagerHandler.ResetWeapons")
+        // PORT: C# passes the static arrays by reference; destroy_all_weapons_in_array only reads them,
+        // and DestroyWeapon may write into them meanwhile, so the port passes copies.
+        self.destroy_all_weapons_in_array(&mut WeaponManagerHandler::all_permanent_weapons());
+        self.destroy_all_weapons_in_array(&mut WeaponManagerHandler::all_temporary_weapons());
+        self.destroy_all_weapons_in_array(&mut WeaponManagerHandler::all_misc_g_os());
     }
 
     // private void DestroyAllWeaponsInArray(GameObject[] iArray)
@@ -456,7 +472,16 @@ impl WeaponManagerHandler {
     //     }
     // }
     pub fn destroy_all_weapons_in_array(self: &Gc<Self>, i_array: &mut Vec<Option<Gc<GameObject>>>) {
-        todo_port!("WeaponManagerHandler.DestroyAllWeaponsInArray")
+        for i in 0..i_array.len() {
+            if q::alive(&i_array[i]) {
+                let component = q::weapon_script_of(i_array[i].as_ref().unwrap());
+                if q::ws_alive(&component) {
+                    component.unwrap().destroy_weapon();
+                } else {
+                    q::destroy(&i_array[i]);
+                }
+            }
+        }
     }
 
     // public void SwapPreviousWeapon()
@@ -478,7 +503,9 @@ impl WeaponManagerHandler {
     //     return Resources.Load(path) as GameObject;
     // }
     pub fn get_weapon_manager_prefab(i_weapon: WeaponID) -> Option<Gc<GameObject>> {
-        todo_port!("WeaponManagerHandler.GetWeaponManagerPrefab")
+        let text = format!("{:?}", i_weapon);
+        let path = format!("Weapons/{}WeaponManagerPrefab", text);
+        q::resources_load_go(&path)
     }
 
     // public static GameObject InstantiateWeapon(GameObject iPrefab, bool isPermanent)
@@ -589,7 +616,14 @@ impl WeaponManagerHandler {
     //     currentMiscGOIndex %= MAX_MISC_GO_COUNT;
     // }
     pub fn register_misc_go(i_go: Option<Gc<GameObject>>) {
-        todo_port!("WeaponManagerHandler.RegisterMiscGO")
+        let s = WeaponManagerHandler::statics();
+        let idx = s.current_misc_go_index as usize;
+        if q::alive(&s.all_misc_g_os[idx]) {
+            q::destroy(&s.all_misc_g_os[idx]);
+        }
+        s.m().all_misc_g_os[idx] = i_go;
+        s.m().current_misc_go_index += 1;
+        s.m().current_misc_go_index %= s.max_misc_go_count;
     }
 
     // private static void RegisterPermanentWeaponGO(GameObject iGO)
@@ -611,7 +645,19 @@ impl WeaponManagerHandler {
     //     currentPermanentGOIndex %= MAX_PERMANENT_GO_COUNT;
     // }
     pub fn register_permanent_weapon_go(i_go: Option<Gc<GameObject>>) {
-        todo_port!("WeaponManagerHandler.RegisterPermanentWeaponGO")
+        let s = WeaponManagerHandler::statics();
+        let idx = s.current_permanent_go_index as usize;
+        if q::alive(&s.all_permanent_weapons[idx]) {
+            let component = q::weapon_script_of(s.all_permanent_weapons[idx].as_ref().unwrap());
+            if q::ws_alive(&component) {
+                component.unwrap().destroy_weapon();
+            } else {
+                q::destroy(&s.all_permanent_weapons[idx]);
+            }
+        }
+        s.m().all_permanent_weapons[idx] = i_go;
+        s.m().current_permanent_go_index += 1;
+        s.m().current_permanent_go_index %= s.max_permanent_go_count;
     }
 
     // private static void RegisterTemporaryWeaponGO(GameObject iGO)
@@ -633,7 +679,19 @@ impl WeaponManagerHandler {
     //     currentTemporaryGOIndex %= MAX_TEMPORARY_GO_COUNT;
     // }
     pub fn register_temporary_weapon_go(i_go: Option<Gc<GameObject>>) {
-        todo_port!("WeaponManagerHandler.RegisterTemporaryWeaponGO")
+        let s = WeaponManagerHandler::statics();
+        let idx = s.current_temporary_go_index as usize;
+        if q::alive(&s.all_temporary_weapons[idx]) {
+            let component = q::weapon_script_of(s.all_temporary_weapons[idx].as_ref().unwrap());
+            if q::ws_alive(&component) {
+                component.unwrap().destroy_weapon();
+            } else {
+                q::destroy(&s.all_temporary_weapons[idx]);
+            }
+        }
+        s.m().all_temporary_weapons[idx] = i_go;
+        s.m().current_temporary_go_index += 1;
+        s.m().current_temporary_go_index %= s.max_temporary_go_count;
     }
 
     // public static GameObject RemoveWeaponGO(WeaponID iWeaponID, float iDestroyTime)

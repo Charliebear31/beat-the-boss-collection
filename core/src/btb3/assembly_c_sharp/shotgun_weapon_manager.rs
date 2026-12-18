@@ -22,6 +22,11 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q3 as cq;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::engine::{coroutine, time};
 
 // ==================================================================== ShotgunWeaponManager
 /// C# MonoBehaviour `ShotgunWeaponManager : GunWeaponManager` (Assembly-CSharp\ShotgunWeaponManager.cs:4).

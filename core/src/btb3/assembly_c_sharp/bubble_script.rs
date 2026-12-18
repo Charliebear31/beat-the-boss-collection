@@ -14,6 +14,14 @@ use crate::engine::scene::Component;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q13 as cq;
+use crate::btb3::assembly_c_sharp::game_model::{GameModel, GameModel_ChangedLanguageDelegate, GameModel_ChangedLanguageDelegate_Fn};
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::tk2d_base_sprite::tk2dBaseSprite;
+use crate::engine::{coroutine, input, time, umath3, Vec3};
+use crate::btb3::compat_b2::*;
+use crate::btb3::assembly_c_sharp::boss_script::{BossScript};
 
 // ==================================================================== BubbleScript
 /// C# MonoBehaviour `BubbleScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\BubbleScript.cs:5).
@@ -60,7 +68,7 @@ impl BubbleScript {
     //     SetFont();
     // }
     pub fn changed_language_handler(self: &Gc<Self>, i_language: Language) {
-        todo_port!("BubbleScript.ChangedLanguageHandler")
+        self.set_font();
     }
 
     // private void SetFont()
@@ -77,7 +85,7 @@ impl BubbleScript {
     //     bossTransform = iBossTransform;
     // }
     pub fn set_boss_transform(self: &Gc<Self>, i_boss_transform: Option<Gc<Transform>>) {
-        todo_port!("BubbleScript.SetBossTransform")
+        self.m().boss_transform = i_boss_transform;
     }
 
     // private void Update()
@@ -134,7 +142,28 @@ impl BubbleScript {
     //     }
     // }
     pub fn check_for_touches(self: &Gc<Self>) {
-        todo_port!("BubbleScript.CheckForTouches")
+        let mut flag = false;
+        let mut vector = Vec3::ZERO;
+        let touches = input::touches();
+        for i in 0..touches.len() {
+            let touch = input::get_touch(i as i32);
+            if touch.phase == input::TouchPhase::Began {
+                flag = true;
+                vector = GHTool::get_world_pos(touch.position);
+            }
+        }
+        if input::get_mouse_button_down(0) {
+            flag = true;
+            vector = GHTool::get_world_pos(input::mouse_position());
+        }
+        if flag {
+            let num = 0.4f32;
+            let num2 = 0.25f32;
+            let p = self.base.transform().position();
+            if (p.x - vector.x).abs() < num && (p.y - vector.y).abs() < num2 {
+                self.fade_out_text();
+            }
+        }
     }
 
     // public void SetText(string iText)
@@ -145,7 +174,10 @@ impl BubbleScript {
     //     StartCoroutine("StopFollowingBoss");
     // }
     pub fn set_text(self: &Gc<Self>, i_text: &str) {
-        todo_port!("BubbleScript.SetText")
+        cq::nn(&self.bubble_text, "bubbleText").set_text(i_text.to_string());
+        self.m().follow_boss = true;
+        coroutine::stop_coroutine_named(&self.base, "StopFollowingBoss");
+        coroutine::start_coroutine_named(&self.base, "StopFollowingBoss", BubbleScript::stop_following_boss(self.clone()));
     }
 
     // private IEnumerator StopFollowingBoss()
@@ -162,7 +194,7 @@ impl BubbleScript {
     //     FadeInText(0.3f);
     // }
     pub fn fade_in_text(self: &Gc<Self>) {
-        todo_port!("BubbleScript.FadeInText")
+        self.fade_in_text_1(0.3);
     }
 
     // public void FadeInText(float iDur)
@@ -212,7 +244,7 @@ impl BubbleScript {
     //     FadeOutText(0.3f);
     // }
     pub fn fade_out_text(self: &Gc<Self>) {
-        todo_port!("BubbleScript.FadeOutText")
+        self.fade_out_text_1(0.3);
     }
 
     // public void FadeOutText(float iDur)

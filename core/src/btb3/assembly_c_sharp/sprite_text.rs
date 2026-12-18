@@ -2,6 +2,18 @@
 //! replace each `todo_port!` with the line-by-line port of the C# block above it (PORTING.md).
 
 use crate::btb3::unity_compat as uc;
+use crate::btb3::compat_q8 as compat;
+use crate::btb3::assembly_c_sharp::sprite_root::SpriteRoot;
+use crate::btb3::assembly_c_sharp::font_store::FontStore;
+use crate::btb3::assembly_c_sharp::ui_manager::UIManager;
+use crate::btb3::assembly_c_sharp::ez_animator::EZAnimator;
+
+// PORT: the SpriteText part of `this` (SpriteText or a subclass such as GHSpriteText) as a long-lived &mut,
+// like the btb2 compat `sr()` helper does for SpriteRoot.
+#[allow(dead_code)]
+pub(crate) fn st<T: SpriteTextVirtual + ?Sized>(t: &Gc<T>) -> &'static mut SpriteText {
+    unsafe { &mut *(t.m().sprite_text_mut() as *mut SpriteText) }
+}
 use crate::btb3::assembly_c_sharp::ez_screen_placement::EZScreenPlacement;
 use crate::btb3::assembly_c_sharp::gh_sprite_text::GHSpriteText;
 use crate::btb3::assembly_c_sharp::i_control::IControl;
@@ -232,7 +244,15 @@ impl SpriteText {
     //     }
     // }
     pub fn create_mesh<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("SpriteText.CreateMesh")
+        SpriteTextVirtual::awake(this.clone());
+        let s = st(this);
+        if let Some(mf) = s.mesh_filter.clone() {
+            mf.set_shared_mesh(Some(Mesh::new()));
+            s.mesh = mf.shared_mesh();
+            if s.base_class.persistent {
+                compat::dont_destroy_mesh_asset(&s.mesh);
+            }
+        }
     }
 
     // protected void ProcessString(string str)
@@ -499,7 +519,238 @@ impl SpriteText {
     //     updateColors = true;
     // }
     pub fn process_string<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, str: &str) {
-        todo_port!("SpriteText.ProcessString")
+        let s = st(this);
+        // (!maxWidthInPixels) ? maxWidth : (maxWidth * worldUnitsPerScreenPixel)
+        macro_rules! mw { () => { if !s.max_width_in_pixels { s.max_width } else { s.max_width * s.world_units_per_screen_pixel } } }
+        s.color_inserts.clear();
+        s.color_tags.clear();
+        s.cols.clear();
+        s.new_line_inserts.clear();
+        let mut num: i32 = 0;
+        let mut num2: i32 = -1;
+        let mut num3: i32 = -1;
+        let mut num4: f32 = mw!();
+        s.text = str.to_string();
+        if str.is_empty() || s.sprite_font.is_none() {
+            s.plain_text = String::new();
+            s.display_string = String::new();
+            return;
+        }
+        let font = s.sprite_font.clone().unwrap();
+        let mut str = str.to_string();
+        if str.contains('\t') {
+            str = str.replace("\t", &s.tab_spaces);
+        }
+        let strc: Vec<char> = str.chars().collect();
+        let slen = strc.len() as i32;
+        let col_del: Vec<Vec<char>> = SpriteText::col_del().iter().map(|d| d.chars().collect()).collect();
+        let mut num5: i32;
+        if s.parse_color_tags {
+            num5 = 0;
+            loop {
+                num5 = compat::index_of_str(&strc, &col_del[0], num5);
+                if num5 != -1 {
+                    s.color_tags.push(num5);
+                    num5 += 1;
+                }
+                if num5 == -1 { break; }
+            }
+            num5 = 0;
+            loop {
+                num5 = compat::index_of_str(&strc, &col_del[1], num5);
+                if num5 != -1 {
+                    s.color_tags.push(num5);
+                    num5 += 1;
+                }
+                if num5 == -1 { break; }
+            }
+        }
+        if s.masking_character.chars().count() < 1 {
+            s.masking_character = "*".to_string();
+        }
+        let mask = s.masking_character.chars().next().unwrap();
+        let wpt = s.world_units_per_texel;
+        let cs = s.character_spacing;
+        let display_sb = compat::sb_field(&mut s.display_sb);
+        let plain_sb = compat::sb_field(&mut s.plain_sb);
+        if s.color_tags.len() < 1 {
+            s.plain_text = str.clone();
+            compat::sb_remove(&display_sb, 0, compat::sb_len(&display_sb));
+            if s.max_width > 0.0 && s.multiline {
+                num4 = mw!();
+                let mut i: i32 = 0;
+                while i < slen {
+                    let iu = i as usize;
+                    if compat::is_white_space(strc[iu]) {
+                        if strc[iu] == '\n' {
+                            num4 = mw!();
+                        }
+                        num2 = compat::sb_len(&display_sb);
+                        num3 = i;
+                    }
+                    if s.password && strc[iu] != '\n' {
+                        compat::sb_append_char(&display_sb, mask);
+                    } else {
+                        compat::sb_append_char(&display_sb, strc[iu]);
+                    }
+                    num4 = if i == num3 + 1 || i <= 0 { num4 - font.get_advance(strc[iu]) * wpt * cs } else { num4 - font.get_width_6(strc[iu - 1], strc[iu]) * wpt * cs };
+                    if !(num4 < 0.0) {
+                        i += 1;
+                        continue;
+                    }
+                    num4 = if i != num2 { mw!() - font.get_width_5(Some(display_sb.clone()), num2 + 1, i, cs) * wpt } else { mw!() };
+                    if num4 < 0.0 {
+                        if compat::sb_len(&display_sb) > 0 {
+                            compat::sb_insert_char(&display_sb, compat::sb_len(&display_sb) - 1, '\n');
+                            num4 = mw!() - font.get_advance(strc[iu]) * wpt * cs;
+                            s.new_line_inserts.push(SpriteText_NewlineInsertInfo::new(i, 1));
+                        }
+                    } else if num2 >= 0 {
+                        compat::sb_set_char_at(&display_sb, num2, '\n');
+                        s.new_line_inserts.push(SpriteText_NewlineInsertInfo::new(num3, 0));
+                    }
+                    i += 1;
+                }
+                s.display_string = compat::sb_to_string(&display_sb);
+            } else if s.password {
+                compat::sb_remove(&display_sb, 0, compat::sb_len(&display_sb));
+                for _j in 0..strc.len() {
+                    compat::sb_append_char(&display_sb, mask);
+                }
+                s.display_string = compat::sb_to_string(&display_sb);
+            } else {
+                compat::sb_append_str(&display_sb, &str);
+                s.display_string = str.clone();
+            }
+            if !s.multiline {
+                this.clone().do_single_line_truncation();
+                s.display_string = compat::sb_to_string(&display_sb);
+            }
+            let dl = s.display_string.chars().count();
+            if s.colors.len() < dl {
+                s.colors = vec![Vec4::ZERO; dl];
+            }
+            for k in 0..s.colors.len() {
+                s.colors[k] = s.color;
+            }
+            s.update_colors = true;
+            return;
+        }
+        s.color_tags.sort();
+        s.color_tags.push(-1);
+        compat::sb_remove(&plain_sb, 0, compat::sb_len(&plain_sb));
+        compat::sb_remove(&display_sb, 0, compat::sb_len(&display_sb));
+        num5 = 0;
+        while num < slen {
+            let mut num6: i32;
+            if num == s.color_tags[num5 as usize] {
+                if compat::substring_equals(&strc, num as usize, &col_del[0], col_del[0].len()) {
+                    num += col_del[0].len() as i32;
+                    num6 = compat::index_of_char(&strc, ')', s.color_tags[num5 as usize]) - num;
+                    if num6 < 0 {
+                        num6 = slen - num;
+                    }
+                    s.color_inserts.push(compat::sb_len(&display_sb));
+                    let sub: String = strc[num as usize..(num + num6) as usize].iter().collect();
+                    let c = SpriteText::parse_color(this, &sub);
+                    s.cols.push(c);
+                    num += num6 + 1;
+                } else if compat::substring_equals(&strc, num as usize, &col_del[1], col_del[1].len()) {
+                    num += col_del[1].len() as i32;
+                    num6 = compat::index_of_char(&strc, ']', s.color_tags[num5 as usize]) - num;
+                    if num6 < 0 {
+                        num6 = slen - num;
+                    }
+                    s.color_inserts.push(compat::sb_len(&display_sb));
+                    let sub: String = strc[num as usize..(num + num6) as usize].iter().collect();
+                    let c = SpriteText::parse_hex_color(this, &sub);
+                    s.cols.push(c);
+                    num += num6 + 1;
+                }
+                num5 += 1;
+                continue;
+            }
+            if s.max_width > 0.0 && s.multiline {
+                let nu = num as usize;
+                if compat::is_white_space(strc[nu]) {
+                    if strc[nu] == '\n' {
+                        num4 = mw!();
+                    }
+                    num2 = compat::sb_len(&display_sb);
+                    num3 = num;
+                }
+                if s.password && strc[nu] != '\n' {
+                    compat::sb_append_char(&display_sb, mask);
+                } else {
+                    compat::sb_append_char(&display_sb, strc[nu]);
+                }
+                compat::sb_append_char(&plain_sb, strc[nu]);
+                num4 = if num == num3 + 1 || num <= 0 { num4 - font.get_advance(strc[nu]) * wpt * cs } else { num4 - font.get_width_6(strc[nu - 1], strc[nu]) * wpt * cs };
+                if num4 < 0.0 {
+                    num4 = if num != num3 { mw!() - font.get_width_5(Some(display_sb.clone()), num2 + 1, num, cs) * wpt } else { mw!() };
+                    if num4 < 0.0 {
+                        if compat::sb_len(&display_sb) > 0 {
+                            compat::sb_insert_char(&display_sb, compat::sb_len(&display_sb) - 1, '\n');
+                            num4 = mw!() - font.get_advance(strc[nu]) * wpt * cs;
+                            s.new_line_inserts.push(SpriteText_NewlineInsertInfo::new(compat::sb_len(&plain_sb) - 1, 1));
+                            let mut num7 = s.color_inserts.len() as i32 - 1;
+                            while num7 >= 0 && s.color_inserts[num7 as usize] > s.new_line_inserts[s.new_line_inserts.len() - 1].index {
+                                s.color_inserts[num7 as usize] += 1;
+                                num7 -= 1;
+                            }
+                        }
+                    } else if num2 >= 0 {
+                        compat::sb_set_char_at(&display_sb, num2, '\n');
+                        s.new_line_inserts.push(SpriteText_NewlineInsertInfo::new(num3, 0));
+                    }
+                }
+                num += 1;
+                continue;
+            }
+            num6 = if s.color_tags[num5 as usize] != -1 { s.color_tags[num5 as usize] - num } else { slen - num };
+            if num6 < 0 {
+                panic!("ArgumentOutOfRangeException: StringBuilder.Append(str, {}, {})", num, num6);
+            }
+            let piece: String = strc[num as usize..(num + num6) as usize].iter().collect();
+            compat::sb_append_str(&plain_sb, &piece);
+            if s.password {
+                let mut l = num;
+                while l < num + num6 {
+                    if font.contains_character(strc[l as usize]) {
+                        compat::sb_append_char(&display_sb, mask);
+                    }
+                    l += 1;
+                }
+            } else {
+                compat::sb_append_str(&display_sb, &piece);
+            }
+            num += num6;
+        }
+        if s.color_inserts.len() == 0 {
+            s.color_inserts.push(0);
+            s.cols.push(s.color);
+        }
+        if !s.multiline {
+            this.clone().do_single_line_truncation();
+        }
+        s.plain_text = compat::sb_to_string(&plain_sb);
+        s.display_string = compat::sb_to_string(&display_sb);
+        let dl = s.display_string.chars().count();
+        if s.colors.len() < dl {
+            s.colors = vec![Vec4::ZERO; dl];
+        }
+        let mut color = s.color;
+        let mut m = 0usize;
+        let mut num8 = 0usize;
+        while m < dl {
+            if m as i32 == s.color_inserts[num8] {
+                color = s.cols[num8];
+                num8 = (num8 + 1) % s.color_inserts.len();
+            }
+            s.colors[m] = color;
+            m += 1;
+        }
+        s.update_colors = true;
     }
 
     // protected Color ParseColor(string str)
@@ -512,7 +763,12 @@ impl SpriteText {
     //     return color * new Color(float.Parse(array[0]), float.Parse(array[1]), float.Parse(array[2]), float.Parse(array[3]));
     // }
     pub fn parse_color<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, str: &str) -> Vec4 {
-        todo_port!("SpriteText.ParseColor")
+        let s = st(this);
+        let array = compat::split_chars(str, &SpriteText::comma_delimiter());
+        if array.len() != 4 {
+            return s.color;
+        }
+        compat::color_mul(s.color, Vec4::new(compat::float_parse(&array[0]), compat::float_parse(&array[1]), compat::float_parse(&array[2]), compat::float_parse(&array[3])))
     }
 
     // protected Color ParseHexColor(string str)
@@ -539,7 +795,21 @@ impl SpriteText {
     //     }
     // }
     pub fn parse_hex_color<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, str: &str) -> Vec4 {
-        todo_port!("SpriteText.ParseHexColor")
+        let s = st(this);
+        let strc: Vec<char> = str.chars().collect();
+        if strc.len() < 6 {
+            return s.color;
+        }
+        // try { int.Parse(..., NumberStyles.AllowHexSpecifier) ... } catch { return color; }
+        let sub = |a: usize, n: usize| -> String { strc[a..a + n].iter().collect() };
+        let num = match compat::int_parse_hex(&sub(0, 2)) { Some(v) => v, None => return s.color };
+        let num2 = match compat::int_parse_hex(&sub(2, 2)) { Some(v) => v, None => return s.color };
+        let num3 = match compat::int_parse_hex(&sub(4, 2)) { Some(v) => v, None => return s.color };
+        let mut num4 = 255;
+        if strc.len() == 8 {
+            num4 = match compat::int_parse_hex(&sub(6, 2)) { Some(v) => v, None => return s.color };
+        }
+        compat::color_mul(s.color, Vec4::new(num as f32 / 255.0, num2 as f32 / 255.0, num3 as f32 / 255.0, num4 as f32 / 255.0))
     }
 
     // protected void EnlargeMesh()
@@ -560,7 +830,22 @@ impl SpriteText {
     //     capacity = displayString.Length;
     // }
     pub fn enlarge_mesh<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("SpriteText.EnlargeMesh")
+        let s = st(this);
+        let dl = s.display_string.chars().count();
+        s.vertices = vec![Vec3::ZERO; dl * 4];
+        s.u_vs = vec![Vec2::ZERO; dl * 4];
+        s.mesh_colors = vec![Vec4::ZERO; dl * 4];
+        s.faces = vec![0; dl * 6];
+        for i in 0..dl {
+            let ii = i as i32;
+            s.faces[i * 6] = ii * 4;
+            s.faces[i * 6 + 1] = ii * 4 + 3;
+            s.faces[i * 6 + 2] = ii * 4 + 1;
+            s.faces[i * 6 + 3] = ii * 4 + 3;
+            s.faces[i * 6 + 4] = ii * 4 + 2;
+            s.faces[i * 6 + 5] = ii * 4 + 1;
+        }
+        s.capacity = dl as i32;
     }
 
     // public void UpdateMesh()
@@ -645,8 +930,76 @@ impl SpriteText {
     //     OnChange();
     // }
     pub fn update_mesh<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("SpriteText.UpdateMesh")
+        let s = st(this);
+        if s.mesh.is_none() {
+            SpriteText::create_mesh(this);
+        }
+        if s.sprite_font.is_none() {
+            return;
+        }
+        let mut flag = false;
+        let mut flag2 = false;
+        if s.mesh_string.chars().count() < 15 && !s.update_clipping && !s.update_colors && s.string_content_changed && s.mesh_string == s.display_string {
+            return;
+        }
+        let dl = s.display_string.chars().count() as i32;
+        if dl < 1 {
+            SpriteText::clear_mesh(this);
+        } else {
+            if dl > s.capacity {
+                SpriteText::enlarge_mesh(this);
+                flag = true;
+            }
+            if s.clipped {
+                s.update_clipping = false;
+                s.local_clip_rect = Rect3D::mult_fast_1(s.clipping_rect.clone(), s.base_class.base.transform().world_to_local()).get_rect();
+            }
+            if s.string_content_changed {
+                s.lines = Vec::new();
+                let num = compat::index_of_char(&s.display_string.chars().collect::<Vec<char>>(), '\n', 0);
+                if num == -1 {
+                    flag2 = true;
+                } else {
+                    s.lines = compat::split_chars(&s.display_string, &SpriteText::new_line_delimiter());
+                    flag2 = false;
+                }
+            }
+            // lines == null: an empty Vec (Split always returns at least one string).
+            if flag2 || s.lines.is_empty() || s.lines.len() == 1 {
+                this.clone().layout_single_line();
+            } else {
+                let mut lines = s.lines.clone();
+                this.clone().layout_multiline(&mut lines);
+            }
+            s.unclipped_tl = s.top_left;
+            s.unclipped_br = s.bottom_right;
+            if s.clipped {
+                s.top_left.x = compat::max(s.local_clip_rect.x, s.top_left.x);
+                s.top_left.y = compat::min(s.local_clip_rect.y_max(), s.top_left.y);
+                s.bottom_right.x = compat::min(s.local_clip_rect.x_max(), s.bottom_right.x);
+                s.bottom_right.y = compat::max(s.local_clip_rect.y, s.bottom_right.y);
+            }
+        }
+        s.string_content_changed = false;
+        s.mesh_string = s.display_string.clone();
+        let mesh = s.mesh.clone().expect("NullReferenceException: mesh");
+        {
+            let m = mesh.m();
+            if flag {
+                m.clear();
+            }
+            m.set_vertices(s.vertices.clone());
+            m.set_uv(s.u_vs.iter().map(|v| [v.x, v.y]).collect());
+            m.set_colors(s.mesh_colors.clone());
+            m.set_triangles(s.faces.iter().map(|&i| i as u32).collect(), 0);
+            if flag {
+                m.recalculate_normals();
+            }
+            m.recalculate_bounds();
+        }
+        UITextBaseVirtual::on_change(this.clone());
     }
+
 
     // protected Vector3 GetStartPos_SingleLine(float baseHeight, float width)
     // {
@@ -665,7 +1018,18 @@ impl SpriteText {
     //     };
     // }
     pub fn get_start_pos_single_line<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, base_height: f32, width: f32) -> Vec3 {
-        todo_port!("SpriteText.GetStartPos_SingleLine")
+        let s = st(this);
+        match s.anchor {
+            SpriteText_Anchor_Pos::Upper_Left => Vec3::new(0.0, 0.0, s.offset_z),
+            SpriteText_Anchor_Pos::Upper_Center => Vec3::new(width * -0.5, 0.0, s.offset_z),
+            SpriteText_Anchor_Pos::Upper_Right => Vec3::new(0.0 - width, 0.0, s.offset_z),
+            SpriteText_Anchor_Pos::Middle_Left => Vec3::new(0.0, base_height * 0.5, s.offset_z),
+            SpriteText_Anchor_Pos::Middle_Center => Vec3::new(width * -0.5, base_height * 0.5, s.offset_z),
+            SpriteText_Anchor_Pos::Middle_Right => Vec3::new(0.0 - width, base_height * 0.5, s.offset_z),
+            SpriteText_Anchor_Pos::Lower_Left => Vec3::new(0.0, base_height, s.offset_z),
+            SpriteText_Anchor_Pos::Lower_Center => Vec3::new(width * -0.5, base_height, s.offset_z),
+            SpriteText_Anchor_Pos::Lower_Right => Vec3::new(0.0 - width, base_height, s.offset_z),
+        }
     }
 
     // public int GetDisplayLineCount(int charIndex, out int charLine, out int lineStart, out int lineEnd)
@@ -706,7 +1070,35 @@ impl SpriteText {
     //     return num;
     // }
     pub fn get_display_line_count<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, char_index: i32, char_line: &mut i32, line_start: &mut i32, line_end: &mut i32) -> i32 {
-        todo_port!("SpriteText.GetDisplayLineCount")
+        let ds: Vec<char> = st(this).display_string.chars().collect();
+        let mut num = 1;
+        let mut num2 = 0;
+        *char_line = -1;
+        let mut num3 = -1;
+        *line_start = 0;
+        *line_end = -1;
+        for i in 0..ds.len() as i32 {
+            if ds[i as usize] == '\n' {
+                if num == *char_line {
+                    *line_end = compat::max_i(0, i - 1);
+                }
+                num3 = i;
+                num += 1;
+            }
+            if num2 == char_index {
+                *char_line = num;
+                *line_start = num3 + 1;
+            }
+            num2 += 1;
+        }
+        if *line_end < 0 {
+            *line_end = ds.len() as i32 - 1;
+        }
+        if *char_line < 0 {
+            *char_line = num;
+            *line_start = compat::min_i(ds.len() as i32 - 1, num3 + 1);
+        }
+        num
     }
 
     // public int GetDisplayLineCount()
@@ -722,7 +1114,13 @@ impl SpriteText {
     //     return num;
     // }
     pub fn get_display_line_count_1<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) -> i32 {
-        todo_port!("SpriteText.GetDisplayLineCount")
+        let mut num = 1;
+        for c in st(this).display_string.chars() {
+            if c == '\n' {
+                num += 1;
+            }
+        }
+        num
     }
 
     // protected float GetLineBaseline(int numLines, int lineNum)
@@ -750,7 +1148,16 @@ impl SpriteText {
     //     }
     // }
     pub fn get_line_baseline<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, num_lines: i32, line_num: i32) -> f32 {
-        todo_port!("SpriteText.GetLineBaseline")
+        let s = st(this);
+        let num = s.sprite_font.as_ref().expect("NullReferenceException: spriteFont").base_height() as f32 * s.world_units_per_texel;
+        let num2 = s.line_space_size - num;
+        let num3 = s.line_space_size - s.character_size;
+        let num4 = s.character_size * num_lines as f32 + num3 * (num_lines as f32 - 1.0);
+        match s.anchor {
+            SpriteText_Anchor_Pos::Upper_Left | SpriteText_Anchor_Pos::Upper_Center | SpriteText_Anchor_Pos::Upper_Right => line_num as f32 * (0.0 - s.line_space_size) + num2,
+            SpriteText_Anchor_Pos::Middle_Left | SpriteText_Anchor_Pos::Middle_Center | SpriteText_Anchor_Pos::Middle_Right => num4 * 0.5 + line_num as f32 * (0.0 - s.line_space_size) + num2,
+            SpriteText_Anchor_Pos::Lower_Left | SpriteText_Anchor_Pos::Lower_Center | SpriteText_Anchor_Pos::Lower_Right => num4 + line_num as f32 * (0.0 - s.line_space_size) + num2,
+        }
     }
 
     // protected void ZeroQuad(int i)
@@ -766,7 +1173,14 @@ impl SpriteText {
     //     }
     // }
     pub fn zero_quad<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, i: i32) {
-        todo_port!("SpriteText.ZeroQuad")
+        let s = st(this);
+        let i = (i * 4) as usize;
+        if i < s.vertices.len() {
+            s.vertices[i] = Vec3::ZERO;
+            s.vertices[i + 1] = Vec3::ZERO;
+            s.vertices[i + 2] = Vec3::ZERO;
+            s.vertices[i + 3] = Vec3::ZERO;
+        }
     }
 
     // protected void BuildCharacter(int vertNum, int charNum, Vector3 upperLeft, ref SpriteChar ch)
@@ -846,7 +1260,79 @@ impl SpriteText {
     //     }
     // }
     pub fn build_character<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, vert_num: i32, char_num: i32, upper_left: Vec3, ch: &mut Option<Gc<SpriteChar>>) {
-        todo_port!("SpriteText.BuildCharacter")
+        let s = st(this);
+        let ch = ch.clone().expect("NullReferenceException: ch");
+        let v = vert_num as usize;
+        let c = char_num as usize;
+        s.vertices[v] = upper_left;
+        s.vertices[v + 1] = upper_left;
+        s.vertices[v + 1].y -= ch.u_vs.height * s.world_units_per_uv.y;
+        s.vertices[v + 2] = s.vertices[v + 1];
+        s.vertices[v + 2].x += ch.u_vs.width * s.world_units_per_uv.x;
+        s.vertices[v + 3] = s.vertices[v + 2];
+        s.vertices[v + 3].y = s.vertices[v].y;
+        s.mesh_colors[v] = s.colors[c];
+        s.mesh_colors[v + 1] = s.colors[c];
+        s.mesh_colors[v + 2] = s.colors[c];
+        s.mesh_colors[v + 3] = s.colors[c];
+        s.u_vs[v].x = ch.u_vs.x;
+        s.u_vs[v].y = ch.u_vs.y_max();
+        s.u_vs[v + 1].x = ch.u_vs.x;
+        s.u_vs[v + 1].y = ch.u_vs.y;
+        s.u_vs[v + 2].x = ch.u_vs.x_max();
+        s.u_vs[v + 2].y = ch.u_vs.y;
+        s.u_vs[v + 3].x = ch.u_vs.x_max();
+        s.u_vs[v + 3].y = ch.u_vs.y_max();
+        if !s.clipped {
+            return;
+        }
+        let r = s.local_clip_rect.clone();
+        if s.vertices[v].x < r.x {
+            if s.vertices[v + 2].x < r.x {
+                s.vertices[v + 1].x = s.vertices[v + 2].x;
+                s.vertices[v].x = s.vertices[v + 1].x;
+                return;
+            }
+            let t = (r.x - s.vertices[v].x) / (s.vertices[v + 2].x - s.vertices[v].x);
+            s.vertices[v + 1].x = r.x;
+            s.vertices[v].x = s.vertices[v + 1].x;
+            s.u_vs[v + 1].x = compat::lerp(s.u_vs[v].x, s.u_vs[v + 2].x, t);
+            s.u_vs[v].x = s.u_vs[v + 1].x;
+        } else if s.vertices[v + 2].x > r.x_max() {
+            if s.vertices[v].x > r.x_max() {
+                s.vertices[v + 3].x = s.vertices[v].x;
+                s.vertices[v + 2].x = s.vertices[v + 3].x;
+                return;
+            }
+            let t2 = (r.x_max() - s.vertices[v].x) / (s.vertices[v + 2].x - s.vertices[v].x);
+            s.vertices[v + 3].x = r.x_max();
+            s.vertices[v + 2].x = s.vertices[v + 3].x;
+            s.u_vs[v + 3].x = compat::lerp(s.u_vs[v].x, s.u_vs[v + 2].x, t2);
+            s.u_vs[v + 2].x = s.u_vs[v + 3].x;
+        }
+        if s.vertices[v].y > r.y_max() {
+            if s.vertices[v + 2].y > r.y_max() {
+                s.vertices[v + 3].y = s.vertices[v + 2].y;
+                s.vertices[v].y = s.vertices[v + 3].y;
+                return;
+            }
+            let t3 = (s.vertices[v].y - r.y_max()) / (s.vertices[v].y - s.vertices[v + 1].y);
+            s.vertices[v + 3].y = r.y_max();
+            s.vertices[v].y = s.vertices[v + 3].y;
+            s.u_vs[v + 3].y = compat::lerp(s.u_vs[v].y, s.u_vs[v + 1].y, t3);
+            s.u_vs[v].y = s.u_vs[v + 3].y;
+        } else if s.vertices[v + 2].y < r.y {
+            if s.vertices[v].y < r.y {
+                s.vertices[v + 2].y = s.vertices[v].y;
+                s.vertices[v + 1].y = s.vertices[v + 2].y;
+                return;
+            }
+            let t4 = (s.vertices[v].y - r.y) / (s.vertices[v].y - s.vertices[v + 1].y);
+            s.vertices[v + 2].y = r.y;
+            s.vertices[v + 1].y = s.vertices[v + 2].y;
+            s.u_vs[v + 2].y = compat::lerp(s.u_vs[v].y, s.u_vs[v + 1].y, t4);
+            s.u_vs[v + 1].y = s.u_vs[v + 2].y;
+        }
     }
 
     // protected void Layout_Line(Vector3 startPos, string txt, int charIdx)
@@ -880,7 +1366,31 @@ impl SpriteText {
     //     }
     // }
     pub fn layout_line<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, start_pos: Vec3, txt: &str, char_idx: i32) {
-        todo_port!("SpriteText.Layout_Line")
+        let s = st(this);
+        let txt: Vec<char> = txt.chars().collect();
+        if txt.len() == 0 {
+            return;
+        }
+        let num = s.character_spacing;
+        let font = s.sprite_font.clone().expect("NullReferenceException: spriteFont");
+        let mut start_pos = start_pos;
+        let mut ch = font.get_sprite_char(txt[0]);
+        if let Some(c) = ch.clone() {
+            let upper_left = start_pos + Vec3::new(0.0, c.y_offset * s.world_units_per_texel, 0.0);
+            start_pos -= Vec3::new(c.x_offset * s.world_units_per_texel, 0.0, 0.0);
+            SpriteText::build_character(this, char_idx * 4, char_idx, upper_left, &mut ch);
+        }
+        for i in 1..txt.len() {
+            if let Some(c) = &ch {
+                start_pos.x += c.x_advance * s.world_units_per_texel * num;
+            }
+            ch = font.get_sprite_char(txt[i]);
+            if let Some(c) = ch.clone() {
+                start_pos.x += c.get_kerning(txt[i - 1] as i32) * s.world_units_per_texel * num;
+                let upper_left = start_pos + Vec3::new(c.x_offset * s.world_units_per_texel, c.y_offset * s.world_units_per_texel, 0.0);
+                SpriteText::build_character(this, (char_idx + i as i32) * 4, char_idx + i as i32, upper_left, &mut ch);
+            }
+        }
     }
 
     // protected void ClearMesh()
@@ -902,7 +1412,19 @@ impl SpriteText {
     //     unclippedBR = Vector3.zero;
     // }
     pub fn clear_mesh<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("SpriteText.ClearMesh")
+        let s = st(this);
+        // vertices == null: an empty array (EnlargeMesh with no text makes the same).
+        if s.vertices.is_empty() {
+            SpriteText::enlarge_mesh(this);
+        }
+        for i in 0..s.vertices.len() {
+            s.vertices[i] = Vec3::ZERO;
+            s.mesh_colors[i] = s.color;
+        }
+        s.top_left = Vec3::ZERO;
+        s.bottom_right = Vec3::ZERO;
+        s.unclipped_tl = Vec3::ZERO;
+        s.unclipped_br = Vec3::ZERO;
     }
 
     // public void Delete()
@@ -914,7 +1436,11 @@ impl SpriteText {
     //     }
     // }
     pub fn delete<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("SpriteText.Delete")
+        let s = st(this);
+        if crate::engine::application::is_playing() {
+            compat::destroy_mesh_asset(&s.mesh);
+            s.mesh = None;
+        }
     }
 
     // private void OnEnable()
@@ -926,7 +1452,12 @@ impl SpriteText {
     //     }
     // }
     pub fn on_enable<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("SpriteText.OnEnable")
+        let s = st(this);
+        if let Some(p) = s.base_class.parent_control.clone() {
+            if let Some(auto_sprite_control_base) = compat::control_as_auto_sprite_control_base(&p) {
+                this.clone().hide(SpriteRoot::is_hidden(&auto_sprite_control_base));
+            }
+        }
     }
 
     // public void CalcSize()
@@ -945,7 +1476,17 @@ impl SpriteText {
     //     }
     // }
     pub fn calc_size<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("SpriteText.CalcSize")
+        let s = st(this);
+        if let Some(font) = s.sprite_font.clone() {
+            if s.pixel_perfect {
+                s.character_size = font.pixel_size() as f32 * s.world_units_per_screen_pixel;
+                s.world_units_per_texel = s.world_units_per_screen_pixel;
+                s.world_units_per_uv.x = s.world_units_per_texel * s.pixels_per_uv.x;
+                s.world_units_per_uv.y = s.world_units_per_texel * s.pixels_per_uv.y;
+            }
+            s.line_space_size = s.line_spacing * font.line_height() as f32 * s.world_units_per_texel;
+            SpriteText::update_mesh(this);
+        }
     }
 
     // protected void LayoutText()
@@ -955,7 +1496,11 @@ impl SpriteText {
     //     UpdateMesh();
     // }
     pub fn layout_text<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("SpriteText.LayoutText")
+        let s = st(this);
+        s.string_content_changed = true;
+        let t = s.text.clone();
+        SpriteText::process_string(this, &t);
+        SpriteText::update_mesh(this);
     }
 
     // public void SetCharacterSize(float size)
@@ -970,7 +1515,14 @@ impl SpriteText {
     //     }
     // }
     pub fn set_character_size<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, size: f32) {
-        todo_port!("SpriteText.SetCharacterSize")
+        let s = st(this);
+        if let Some(font) = s.sprite_font.clone() {
+            s.pixel_perfect = false;
+            s.character_size = size;
+            SpriteText::set_pixel_to_uv_1(this, s.texture.clone());
+            s.line_space_size = s.line_spacing * font.line_height() as f32 * s.world_units_per_texel;
+            SpriteText::layout_text(this);
+        }
     }
 
     // public void SetLineSpacing(float spacing)
@@ -980,7 +1532,10 @@ impl SpriteText {
     //     LayoutText();
     // }
     pub fn set_line_spacing<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, spacing: f32) {
-        todo_port!("SpriteText.SetLineSpacing")
+        let s = st(this);
+        s.line_spacing = spacing;
+        s.line_space_size = s.line_spacing * s.sprite_font.as_ref().expect("NullReferenceException: spriteFont").line_height() as f32 * s.world_units_per_texel;
+        SpriteText::layout_text(this);
     }
 
     // public void SetMaxWidth(float width)
@@ -989,7 +1544,10 @@ impl SpriteText {
     //     Text = text;
     // }
     pub fn set_max_width<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, width: f32) {
-        todo_port!("SpriteText.SetMaxWidth")
+        let s = st(this);
+        s.max_width = width;
+        let t = s.text.clone();
+        UITextBaseVirtual::set_text(this.clone(), t);
     }
 
     // public void SetFont(TextAsset newFont, Material fontMaterial)
@@ -998,7 +1556,8 @@ impl SpriteText {
     //     SetFont(FontStore.GetFont(newFont), fontMaterial);
     // }
     pub fn set_font<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, new_font: Option<Gc<uc::TextAsset>>, font_material: Option<Gc<Material>>) {
-        todo_port!("SpriteText.SetFont")
+        st(this).font = new_font.clone();
+        SpriteText::set_font_1(this, FontStore::get_font(new_font), font_material);
     }
 
     // public void SetFont(SpriteFont newFont, Material fontMaterial)
@@ -1013,7 +1572,16 @@ impl SpriteText {
     //     LayoutText();
     // }
     pub fn set_font_1<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, new_font: Option<Gc<SpriteFont>>, font_material: Option<Gc<Material>>) {
-        todo_port!("SpriteText.SetFont")
+        let s = st(this);
+        let new_font = new_font.expect("NullReferenceException: newFont");
+        s.font = new_font.font_def.clone();
+        s.sprite_font = Some(new_font);
+        s.mesh_renderer.clone().expect("NullReferenceException: meshRenderer").m().set_shared_material(font_material.clone());
+        s.texture = font_material.expect("NullReferenceException: fontMaterial").get_texture("_MainTex");
+        SpriteText::set_pixel_to_uv_1(this, s.texture.clone());
+        s.line_space_size = s.line_spacing * s.sprite_font.as_ref().unwrap().line_height() as f32 * s.world_units_per_texel;
+        SpriteText::calc_size(this);
+        SpriteText::layout_text(this);
     }
 
     // public void SetPixelToUV(int texWidth, int texHeight)
@@ -1028,7 +1596,14 @@ impl SpriteText {
     //     }
     // }
     pub fn set_pixel_to_uv<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, tex_width: i32, tex_height: i32) {
-        todo_port!("SpriteText.SetPixelToUV")
+        let s = st(this);
+        if let Some(font) = s.sprite_font.clone() {
+            s.pixels_per_uv.x = tex_width as f32;
+            s.pixels_per_uv.y = tex_height as f32;
+            s.world_units_per_texel = s.character_size / font.pixel_size() as f32;
+            s.world_units_per_uv.x = s.world_units_per_texel * tex_width as f32;
+            s.world_units_per_uv.y = s.world_units_per_texel * tex_height as f32;
+        }
     }
 
     // public void SetPixelToUV(Texture tex)
@@ -1039,7 +1614,9 @@ impl SpriteText {
     //     }
     // }
     pub fn set_pixel_to_uv_1<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, tex: Option<Gc<Texture>>) {
-        todo_port!("SpriteText.SetPixelToUV")
+        if let Some(tex) = tex {
+            SpriteText::set_pixel_to_uv(this, tex.width as i32, tex.height as i32);
+        }
     }
 
     // public Vector3 GetNearestInsertionPointPos(Vector3 point, ref int insertionPt)
@@ -1048,7 +1625,8 @@ impl SpriteText {
     //     return GetInsertionPointPos(insertionPt);
     // }
     pub fn get_nearest_insertion_point_pos<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, point: Vec3, insertion_pt: &mut i32) -> Vec3 {
-        todo_port!("SpriteText.GetNearestInsertionPointPos")
+        *insertion_pt = this.clone().get_nearest_insertion_point(point);
+        this.clone().get_insertion_point_pos(*insertion_pt)
     }
 
     // public Vector3[] GetVertices()
@@ -1056,7 +1634,7 @@ impl SpriteText {
     //     return mesh.vertices;
     // }
     pub fn get_vertices<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) -> Vec<Vec3> {
-        todo_port!("SpriteText.GetVertices")
+        st(this).mesh.as_ref().expect("NullReferenceException: mesh").vertices.clone()
     }
 
     // public Vector3 GetCenterPoint()
@@ -1064,7 +1642,8 @@ impl SpriteText {
     //     return new Vector3(topLeft.x + 0.5f * (bottomRight.x - topLeft.x), topLeft.y - 0.5f * (topLeft.y - bottomRight.y), offsetZ);
     // }
     pub fn get_center_point<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) -> Vec3 {
-        todo_port!("SpriteText.GetCenterPoint")
+        let s = st(this);
+        Vec3::new(s.top_left.x + 0.5 * (s.bottom_right.x - s.top_left.x), s.top_left.y - 0.5 * (s.top_left.y - s.bottom_right.y), s.offset_z)
     }
 
     // public float GetWidth(string s)
@@ -1076,7 +1655,11 @@ impl SpriteText {
     //     return spriteFont.GetWidth(s) * worldUnitsPerTexel;
     // }
     pub fn get_width<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, s: &str) -> f32 {
-        todo_port!("SpriteText.GetWidth")
+        let st = st(this);
+        match st.sprite_font.clone() {
+            None => 0.0,
+            Some(font) => font.get_width(s) * st.world_units_per_texel,
+        }
     }
 
     // public float GetScreenWidth(string s)
@@ -1097,7 +1680,20 @@ impl SpriteText {
     //     return GetWidth(s) / worldUnitsPerScreenPixel;
     // }
     pub fn get_screen_width<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, s: &str) -> f32 {
-        todo_port!("SpriteText.GetScreenWidth")
+        let st = st(this);
+        if st.sprite_font.is_none() {
+            return 0.0;
+        }
+        let rc = match st.render_camera.clone() {
+            None => return 0.0,
+            Some(c) => c,
+        };
+        let (plane_normal, plane_point) = (rc.base.transform().forward(), rc.base.transform().position());
+        st.screen_size.x = rc.pixel_width() as f32;
+        st.screen_size.y = rc.pixel_height() as f32;
+        let distance_to_point = compat::plane_distance_to_point(plane_normal, plane_point, st.base_class.base.transform().position());
+        st.world_units_per_screen_pixel = compat::v3_distance(rc.screen_to_world_point(Vec3::new(0.0, 1.0, distance_to_point)), rc.screen_to_world_point(Vec3::new(0.0, 0.0, distance_to_point)));
+        SpriteText::get_width(this, s) / st.world_units_per_screen_pixel
     }
 
     // public void SetAnchor(Anchor_Pos a)
@@ -1106,7 +1702,8 @@ impl SpriteText {
     //     LayoutText();
     // }
     pub fn set_anchor<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, a: SpriteText_Anchor_Pos) {
-        todo_port!("SpriteText.SetAnchor")
+        st(this).anchor = a;
+        SpriteText::layout_text(this);
     }
 
     // public void SetAlignment(Alignment_Type a)
@@ -1115,7 +1712,8 @@ impl SpriteText {
     //     LayoutText();
     // }
     pub fn set_alignment<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, a: SpriteText_Alignment_Type) {
-        todo_port!("SpriteText.SetAlignment")
+        st(this).alignment = a;
+        SpriteText::layout_text(this);
     }
 
     // public Vector2 PixelSpaceToUVSpace(Vector2 xy)
@@ -1127,7 +1725,11 @@ impl SpriteText {
     //     return new Vector2(xy.x / pixelsPerUV.x, xy.y / pixelsPerUV.y);
     // }
     pub fn pixel_space_to_uv_space<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, xy: Vec2) -> Vec2 {
-        todo_port!("SpriteText.PixelSpaceToUVSpace")
+        let s = st(this);
+        if s.pixels_per_uv.x == 0.0 || s.pixels_per_uv.y == 0.0 {
+            return Vec2::ZERO;
+        }
+        Vec2::new(xy.x / s.pixels_per_uv.x, xy.y / s.pixels_per_uv.y)
     }
 
     // public Vector2 PixelSpaceToUVSpace(int x, int y)
@@ -1135,7 +1737,7 @@ impl SpriteText {
     //     return PixelSpaceToUVSpace(new Vector2(x, y));
     // }
     pub fn pixel_space_to_uv_space_1<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, x: i32, y: i32) -> Vec2 {
-        todo_port!("SpriteText.PixelSpaceToUVSpace")
+        SpriteText::pixel_space_to_uv_space(this, Vec2::new(x as f32, y as f32))
     }
 
     // public Vector2 PixelCoordToUVCoord(Vector2 xy)
@@ -1147,7 +1749,11 @@ impl SpriteText {
     //     return new Vector2(xy.x / (pixelsPerUV.x - 1f), 1f - xy.y / (pixelsPerUV.y - 1f));
     // }
     pub fn pixel_coord_to_uv_coord<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, xy: Vec2) -> Vec2 {
-        todo_port!("SpriteText.PixelCoordToUVCoord")
+        let s = st(this);
+        if s.pixels_per_uv.x == 0.0 || s.pixels_per_uv.y == 0.0 {
+            return Vec2::ZERO;
+        }
+        Vec2::new(xy.x / (s.pixels_per_uv.x - 1.0), 1.0 - xy.y / (s.pixels_per_uv.y - 1.0))
     }
 
     // public Vector2 PixelCoordToUVCoord(int x, int y)
@@ -1155,7 +1761,7 @@ impl SpriteText {
     //     return PixelCoordToUVCoord(new Vector2(x, y));
     // }
     pub fn pixel_coord_to_uv_coord_1<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, x: i32, y: i32) -> Vec2 {
-        todo_port!("SpriteText.PixelCoordToUVCoord")
+        SpriteText::pixel_coord_to_uv_coord(this, Vec2::new(x as f32, y as f32))
     }
 
     // public static SpriteText CreateInstance(IControl control)
@@ -1194,22 +1800,54 @@ impl SpriteText {
     //     return spriteText;
     // }
     pub fn create_instance(control: Option<Gc<dyn IControl>>) -> Option<Gc<dyn SpriteTextVirtual>> {
-        todo_port!("SpriteText.CreateInstance")
+        let control = control.expect("NullReferenceException: control");
+        let Some(ui) = UIManager::instance() else {
+            crate::warn!("Warning: No UIManager exists in the scene. A UIManager with a default font is required to automatically add text to a control.");
+            return None;
+        };
+        if ui.default_font.is_none() {
+            crate::warn!("Warning: No default font defined.  A UIManager object with a default font is required to automatically add text to a control.");
+            return None;
+        }
+        let control_go = control.clone().game_object().expect("NullReferenceException: control.gameObject");
+        let game_object = crate::engine::scene::GameObject::new("New Game Object");
+        game_object.m().layer = control_go.layer;
+        crate::engine::scene::set_parent(&game_object.transform, control.clone().transform().as_ref(), true);
+        game_object.transform.m().local_position = Vec3::ZERO;
+        game_object.transform.m().local_rotation = crate::engine::Quat::IDENTITY;
+        game_object.m().name = "control_text".to_string();
+        let mesh_renderer = crate::engine::scene::add_component(&game_object, MeshRenderer::empty());
+        // meshRenderer.material = ...: the instance copy of the shared font material.
+        mesh_renderer.m().set_shared_material(ui.default_font_material.clone());
+        let sprite_text = crate::engine::scene::add_component(&game_object, SpriteText::default());
+        sprite_text.m().font = ui.default_font.clone();
+        sprite_text.m().offset_z = control.clone().text_offset_z();
+        UITextBaseVirtual::set_persistent(sprite_text.clone(), control.clone().persistent());
+        UITextBaseVirtual::set_parent(sprite_text.clone(), Some(control.clone()));
+        sprite_text.m().anchor = control.clone().default_text_anchor();
+        sprite_text.m().alignment = control.clone().default_text_alignment();
+        sprite_text.m().pixel_perfect = true;
+        if let Some(asb) = compat::control_as_auto_sprite_control_base(&control) {
+            let cam = compat::sr(&asb).render_camera.clone();
+            UITextBaseVirtual::set_camera_1(sprite_text.clone(), cam);
+        }
+        UITextBaseVirtual::start(sprite_text.clone());
+        Some(sprite_text as Gc<dyn SpriteTextVirtual>)
     }
 
     // => plainText
     pub fn plain_text<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) -> String {
-        todo_port!("SpriteText.PlainText.get")
+        st(this).plain_text.clone()
     }
 
     // => displayString
     pub fn display_string<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) -> String {
-        todo_port!("SpriteText.DisplayString.get")
+        st(this).display_string.clone()
     }
 
     // => totalWidth
     pub fn total_width<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("SpriteText.TotalWidth.get")
+        st(this).total_width
     }
 
     // get
@@ -1226,7 +1864,17 @@ impl SpriteText {
     //     return totalWidth / worldUnitsPerScreenPixel;
     // }
     pub fn total_screen_width<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("SpriteText.TotalScreenWidth.get")
+        let s = st(this);
+        let rc = match s.render_camera.clone() {
+            None => return 0.0,
+            Some(c) => c,
+        };
+        let (plane_normal, plane_point) = (rc.base.transform().forward(), rc.base.transform().position());
+        s.screen_size.x = rc.pixel_width() as f32;
+        s.screen_size.y = rc.pixel_height() as f32;
+        let distance_to_point = compat::plane_distance_to_point(plane_normal, plane_point, s.base_class.base.transform().position());
+        s.world_units_per_screen_pixel = compat::v3_distance(rc.screen_to_world_point(Vec3::new(0.0, 1.0, distance_to_point)), rc.screen_to_world_point(Vec3::new(0.0, 0.0, distance_to_point)));
+        s.total_width / s.world_units_per_screen_pixel
     }
 
     // get
@@ -1235,7 +1883,9 @@ impl SpriteText {
     //     return new Vector2(vector.x / worldUnitsPerScreenPixel, vector.y / worldUnitsPerScreenPixel);
     // }
     pub fn pixel_size<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) -> Vec2 {
-        todo_port!("SpriteText.PixelSize.get")
+        let s = st(this);
+        let vector = Vec2::new(s.bottom_right.x - s.top_left.x, s.top_left.y - s.bottom_right.y);
+        Vec2::new(vector.x / s.world_units_per_screen_pixel, vector.y / s.world_units_per_screen_pixel)
     }
 
     // get
@@ -1243,7 +1893,7 @@ impl SpriteText {
     //     return characterSpacing;
     // }
     pub fn character_spacing<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("SpriteText.CharacterSpacing.get")
+        st(this).character_spacing
     }
 
     // set
@@ -1252,7 +1902,8 @@ impl SpriteText {
     //     LayoutText();
     // }
     pub fn set_character_spacing<__T: SpriteTextVirtual + ?Sized>(this: &Gc<__T>, value: f32) {
-        todo_port!("SpriteText.CharacterSpacing.set")
+        st(this).character_spacing = value;
+        SpriteText::layout_text(this);
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -1349,7 +2000,20 @@ pub trait SpriteTextVirtual: std::any::Any + UITextBaseVirtual {
     //     }
     // }
     fn awake(self: Gc<Self>) {
-        todo_port!("SpriteText.Awake")
+        let this = &self;
+        let s = st(this);
+        if !s.m_awake {
+            s.m_awake = true;
+            if s.base_class.base.game_object().name.ends_with("(Clone)") {
+                s.is_clone = true;
+            }
+            s.mesh_filter = s.base_class.base.game_object().get_component::<MeshFilter>();
+            s.mesh_renderer = s.base_class.base.game_object().get_component::<MeshRenderer>();
+            let mf = s.mesh_filter.clone().expect("NullReferenceException: meshFilter");
+            s.old_mesh = mf.shared_mesh();
+            mf.set_shared_mesh(None);
+            this.clone().init();
+        }
     }
 
     // protected virtual void Init()
@@ -1411,7 +2075,49 @@ pub trait SpriteTextVirtual: std::any::Any + UITextBaseVirtual {
     //     tabSpaces = stringBuilder.ToString();
     // }
     fn init(self: Gc<Self>) {
-        todo_port!("SpriteText.Init")
+        let this = &self;
+        let s = st(this);
+        s.screen_placer = s.base_class.base.game_object().get_component::<EZScreenPlacement>();
+        if let Some(sp) = s.screen_placer.clone() {
+            sp.set_camera_1(s.render_camera.clone());
+        }
+        if s.font.is_none() && UIManager::exists() {
+            s.font = UIManager::instance().expect("NullReferenceException: UIManager.instance").default_font.clone();
+        }
+        let mr = s.mesh_renderer.clone().expect("NullReferenceException: meshRenderer");
+        if mr.shared_material().is_none() && UIManager::exists() {
+            mr.m().set_shared_material(UIManager::instance().expect("NullReferenceException: UIManager.instance").default_font_material.clone());
+            if let Some(mat) = mr.shared_material() {
+                s.texture = mat.main_texture();
+            }
+        } else if let Some(mat) = mr.shared_material() {
+            s.texture = mat.main_texture();
+        }
+        if s.texture.is_none() && crate::engine::application::is_playing() {
+            crate::warn!("Text on GameObject \"{}\" has not been assigned either a texture or a material.", s.base_class.base.game_object().name);
+        }
+        if let Some(font) = s.font.clone() {
+            s.sprite_font = FontStore::get_font(Some(font.clone()));
+            if s.sprite_font.is_none() {
+                crate::warn!("Warning: {} was unable to load font \"{}\"!", s.base_class.base.game_object().name, font.name);
+            }
+        } else if crate::engine::application::is_playing() {
+            crate::warn!("Warning: {} currently has no font assigned.", s.base_class.base.game_object().name);
+        }
+        if s.mesh.is_none() {
+            SpriteText::create_mesh(this);
+        }
+        if s.base_class.persistent {
+            this.clone().set_persistent(true);
+        }
+        if s.texture.is_some() {
+            SpriteText::set_pixel_to_uv_1(this, s.texture.clone());
+        }
+        let mut string_builder = String::new();
+        for _i in 0..s.tab_size {
+            string_builder.push(' ');
+        }
+        s.tab_spaces = string_builder;
     }
 
     // protected virtual void DoSingleLineTruncation()
@@ -1450,7 +2156,38 @@ pub trait SpriteTextVirtual: std::any::Any + UITextBaseVirtual {
     //     }
     // }
     fn do_single_line_truncation(self: Gc<Self>) {
-        todo_port!("SpriteText.DoSingleLineTruncation")
+        let this = &self;
+        let s = st(this);
+        let display_sb = compat::sb_field(&mut s.display_sb);
+        let ds: Vec<char> = s.display_string.chars().collect();
+        let num = compat::index_of_char(&ds, '\n', 0);
+        if num >= 0 {
+            compat::sb_remove(&display_sb, num, compat::sb_len(&display_sb) - num);
+            compat::sb_append_str(&display_sb, "...");
+        }
+        if s.max_width > 0.0 {
+            let font = s.sprite_font.clone().expect("NullReferenceException: spriteFont");
+            let mut num2 = font.get_width_5(Some(display_sb.clone()), 0, compat::sb_len(&display_sb) - 1, s.character_spacing) * s.world_units_per_texel;
+            let num3 = if !s.max_width_in_pixels { s.max_width } else { s.max_width * s.world_units_per_screen_pixel };
+            if num2 > num3 {
+                let mut num4 = 0;
+                let num5 = font.get_width_1("...", s.character_spacing) * s.world_units_per_texel;
+                loop {
+                    num4 += 1;
+                    num2 = font.get_width_5(Some(display_sb.clone()), 0, compat::sb_len(&display_sb) - 1 - num4, s.character_spacing) * s.world_units_per_texel;
+                    if !(num2 + num5 > num3 && num2 != 0.0) { break; }
+                }
+                num4 = compat::clamp_i(num4, 0, compat::sb_len(&display_sb));
+                compat::sb_remove(&display_sb, compat::sb_len(&display_sb) - num4, num4);
+                compat::sb_append_str(&display_sb, "...");
+            }
+        }
+        if s.password {
+            let mask = s.masking_character.chars().next().expect("IndexOutOfRangeException: maskingCharacter[0]");
+            for i in 0..compat::sb_len(&display_sb) {
+                compat::sb_set_char_at(&display_sb, i, mask);
+            }
+        }
     }
 
     // protected virtual void Layout_Single_Line()
@@ -1481,7 +2218,31 @@ pub trait SpriteTextVirtual: std::any::Any + UITextBaseVirtual {
     //     }
     // }
     fn layout_single_line(self: Gc<Self>) {
-        todo_port!("SpriteText.Layout_Single_Line")
+        let this = &self;
+        let s = st(this);
+        let font = match s.sprite_font.clone() {
+            None => return,
+            Some(f) => f,
+        };
+        let mut zero = Vec3::ZERO;
+        let num = font.pixel_size() as f32 * s.world_units_per_texel;
+        // displayString.Length != 1 ? x : x -- both branches are the same call.
+        s.total_width = font.get_width_1(&s.display_string, s.character_spacing) * s.world_units_per_texel;
+        let num2 = s.total_width;
+        s.top_left = SpriteText::get_start_pos_single_line(this, num, num2);
+        zero = s.top_left;
+        s.bottom_right = Vec3::new(s.top_left.x + num2, s.top_left.y - num, 0.0);
+        let ds = s.display_string.clone();
+        SpriteText::layout_line(this, zero, &ds, 0);
+        let dl = ds.chars().count() as i32;
+        if dl < s.capacity {
+            for i in dl as usize..s.capacity as usize {
+                s.vertices[i * 4] = Vec3::ZERO;
+                s.vertices[i * 4 + 1] = Vec3::ZERO;
+                s.vertices[i * 4 + 2] = Vec3::ZERO;
+                s.vertices[i * 4 + 3] = Vec3::ZERO;
+            }
+        }
     }
 
     // protected virtual void Layout_Multiline(string[] lines)
@@ -1592,7 +2353,103 @@ pub trait SpriteTextVirtual: std::any::Any + UITextBaseVirtual {
     //     }
     // }
     fn layout_multiline(self: Gc<Self>, lines: &mut Vec<String>) {
-        todo_port!("SpriteText.Layout_Multiline")
+        let this = &self;
+        let s = st(this);
+        let font = s.sprite_font.clone().expect("NullReferenceException: spriteFont");
+        let mut array = vec![0.0f32; lines.len()];
+        let mut num = 0.0f32;
+        let mut vector = Vec3::ZERO;
+        let mut num2: i32 = 0;
+        let num3 = s.line_space_size - s.character_size;
+        let num4 = s.character_size * lines.len() as f32 + num3 * (lines.len() as f32 - 1.0);
+        for i in 0..lines.len() {
+            array[i] = font.get_width_1(&lines[i], s.character_spacing) * s.world_units_per_texel;
+            if num < array[i] {
+                num = array[i];
+            }
+        }
+        s.total_width = num;
+        match s.anchor {
+            SpriteText_Anchor_Pos::Upper_Left => {
+                s.top_left = Vec3::new(0.0, 0.0, s.offset_z);
+                vector = s.top_left;
+                s.bottom_right = Vec3::new(num, 0.0 - num4, s.offset_z);
+            }
+            SpriteText_Anchor_Pos::Upper_Center => {
+                s.top_left = Vec3::new(num * -0.5, 0.0, s.offset_z);
+                vector = s.top_left;
+                s.bottom_right = Vec3::new(num * 0.5, 0.0 - num4, s.offset_z);
+            }
+            SpriteText_Anchor_Pos::Upper_Right => {
+                s.top_left = Vec3::new(0.0 - num, 0.0, s.offset_z);
+                vector = s.top_left;
+                s.bottom_right = Vec3::new(0.0, 0.0 - num4, s.offset_z);
+            }
+            SpriteText_Anchor_Pos::Middle_Left => {
+                s.top_left = Vec3::new(0.0, num4 * 0.5, s.offset_z);
+                vector = s.top_left;
+                s.bottom_right = Vec3::new(num, num4 * -0.5, s.offset_z);
+            }
+            SpriteText_Anchor_Pos::Middle_Center => {
+                s.top_left = Vec3::new(num * -0.5, num4 * 0.5, s.offset_z);
+                vector = s.top_left;
+                s.bottom_right = Vec3::new(num * 0.5, num4 * -0.5, s.offset_z);
+            }
+            SpriteText_Anchor_Pos::Middle_Right => {
+                s.top_left = Vec3::new(0.0 - num, num4 * 0.5, s.offset_z);
+                vector = s.top_left;
+                s.bottom_right = Vec3::new(0.0, num4 * -0.5, s.offset_z);
+            }
+            SpriteText_Anchor_Pos::Lower_Left => {
+                s.top_left = Vec3::new(0.0, num4, s.offset_z);
+                vector = s.top_left;
+                s.bottom_right = Vec3::new(num, 0.0, s.offset_z);
+            }
+            SpriteText_Anchor_Pos::Lower_Center => {
+                s.top_left = Vec3::new(num * -0.5, num4, s.offset_z);
+                vector = s.top_left;
+                s.bottom_right = Vec3::new(num * 0.5, 0.0, s.offset_z);
+            }
+            SpriteText_Anchor_Pos::Lower_Right => {
+                s.top_left = Vec3::new(0.0 - num, num4, s.offset_z);
+                vector = s.top_left;
+                s.bottom_right = Vec3::new(0.0, 0.0, s.offset_z);
+            }
+        }
+        match s.alignment {
+            SpriteText_Alignment_Type::Left => {
+                for k in 0..lines.len() {
+                    SpriteText::layout_line(this, vector, &lines[k], num2);
+                    num2 += lines[k].chars().count() as i32 + 1;
+                    SpriteText::zero_quad(this, num2 - 1);
+                    vector.y -= s.line_space_size;
+                }
+            }
+            SpriteText_Alignment_Type::Center => {
+                for l in 0..lines.len() {
+                    SpriteText::layout_line(this, vector + Vec3::X * 0.5 * (num - array[l]), &lines[l], num2);
+                    num2 += lines[l].chars().count() as i32 + 1;
+                    SpriteText::zero_quad(this, num2 - 1);
+                    vector.y -= s.line_space_size;
+                }
+            }
+            SpriteText_Alignment_Type::Right => {
+                for j in 0..lines.len() {
+                    SpriteText::layout_line(this, vector + Vec3::X * (num - array[j]), &lines[j], num2);
+                    num2 += lines[j].chars().count() as i32 + 1;
+                    SpriteText::zero_quad(this, num2 - 1);
+                    vector.y -= s.line_space_size;
+                }
+            }
+        }
+        if num2 < s.capacity {
+            for m in num2 as usize..s.capacity as usize {
+                s.vertices[m * 4] = Vec3::ZERO;
+                s.vertices[m * 4 + 1] = Vec3::ZERO;
+                s.vertices[m * 4 + 2] = Vec3::ZERO;
+                s.vertices[m * 4 + 3] = Vec3::ZERO;
+            }
+        }
     }
 
     // protected virtual void OnDisable()
@@ -1604,7 +2461,13 @@ pub trait SpriteTextVirtual: std::any::Any + UITextBaseVirtual {
     //     }
     // }
     fn on_disable(self: Gc<Self>) {
-        todo_port!("SpriteText.OnDisable")
+        let this = &self;
+        let s = st(this);
+        if crate::engine::application::is_playing() && EZAnimator::exists() {
+            let anim = EZAnimator::instance().expect("NullReferenceException: EZAnimator.instance");
+            anim.stop(Some(s.base_class.base.game_object().into_any()));
+            anim.stop(Some(SpriteTextVirtual::into_any_rc(this.clone())));
+        }
     }
 
     // public virtual void OnDestroy()
@@ -1612,7 +2475,8 @@ pub trait SpriteTextVirtual: std::any::Any + UITextBaseVirtual {
     //     Delete();
     // }
     fn on_destroy(self: Gc<Self>) {
-        todo_port!("SpriteText.OnDestroy")
+        let this = &self;
+        SpriteText::delete(this);
     }
 
     // public virtual void Copy(SpriteText s)
@@ -1647,7 +2511,38 @@ pub trait SpriteTextVirtual: std::any::Any + UITextBaseVirtual {
     //     Hide(m_hidden);
     // }
     fn copy_1(self: Gc<Self>, s: Option<Gc<dyn SpriteTextVirtual>>) {
-        todo_port!("SpriteText.Copy")
+        let this = &self;
+        let me = st(this);
+        let s = st(&s.expect("NullReferenceException: SpriteText.Copy(null)"));
+        me.offset_z = s.offset_z;
+        me.character_size = s.character_size;
+        me.line_spacing = s.line_spacing;
+        me.line_space_size = s.line_space_size;
+        me.anchor = s.anchor;
+        me.alignment = s.alignment;
+        me.tab_size = s.tab_size;
+        me.multiline = s.multiline;
+        me.max_width = s.max_width;
+        me.remove_unsupported_characters = s.remove_unsupported_characters;
+        me.parse_color_tags = s.parse_color_tags;
+        me.password = s.password;
+        me.masking_character = s.masking_character.clone();
+        me.ignore_clipping = s.ignore_clipping;
+        me.texture = s.texture.clone();
+        SpriteText::set_pixel_to_uv_1(this, me.texture.clone());
+        me.font = s.font.clone();
+        me.sprite_font = FontStore::get_font(me.font.clone());
+        me.line_space_size = me.line_spacing * me.sprite_font.as_ref().expect("NullReferenceException: spriteFont").line_height() as f32 * me.world_units_per_texel;
+        me.color = s.color;
+        me.text = s.text.clone();
+        me.pixel_perfect = s.pixel_perfect;
+        me.dynamic_length = s.dynamic_length;
+        UITextBaseVirtual::set_camera_1(this.clone(), s.render_camera.clone());
+        let t = me.text.clone();
+        UITextBaseVirtual::set_text(this.clone(), t);
+        me.hide_at_start = s.hide_at_start;
+        me.m_hidden = s.m_hidden;
+        UITextBaseVirtual::hide(this.clone(), me.m_hidden);
     }
 
     // public virtual void DoMirror()
@@ -1676,7 +2571,9 @@ pub trait SpriteTextVirtual: std::any::Any + UITextBaseVirtual {
     //     }
     // }
     fn do_mirror(self: Gc<Self>) {
-        todo_port!("SpriteText.DoMirror")
+        // PORT: the whole C# body sits inside `if (!Application.isPlaying)`, which is the Unity editor only;
+        // in the player it does nothing, so nothing is ported here.
+        let _ = self;
     }
 
     // public virtual void OnDrawGizmosSelected()
@@ -1684,7 +2581,8 @@ pub trait SpriteTextVirtual: std::any::Any + UITextBaseVirtual {
     //     DoMirror();
     // }
     fn on_draw_gizmos_selected(self: Gc<Self>) {
-        todo_port!("SpriteText.OnDrawGizmosSelected")
+        let this = &self;
+        this.clone().do_mirror();
     }
 
     // public virtual void OnDrawGizmos()
@@ -1692,7 +2590,8 @@ pub trait SpriteTextVirtual: std::any::Any + UITextBaseVirtual {
     //     DoMirror();
     // }
     fn on_draw_gizmos(self: Gc<Self>) {
-        todo_port!("SpriteText.OnDrawGizmos")
+        let this = &self;
+        this.clone().do_mirror();
     }
 }
 
@@ -1712,7 +2611,8 @@ impl UITextBaseVirtual for SpriteText {
     //     return color;
     // }
     fn color(self: Gc<Self>) -> Vec4 {
-        todo_port!("SpriteText.Color.get")
+        let this = &self;
+        this.color
     }
 
     // set
@@ -1720,7 +2620,8 @@ impl UITextBaseVirtual for SpriteText {
     //     SetColor(value);
     // }
     fn set_color_1(self: Gc<Self>, value: Vec4) {
-        todo_port!("SpriteText.Color.set")
+        let this = &self;
+        UITextBaseVirtual::set_color(this.clone(), value);
     }
 
     // get
@@ -1728,7 +2629,7 @@ impl UITextBaseVirtual for SpriteText {
     //     return offsetZ;
     // }
     fn z_offset(self: Gc<Self>) -> f32 {
-        todo_port!("SpriteText.ZOffset.get")
+        st(&self).offset_z
     }
 
     // set
@@ -1737,12 +2638,13 @@ impl UITextBaseVirtual for SpriteText {
     //     UpdateMesh();
     // }
     fn set_z_offset(self: Gc<Self>, value: f32) {
-        todo_port!("SpriteText.ZOffset.set")
+        st(&self).offset_z = value;
+        SpriteText::update_mesh(&self);
     }
 
     // => maxWidth > 0f
     fn is_width_limited(self: Gc<Self>) -> bool {
-        todo_port!("SpriteText.IsWidthLimited.get")
+        st(&self).max_width > 0.0
     }
 
     // get
@@ -1750,7 +2652,7 @@ impl UITextBaseVirtual for SpriteText {
     //     return maxWidth;
     // }
     fn max_width(self: Gc<Self>) -> f32 {
-        todo_port!("SpriteText.MaxWidth.get")
+        st(&self).max_width
     }
 
     // set
@@ -1762,7 +2664,11 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn set_max_width(self: Gc<Self>, value: f32) {
-        todo_port!("SpriteText.MaxWidth.set")
+        let s = st(&self);
+        if s.max_width != value {
+            s.max_width = value;
+            SpriteText::update_mesh(&self);
+        }
     }
 
     // get
@@ -1770,7 +2676,7 @@ impl UITextBaseVirtual for SpriteText {
     //     return maskingCharacter;
     // }
     fn masking_character(self: Gc<Self>) -> String {
-        todo_port!("SpriteText.MaskingCharacter.get")
+        st(&self).masking_character.clone()
     }
 
     // set
@@ -1782,7 +2688,11 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn set_masking_character(self: Gc<Self>, value: String) {
-        todo_port!("SpriteText.MaskingCharacter.set")
+        let s = st(&self);
+        if s.masking_character != value {
+            s.masking_character = value;
+            { let t = st(&self).text.clone(); UITextBaseVirtual::set_text(self.clone(), t); }
+        }
     }
 
     // get
@@ -1790,7 +2700,7 @@ impl UITextBaseVirtual for SpriteText {
     //     return multiline;
     // }
     fn multiline(self: Gc<Self>) -> bool {
-        todo_port!("SpriteText.Multiline.get")
+        st(&self).multiline
     }
 
     // set
@@ -1802,7 +2712,11 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn set_multiline(self: Gc<Self>, value: bool) {
-        todo_port!("SpriteText.Multiline.set")
+        let s = st(&self);
+        if s.multiline != value {
+            s.multiline = value;
+            { let t = st(&self).text.clone(); UITextBaseVirtual::set_text(self.clone(), t); }
+        }
     }
 
     // get
@@ -1810,7 +2724,7 @@ impl UITextBaseVirtual for SpriteText {
     //     return removeUnsupportedCharacters;
     // }
     fn remove_unsupported_characters(self: Gc<Self>) -> bool {
-        todo_port!("SpriteText.RemoveUnsupportedCharacters.get")
+        st(&self).remove_unsupported_characters
     }
 
     // set
@@ -1822,7 +2736,11 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn set_remove_unsupported_characters(self: Gc<Self>, value: bool) {
-        todo_port!("SpriteText.RemoveUnsupportedCharacters.set")
+        let s = st(&self);
+        if s.remove_unsupported_characters != value {
+            s.remove_unsupported_characters = value;
+            { let t = st(&self).text.clone(); UITextBaseVirtual::set_text(self.clone(), t); }
+        }
     }
 
     // get
@@ -1830,7 +2748,7 @@ impl UITextBaseVirtual for SpriteText {
     //     return parseColorTags;
     // }
     fn parse_tags(self: Gc<Self>) -> bool {
-        todo_port!("SpriteText.ParseTags.get")
+        st(&self).parse_color_tags
     }
 
     // set
@@ -1842,7 +2760,11 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn set_parse_tags(self: Gc<Self>, value: bool) {
-        todo_port!("SpriteText.ParseTags.set")
+        let s = st(&self);
+        if s.parse_color_tags != value {
+            s.parse_color_tags = value;
+            { let t = st(&self).text.clone(); UITextBaseVirtual::set_text(self.clone(), t); }
+        }
     }
 
     // get
@@ -1850,7 +2772,8 @@ impl UITextBaseVirtual for SpriteText {
     //     return renderCamera;
     // }
     fn render_camera(self: Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("SpriteText.RenderCamera.get")
+        let this = &self;
+        this.render_camera.clone()
     }
 
     // set
@@ -1859,7 +2782,9 @@ impl UITextBaseVirtual for SpriteText {
     //     SetCamera(value);
     // }
     fn set_render_camera(self: Gc<Self>, value: Option<Gc<Camera>>) {
-        todo_port!("SpriteText.RenderCamera.set")
+        let this = &self;
+        st(this).render_camera = value.clone();
+        UITextBaseVirtual::set_camera_1(this.clone(), value);
     }
 
     // get
@@ -1867,7 +2792,8 @@ impl UITextBaseVirtual for SpriteText {
     //     return persistent;
     // }
     fn persistent(self: Gc<Self>) -> bool {
-        todo_port!("SpriteText.Persistent.get")
+        let this = &self;
+        st(this).base_class.persistent
     }
 
     // set
@@ -1880,7 +2806,13 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn set_persistent(self: Gc<Self>, value: bool) {
-        todo_port!("SpriteText.Persistent.set")
+        let this = &self;
+        let s = st(this);
+        if value {
+            crate::engine::assets::dont_destroy_on_load(&s.base_class.base.game_object());
+            compat::dont_destroy_mesh_asset(&s.mesh);
+            s.base_class.persistent = value;
+        }
     }
 
     // get
@@ -1888,7 +2820,8 @@ impl UITextBaseVirtual for SpriteText {
     //     return text;
     // }
     fn text(self: Gc<Self>) -> String {
-        todo_port!("SpriteText.Text.get")
+        let this = &self;
+        this.text.clone()
     }
 
     // set
@@ -1916,7 +2849,24 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn set_text(self: Gc<Self>, value: String) {
-        todo_port!("SpriteText.Text.set")
+        let this = &self;
+        let s = st(this);
+        if !s.m_awake {
+            SpriteTextVirtual::awake(this.clone());
+        }
+        if let Some(font) = s.sprite_font.clone() {
+            if !s.m_started {
+                UITextBaseVirtual::start(this.clone());
+            }
+            s.string_content_changed = true;
+            if s.remove_unsupported_characters {
+                let v = font.remove_unsupported_characters(&value);
+                SpriteText::process_string(this, &v);
+            } else {
+                SpriteText::process_string(this, &value);
+            }
+            SpriteText::update_mesh(this);
+        }
     }
 
     // get
@@ -1924,7 +2874,8 @@ impl UITextBaseVirtual for SpriteText {
     //     return clippingRect;
     // }
     fn clipping_rect(self: Gc<Self>) -> Rect3D {
-        todo_port!("SpriteText.ClippingRect.get")
+        let this = &self;
+        this.clipping_rect.clone()
     }
 
     // set
@@ -1938,7 +2889,14 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn set_clipping_rect(self: Gc<Self>, value: Rect3D) {
-        todo_port!("SpriteText.ClippingRect.set")
+        let this = &self;
+        let s = st(this);
+        if !s.ignore_clipping {
+            s.clipping_rect = value;
+            s.clipped = true;
+            s.update_clipping = true;
+            SpriteText::update_mesh(this);
+        }
     }
 
     // get
@@ -1946,7 +2904,8 @@ impl UITextBaseVirtual for SpriteText {
     //     return clipped;
     // }
     fn clipped(self: Gc<Self>) -> bool {
-        todo_port!("SpriteText.Clipped.get")
+        let this = &self;
+        this.clipped
     }
 
     // set
@@ -1966,7 +2925,17 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn set_clipped(self: Gc<Self>, value: bool) {
-        todo_port!("SpriteText.Clipped.set")
+        let this = &self;
+        let s = st(this);
+        if !s.ignore_clipping {
+            if value && !s.clipped {
+                s.clipped = true;
+                s.update_clipping = true;
+                SpriteText::update_mesh(this);
+            } else if s.clipped {
+                UITextBaseVirtual::unclip(this.clone());
+            }
+        }
     }
 
     // get
@@ -1978,22 +2947,30 @@ impl UITextBaseVirtual for SpriteText {
     //     return 0f;
     // }
     fn base_height(self: Gc<Self>) -> f32 {
-        todo_port!("SpriteText.BaseHeight.get")
+        let this = &self;
+        let s = st(this);
+        if let Some(font) = s.sprite_font.clone() {
+            return font.base_height() as f32 * s.world_units_per_texel;
+        }
+        0.0
     }
 
     // => lineSpaceSize
     fn line_span(self: Gc<Self>) -> f32 {
-        todo_port!("SpriteText.LineSpan.get")
+        let this = &self;
+        this.line_space_size
     }
 
     // => topLeft
     fn top_left(self: Gc<Self>) -> Vec3 {
-        todo_port!("SpriteText.TopLeft.get")
+        let this = &self;
+        this.top_left
     }
 
     // => bottomRight
     fn bottom_right(self: Gc<Self>) -> Vec3 {
-        todo_port!("SpriteText.BottomRight.get")
+        let this = &self;
+        this.bottom_right
     }
 
     // get
@@ -2005,7 +2982,11 @@ impl UITextBaseVirtual for SpriteText {
     //     return unclippedTL;
     // }
     fn unclipped_top_left(self: Gc<Self>) -> Vec3 {
-        todo_port!("SpriteText.UnclippedTopLeft.get")
+        let this = &self;
+        if !this.m_started {
+            UITextBaseVirtual::start(this.clone());
+        }
+        this.unclipped_tl
     }
 
     // get
@@ -2017,7 +2998,11 @@ impl UITextBaseVirtual for SpriteText {
     //     return unclippedBR;
     // }
     fn unclipped_bottom_right(self: Gc<Self>) -> Vec3 {
-        todo_port!("SpriteText.UnclippedBottomRight.get")
+        let this = &self;
+        if !this.m_started {
+            UITextBaseVirtual::start(this.clone());
+        }
+        this.unclipped_br
     }
 
     // get
@@ -2025,7 +3010,7 @@ impl UITextBaseVirtual for SpriteText {
     //     return password;
     // }
     fn password(self: Gc<Self>) -> bool {
-        todo_port!("SpriteText.Password.get")
+        st(&self).password
     }
 
     // set
@@ -2034,7 +3019,9 @@ impl UITextBaseVirtual for SpriteText {
     //     Text = Text;
     // }
     fn set_password(self: Gc<Self>, value: bool) {
-        todo_port!("SpriteText.Password.set")
+        st(&self).password = value;
+        let t = UITextBaseVirtual::text(self.clone());
+        UITextBaseVirtual::set_text(self.clone(), t);
     }
 
     // get
@@ -2042,7 +3029,8 @@ impl UITextBaseVirtual for SpriteText {
     //     return anchor;
     // }
     fn anchor(self: Gc<Self>) -> SpriteText_Anchor_Pos {
-        todo_port!("SpriteText.Anchor.get")
+        let this = &self;
+        this.anchor
     }
 
     // set
@@ -2050,7 +3038,7 @@ impl UITextBaseVirtual for SpriteText {
     //     SetAnchor(value);
     // }
     fn set_anchor(self: Gc<Self>, value: SpriteText_Anchor_Pos) {
-        todo_port!("SpriteText.Anchor.set")
+        SpriteText::set_anchor(&self, value);
     }
 
     // get
@@ -2058,7 +3046,8 @@ impl UITextBaseVirtual for SpriteText {
     //     return parentControl;
     // }
     fn parent(self: Gc<Self>) -> Option<Gc<dyn IControl>> {
-        todo_port!("SpriteText.Parent.get")
+        let this = &self;
+        st(this).base_class.parent_control.clone()
     }
 
     // set
@@ -2066,7 +3055,8 @@ impl UITextBaseVirtual for SpriteText {
     //     parentControl = value;
     // }
     fn set_parent(self: Gc<Self>, value: Option<Gc<dyn IControl>>) {
-        todo_port!("SpriteText.Parent.set")
+        let this = &self;
+        st(this).base_class.parent_control = value;
     }
 
     // public override void Start()
@@ -2098,7 +3088,28 @@ impl UITextBaseVirtual for SpriteText {
     //     UpdateMesh();
     // }
     fn start(self: Gc<Self>) {
-        todo_port!("SpriteText.Start")
+        let this = &self;
+        let s = st(this);
+        if s.m_started {
+            return;
+        }
+        s.m_started = true;
+        if !s.is_clone && crate::engine::application::is_playing() {
+            compat::destroy_mesh_asset(&s.old_mesh);
+            s.old_mesh = None;
+        }
+        if s.render_camera.as_ref().map_or(true, |c| c.base.is_destroyed()) {
+            if UIManager::exists() && UIManager::instance().expect("NullReferenceException: UIManager.instance").ui_cameras.len() > 0 {
+                s.render_camera = UIManager::instance().unwrap().ui_cameras[0].clone().expect("NullReferenceException: uiCameras[0]").camera.clone();
+            } else {
+                s.render_camera = Camera::main();
+            }
+        }
+        UITextBaseVirtual::set_camera_1(this.clone(), s.render_camera.clone());
+        let t = s.text.clone();
+        SpriteText::process_string(this, &t);
+        s.update_colors = true;
+        SpriteText::update_mesh(this);
     }
 
     // public override int PlainIndexToDisplayIndex(int plainCharIndex)
@@ -2111,7 +3122,15 @@ impl UITextBaseVirtual for SpriteText {
     //     return num;
     // }
     fn plain_index_to_display_index(self: Gc<Self>, plain_char_index: i32) -> i32 {
-        todo_port!("SpriteText.PlainIndexToDisplayIndex")
+        let this = &self;
+        let s = st(this);
+        let mut num = plain_char_index;
+        let mut i = 0;
+        while i < s.new_line_inserts.len() && s.new_line_inserts[i].index <= plain_char_index {
+            num += s.new_line_inserts[i].char_delta;
+            i += 1;
+        }
+        num
     }
 
     // public override int DisplayIndexToPlainIndex(int dispCharIndex)
@@ -2124,7 +3143,15 @@ impl UITextBaseVirtual for SpriteText {
     //     return num;
     // }
     fn display_index_to_plain_index(self: Gc<Self>, disp_char_index: i32) -> i32 {
-        todo_port!("SpriteText.DisplayIndexToPlainIndex")
+        let this = &self;
+        let s = st(this);
+        let mut num = disp_char_index;
+        let mut i = 0;
+        while i < s.new_line_inserts.len() && s.new_line_inserts[i].index <= disp_char_index {
+            num -= s.new_line_inserts[i].char_delta;
+            i += 1;
+        }
+        num
     }
 
     // public override void Unclip()
@@ -2137,7 +3164,13 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn unclip(self: Gc<Self>) {
-        todo_port!("SpriteText.Unclip")
+        let this = &self;
+        let s = st(this);
+        if !s.ignore_clipping {
+            s.clipped = false;
+            s.update_clipping = true;
+            SpriteText::update_mesh(this);
+        }
     }
 
     // public override void Copy(IUIText text)
@@ -2148,7 +3181,18 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn copy(self: Gc<Self>, text: Option<Gc<dyn IUIText>>) {
-        todo_port!("SpriteText.Copy")
+        // if (text is SpriteText) Copy((SpriteText)text);  (SpriteText or its subclass GHSpriteText)
+        let Some(text) = text else { return };
+        let s: Option<Gc<dyn SpriteTextVirtual>> = if let Some(g) = compat::uitext_as::<SpriteText>(&text) {
+            Some(g)
+        } else if let Some(g) = compat::uitext_as::<GHSpriteText>(&text) {
+            Some(g)
+        } else {
+            None
+        };
+        if let Some(s) = s {
+            SpriteTextVirtual::copy_1(self, Some(s));
+        }
     }
 
     // public override void SetColor(Color c)
@@ -2158,7 +3202,12 @@ impl UITextBaseVirtual for SpriteText {
     //     Text = text;
     // }
     fn set_color(self: Gc<Self>, c: Vec4) {
-        todo_port!("SpriteText.SetColor")
+        let this = &self;
+        let s = st(this);
+        s.color = c;
+        s.update_colors = true;
+        let t = s.text.clone();
+        UITextBaseVirtual::set_text(this.clone(), t);
     }
 
     // public override void UpdateCamera()
@@ -2166,7 +3215,8 @@ impl UITextBaseVirtual for SpriteText {
     //     SetCamera(renderCamera);
     // }
     fn update_camera(self: Gc<Self>) {
-        todo_port!("SpriteText.UpdateCamera")
+        let this = &self;
+        UITextBaseVirtual::set_camera_1(this.clone(), this.render_camera.clone());
     }
 
     // public override void SetCamera()
@@ -2174,7 +3224,8 @@ impl UITextBaseVirtual for SpriteText {
     //     SetCamera(renderCamera);
     // }
     fn set_camera(self: Gc<Self>) {
-        todo_port!("SpriteText.SetCamera")
+        let this = &self;
+        UITextBaseVirtual::set_camera_1(this.clone(), this.render_camera.clone());
     }
 
     // public override void SetCamera(Camera c)
@@ -2221,7 +3272,42 @@ impl UITextBaseVirtual for SpriteText {
     //     }
     // }
     fn set_camera_1(self: Gc<Self>, c: Option<Gc<Camera>>) {
-        todo_port!("SpriteText.SetCamera")
+        let this = &self;
+        let s = st(this);
+        // c == null: Unity null, true for a destroyed camera too.
+        let c = match c {
+            Some(c) if s.m_started && !c.base.is_destroyed() => c,
+            _ => return,
+        };
+        // Plane plane = new Plane(c.transform.forward, c.transform.position);
+        let (plane_normal, plane_point) = (c.base.transform().forward(), c.base.transform().position());
+        if !crate::engine::application::is_playing() {
+            if (s.screen_size.x == 0.0 || s.render_camera.as_ref().map_or(true, |rc| !Gc::ptr_eq(rc, &c))) && c.pixel_height() > 100 {
+                s.screen_size.x = c.pixel_width() as f32;
+                s.screen_size.y = c.pixel_height() as f32;
+            }
+            if s.screen_size.x != 0.0 {
+                s.render_camera = Some(c.clone());
+                if let Some(sp) = s.screen_placer.clone() {
+                    sp.set_camera_1(s.render_camera.clone());
+                }
+                let distance_to_point = compat::plane_distance_to_point(plane_normal, plane_point, s.base_class.base.transform().position());
+                s.world_units_per_screen_pixel = compat::v3_distance(c.screen_to_world_point(Vec3::new(0.0, 1.0, distance_to_point)), c.screen_to_world_point(Vec3::new(0.0, 0.0, distance_to_point)));
+                if !s.hide_at_start {
+                    SpriteText::calc_size(this);
+                }
+            }
+        } else {
+            s.screen_size.x = c.pixel_width() as f32;
+            s.screen_size.y = c.pixel_height() as f32;
+            s.render_camera = Some(c.clone());
+            if let Some(sp) = s.screen_placer.clone() {
+                sp.set_camera_1(s.render_camera.clone());
+            }
+            let distance_to_point = compat::plane_distance_to_point(plane_normal, plane_point, s.base_class.base.transform().position());
+            s.world_units_per_screen_pixel = compat::v3_distance(c.screen_to_world_point(Vec3::new(0.0, 1.0, distance_to_point)), c.screen_to_world_point(Vec3::new(0.0, 0.0, distance_to_point)));
+            SpriteText::calc_size(this);
+        }
     }
 
     // public override void Hide(bool tf)
@@ -2234,7 +3320,13 @@ impl UITextBaseVirtual for SpriteText {
     //     meshRenderer.enabled = !tf;
     // }
     fn hide(self: Gc<Self>, tf: bool) {
-        todo_port!("SpriteText.Hide")
+        let this = &self;
+        let s = st(this);
+        s.m_hidden = tf;
+        if s.mesh_renderer.is_none() {
+            s.mesh_renderer = s.base_class.base.game_object().get_component::<MeshRenderer>();
+        }
+        compat::set_comp_enabled(s.mesh_renderer.as_ref().expect("NullReferenceException: meshRenderer"), !tf);
     }
 
     // public override bool IsHidden()
@@ -2242,7 +3334,8 @@ impl UITextBaseVirtual for SpriteText {
     //     return m_hidden;
     // }
     fn is_hidden(self: Gc<Self>) -> bool {
-        todo_port!("SpriteText.IsHidden")
+        let this = &self;
+        this.m_hidden
     }
 
     // public override Vector3 GetInsertionPointPos(int charIndex)
@@ -2306,7 +3399,59 @@ impl UITextBaseVirtual for SpriteText {
     //     return base.transform.TransformPoint(num2, GetLineBaseline(displayLineCount, charLine), offsetZ);
     // }
     fn get_insertion_point_pos(self: Gc<Self>, char_index: i32) -> Vec3 {
-        todo_port!("SpriteText.GetInsertionPointPos")
+        let this = &self;
+        let s = st(this);
+        let font = match s.sprite_font.clone() {
+            None => return Vec3::ZERO,
+            Some(f) => f,
+        };
+        if s.mesh_string.chars().count() < 1 {
+            let base_height = font.base_height() as f32 * s.world_units_per_texel;
+            let x = SpriteText::get_start_pos_single_line(this, base_height, 0.0).x;
+            return s.base_class.base.transform().transform_point(Vec3::new(x, SpriteText::get_line_baseline(this, 1, 1), s.offset_z));
+        }
+        let dl = s.display_string.chars().count() as i32;
+        let mut num = 1;
+        if char_index >= dl {
+            num = 0;
+        }
+        let mut char_line = 0;
+        let mut line_start = 0;
+        let mut line_end = 0;
+        let display_line_count = SpriteText::get_display_line_count(this, char_index, &mut char_line, &mut line_start, &mut line_end);
+        let char_index = compat::min_i(char_index, dl - 1);
+        if char_index < line_start {
+            SpriteText::get_display_line_count(this, char_index - 1, &mut char_line, &mut line_start, &mut line_end);
+        }
+        let mut num2 = font.get_width_3(&s.display_string, line_start, char_index - num, s.character_spacing) * s.world_units_per_texel;
+        match s.anchor {
+            SpriteText_Anchor_Pos::Upper_Center | SpriteText_Anchor_Pos::Middle_Center | SpriteText_Anchor_Pos::Lower_Center => {
+                if s.alignment == SpriteText_Alignment_Type::Left {
+                    num2 -= s.total_width * 0.5;
+                } else if s.alignment != SpriteText_Alignment_Type::Right {
+                    num2 -= font.get_width_3(&s.display_string, line_start, line_end, s.character_spacing) * s.world_units_per_texel * 0.5;
+                }
+            }
+            SpriteText_Anchor_Pos::Upper_Left | SpriteText_Anchor_Pos::Middle_Left | SpriteText_Anchor_Pos::Lower_Left => {
+                if s.alignment == SpriteText_Alignment_Type::Center {
+                    num2 += s.total_width * 0.5 - font.get_width_3(&s.display_string, line_start, line_end, s.character_spacing) * s.world_units_per_texel * 0.5;
+                } else if s.alignment == SpriteText_Alignment_Type::Right {
+                    num2 += s.total_width - font.get_width_3(&s.display_string, line_start, line_end, s.character_spacing) * s.world_units_per_texel;
+                }
+            }
+            SpriteText_Anchor_Pos::Upper_Right | SpriteText_Anchor_Pos::Middle_Right | SpriteText_Anchor_Pos::Lower_Right => {
+                num2 = if s.alignment != SpriteText_Alignment_Type::Center {
+                    if s.alignment != SpriteText_Alignment_Type::Left {
+                        num2 + -1.0 * font.get_width_3(&s.display_string, line_start, line_end, s.character_spacing) * s.world_units_per_texel
+                    } else {
+                        num2 - s.total_width
+                    }
+                } else {
+                    num2 + (s.total_width * -0.5 - font.get_width_3(&s.display_string, line_start, line_end, s.character_spacing) * s.world_units_per_texel * 0.5)
+                };
+            }
+        }
+        s.base_class.base.transform().transform_point(Vec3::new(num2, SpriteText::get_line_baseline(this, display_line_count, char_line), s.offset_z))
     }
 
     // public override int GetNearestInsertionPoint(Vector3 point)
@@ -2360,7 +3505,50 @@ impl UITextBaseVirtual for SpriteText {
     //     return result;
     // }
     fn get_nearest_insertion_point(self: Gc<Self>, point: Vec3) -> i32 {
-        todo_port!("SpriteText.GetNearestInsertionPoint")
+        let this = &self;
+        let s = st(this);
+        let point = s.base_class.base.transform().inverse_transform_point(point);
+        let ds: Vec<char> = s.display_string.chars().collect();
+        let display_line_count = SpriteText::get_display_line_count_1(this);
+        let mut num = 0;
+        if display_line_count > 1 {
+            let mut num2 = f32::INFINITY;
+            let mut num3 = 1;
+            for i in 1..=display_line_count {
+                let f = point.y - (SpriteText::get_line_baseline(this, display_line_count, i) + UITextBaseVirtual::base_height(this.clone()) * 0.5);
+                if f.abs() < num2 {
+                    num2 = f.abs();
+                    num3 = i;
+                }
+            }
+            let mut j = 0usize;
+            let mut num4 = 1;
+            while j < ds.len() {
+                if num4 >= num3 {
+                    break;
+                }
+                if ds[j] == '\n' {
+                    num4 += 1;
+                    num = j as i32 + 1;
+                }
+                j += 1;
+            }
+        }
+        let mut result = num;
+        let mut k = num as usize;
+        while k < ds.len() && ds[k] != '\n' {
+            if !compat::is_white_space(ds[k]) {
+                result = k as i32 + 1;
+                let num5 = k * 4;
+                let num6 = s.vertices[num5].x + 0.5 * (s.vertices[num5 + 2].x - s.vertices[num5].x);
+                if num6 >= point.x {
+                    result = k as i32;
+                    break;
+                }
+            }
+            k += 1;
+        }
+        result
     }
 }
 
@@ -2523,4 +3711,3 @@ impl SpriteText_NewlineInsertInfo {
         let this = Self::default(); todo_port!(void "SpriteText_NewlineInsertInfo..ctor"); this
     }
 }
-

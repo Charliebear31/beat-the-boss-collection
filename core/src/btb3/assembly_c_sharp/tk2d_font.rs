@@ -98,7 +98,14 @@ impl tk2dFont {
     //     }
     // }
     pub fn upgrade(self: &Gc<Self>) {
-        todo_port!("tk2dFont.Upgrade")
+        if self.version < Self::current_version() {
+            crate::btb2::compat_q19::log(&format!("Font '{}' - Upgraded from version {}", self.base.game_object().name, self.version));
+            let s = self.m();
+            if s.version == 0 {
+                s.size_def.as_ref().expect("NullReferenceException: sizeDef").copy_from_legacy(s.use_tk2d_camera, s.target_ortho_size, s.target_height as f32);
+            }
+            s.version = Self::current_version();
+        }
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

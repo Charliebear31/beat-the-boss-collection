@@ -61,6 +61,11 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
 use crate::engine::ui::Rect;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_INPUT_EVENT;
+use crate::btb3::assembly_c_sharp::ui_button::UIButton_CONTROL_STATE;
+use crate::btb3::assembly_c_sharp::ez_animator::EZAnimator;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== UIScrollKnob
 /// C# MonoBehaviour `UIScrollKnob : UIButton` (Assembly-CSharp\UIScrollKnob.cs:3).
@@ -104,7 +109,7 @@ impl UIScrollKnob {
     //     origPos = startPos;
     // }
     pub fn set_start_pos(self: &Gc<Self>, start_pos: Vec3) {
-        todo_port!("UIScrollKnob.SetStartPos")
+        self.m().orig_pos = start_pos;
     }
 
     // public Vector3 GetstartPos()
@@ -130,7 +135,7 @@ impl UIScrollKnob {
     //     colliderSizeFactor = csf;
     // }
     pub fn set_collider_size_factor(self: &Gc<Self>, csf: Vec2) {
-        todo_port!("UIScrollKnob.SetColliderSizeFactor")
+        self.m().collider_size_factor = csf;
     }
 
     // public float GetScrollPos()
@@ -138,7 +143,7 @@ impl UIScrollKnob {
     //     return (base.transform.localPosition.x - origPos.x) / maxScrollPos;
     // }
     pub fn get_scroll_pos(self: &Gc<Self>) -> f32 {
-        todo_port!("UIScrollKnob.GetScrollPos")
+        (sr_tr(self).local_position.x - self.orig_pos.x) / self.max_scroll_pos
     }
 
     // public void SetPosition(float pos)
@@ -146,7 +151,7 @@ impl UIScrollKnob {
     //     base.transform.localPosition = origPos + Vector3.right * maxScrollPos * pos;
     // }
     pub fn set_position(self: &Gc<Self>, pos: f32) {
-        todo_port!("UIScrollKnob.SetPosition")
+        sr_tr(self).m().local_position = self.orig_pos + Vec3::X * self.max_scroll_pos * pos;
     }
 
     // public void SetSlider(UISlider s)
@@ -154,7 +159,7 @@ impl UIScrollKnob {
     //     slider = s;
     // }
     pub fn set_slider(self: &Gc<Self>, s: Option<Gc<UISlider>>) {
-        todo_port!("UIScrollKnob.SetSlider")
+        self.m().slider = s;
     }
 
     // public UISlider GetSlider()
@@ -162,7 +167,7 @@ impl UIScrollKnob {
     //     return slider;
     // }
     pub fn get_slider(self: &Gc<Self>) -> Option<Gc<UISlider>> {
-        todo_port!("UIScrollKnob.GetSlider")
+        self.slider.clone()
     }
 
     // public void SetMaxScroll(float max)
@@ -170,7 +175,7 @@ impl UIScrollKnob {
     //     maxScrollPos = max;
     // }
     pub fn set_max_scroll(self: &Gc<Self>, max: f32) {
-        todo_port!("UIScrollKnob.SetMaxScroll")
+        self.m().max_scroll_pos = max;
     }
 
     // public float GetMaxScroll()
@@ -188,7 +193,9 @@ impl UIScrollKnob {
     //     UpdateUVs();
     // }
     pub fn setup_appearance(self: &Gc<Self>) {
-        todo_port!("UIScrollKnob.SetupAppearance")
+        <UIScrollKnob as SpriteRootVirtual>::start(self.clone());
+        <UIScrollKnob as SpriteRootVirtual>::init_u_vs(self.clone());
+        <UIScrollKnob as SpriteRootVirtual>::update_u_vs(self.clone());
     }
 
     // public new static UIScrollKnob Create(string name, Vector3 pos)
@@ -198,7 +205,9 @@ impl UIScrollKnob {
     //     return (UIScrollKnob)gameObject.AddComponent(typeof(UIScrollKnob));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UIScrollKnob>> {
-        todo_port!("UIScrollKnob.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIScrollKnob::default()))
     }
 
     // public new static UIScrollKnob Create(string name, Vector3 pos, Quaternion rotation)
@@ -209,7 +218,10 @@ impl UIScrollKnob {
     //     return (UIScrollKnob)gameObject.AddComponent(typeof(UIScrollKnob));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UIScrollKnob>> {
-        todo_port!("UIScrollKnob.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIScrollKnob::default()))
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -262,7 +274,27 @@ impl AutoSpriteControlBaseVirtual for UIScrollKnob {
     //     }
     // }
     fn on_input_1(self: Gc<Self>, ptr: &mut POINTER_INFO) {
-        todo_port!("UIScrollKnob.OnInput")
+        let t = &self;
+        uibutton_on_input(t, ptr);
+        if ascb(t).m_control_is_enabled {
+            match ptr.evt {
+                POINTER_INFO_INPUT_EVENT::PRESS => {
+                    t.m().prev_point = t.get_local_input_point(ptr.ray);
+                }
+                POINTER_INFO_INPUT_EVENT::DRAG => {
+                    t.m().input_point = t.get_local_input_point(ptr.ray);
+                    t.m().dist = t.input_point.x - t.prev_point.x;
+                    t.m().prev_point = t.input_point;
+                    t.m().new_pos = sr_tr(t).local_position;
+                    t.m().new_pos.x = clampf(t.new_pos.x + t.dist, t.orig_pos.x, t.orig_pos.x + t.max_scroll_pos);
+                    sr_tr(t).m().local_position = t.new_pos;
+                    t.m().prev_point.x = clampf(t.prev_point.x, t.orig_pos.x - t.collider_extent, t.orig_pos.x + t.collider_extent + t.max_scroll_pos);
+                    let slider = t.slider.clone().expect("NullReferenceException: slider");
+                    slider.scroll_knob_moved(Some(t.clone()), t.get_scroll_pos());
+                }
+                _ => {}
+            }
+        }
     }
 
     // public override void Copy(SpriteRoot s, ControlCopyFlags flags)
@@ -301,7 +333,7 @@ impl AutoSpriteControlBaseVirtual for UIScrollKnob {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("UIButton.controlIsEnabled.get")
+        ascb(&self).m_control_is_enabled
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -319,7 +351,14 @@ impl AutoSpriteControlBaseVirtual for UIScrollKnob {
     //     }
     // }
     fn set_control_is_enabled(self: Gc<Self>, value: bool) {
-        todo_port!("UIButton.controlIsEnabled.set")
+        let t = &self;
+        let flag = ascb(t).m_control_is_enabled;
+        ascb(t).m_control_is_enabled = value;
+        if !value {
+            <UIScrollKnob as UIButtonVirtual>::set_control_state(t.clone(), UIButton_CONTROL_STATE::DISABLED);
+        } else if !flag {
+            <UIScrollKnob as UIButtonVirtual>::set_control_state(t.clone(), UIButton_CONTROL_STATE::NORMAL);
+        }
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -328,7 +367,7 @@ impl AutoSpriteControlBaseVirtual for UIScrollKnob {
     //     return transitions;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UIButton.Transitions.get")
+        btn(&self).transitions.clone()
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -337,7 +376,7 @@ impl AutoSpriteControlBaseVirtual for UIScrollKnob {
     //     transitions = value;
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UIButton.Transitions.set")
+        btn(&self).transitions = value;
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -346,7 +385,7 @@ impl AutoSpriteControlBaseVirtual for UIScrollKnob {
     //     return base.Text;
     // }
     fn text(self: Gc<Self>) -> String {
-        todo_port!("UIButton.Text.get")
+        ascb_text(&self)
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -380,7 +419,10 @@ impl AutoSpriteControlBaseVirtual for UIScrollKnob {
     //     return transitions[index];
     // }
     fn get_transitions(self: Gc<Self>, index: i32) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UIButton.GetTransitions")
+        if index >= btn(&self).transitions.len() as i32 {
+            return None;
+        }
+        btn(&self).transitions[index as usize].clone()
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -389,7 +431,7 @@ impl AutoSpriteControlBaseVirtual for UIScrollKnob {
     //     return stateLabels[index];
     // }
     fn get_state_label(self: Gc<Self>, index: i32) -> String {
-        todo_port!("UIButton.GetStateLabel")
+        btn(&self).state_labels[index as usize].clone()
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -402,7 +444,10 @@ impl AutoSpriteControlBaseVirtual for UIScrollKnob {
     //     }
     // }
     fn set_state_label(self: Gc<Self>, index: i32, label: &str) {
-        todo_port!("UIButton.SetStateLabel")
+        btn(&self).state_labels[index as usize] = label.to_string();
+        if index == btn(&self).m_ctrl_state as i32 {
+            AutoSpriteControlBase::use_state_label(&self, index);
+        }
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -411,7 +456,7 @@ impl AutoSpriteControlBaseVirtual for UIScrollKnob {
     //     scriptWithMethodToInvoke = gui.DrawScriptSelection(scriptWithMethodToInvoke, ref methodToInvoke);
     // }
     fn draw_pre_transition_ui(self: Gc<Self>, sel_state: i32, gui: Option<Gc<dyn IGUIScriptSelector>>) {
-        todo_port!("UIButton.DrawPreTransitionUI")
+        // PORT: editor-only inspector GUI (IGUIScriptSelector.DrawScriptSelection); no editor in the port.
     }
 }
 
@@ -426,7 +471,7 @@ impl AutoSpriteBaseVirtual for UIScrollKnob {
     //     return states;
     // }
     fn states(self: Gc<Self>) -> Vec<Option<Gc<TextureAnim>>> {
-        todo_port!("UIButton.States.get")
+        btn(&self).states.clone()
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -435,7 +480,7 @@ impl AutoSpriteBaseVirtual for UIScrollKnob {
     //     states = value;
     // }
     fn set_states(self: Gc<Self>, value: Vec<Option<Gc<TextureAnim>>>) {
-        todo_port!("UIButton.States.set")
+        btn(&self).states = value;
     }
 }
 
@@ -567,7 +612,7 @@ impl SpriteBaseVirtual for UIScrollKnob {
     //     }
     // }
     fn play_anim(self: Gc<Self>, index: i32) {
-        todo_port!("AutoSpriteBase.PlayAnim")
+        asb_play_anim(&self, index)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -576,7 +621,7 @@ impl SpriteBaseVirtual for UIScrollKnob {
     //     PlayAnim(name, 0);
     // }
     fn play_anim_1(self: Gc<Self>, name: &str) {
-        todo_port!("AutoSpriteBase.PlayAnim")
+        asb_play_anim_1(&self, name)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -592,7 +637,7 @@ impl SpriteBaseVirtual for UIScrollKnob {
     //     }
     // }
     fn play_anim_in_reverse(self: Gc<Self>, index: i32) {
-        todo_port!("AutoSpriteBase.PlayAnimInReverse")
+        asb_play_anim_in_reverse(&self, index)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -610,7 +655,7 @@ impl SpriteBaseVirtual for UIScrollKnob {
     //     Debug.LogError("ERROR: Animation \"" + name + "\" not found!");
     // }
     fn play_anim_in_reverse_1(self: Gc<Self>, name: &str) {
-        todo_port!("AutoSpriteBase.PlayAnimInReverse")
+        asb_play_anim_in_reverse_1(&self, name)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -624,7 +669,7 @@ impl SpriteBaseVirtual for UIScrollKnob {
     //     RevertToStatic();
     // }
     fn stop_anim(self: Gc<Self>) {
-        todo_port!("AutoSpriteBase.StopAnim")
+        asb_stop_anim(&self)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -664,7 +709,8 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     origPos = base.transform.localPosition;
     // }
     fn awake(self: Gc<Self>) {
-        todo_port!("UIScrollKnob.Awake")
+        ascb_awake(&self);
+        self.m().orig_pos = sr_tr(&self).local_position;
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -766,7 +812,22 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     }
     // }
     fn on_enable(self: Gc<Self>) {
-        todo_port!("UIButton.OnEnable")
+        let t = &self;
+        ascb_on_enable(t);
+        if crate::engine::application::is_playing() && sr(t).m_started {
+            // PORT: C# sets m_ctrlState = (CONTROL_STATE)(-1); the enum in this copy has no -1 value. SetControlState
+            // reads the old state only for its early-out (s == m_ctrlState) and for
+            // StartTransition -> DetermineNextTransition(new, prev): (NORMAL, -1) = 0 = (NORMAL, OVER) and
+            // (DISABLED, -1) = 0 = (DISABLED, NORMAL), so OVER / NORMAL give the same transition as -1.
+            // Once BTB2's ui_button.rs (another porter's file) has UIButton_CONTROL_STATE::UNSET (-1), use it here.
+            if <UIScrollKnob as AutoSpriteControlBaseVirtual>::control_is_enabled(t.clone()) {
+                btn(t).m_ctrl_state = UIButton_CONTROL_STATE::OVER;
+                <UIScrollKnob as UIButtonVirtual>::set_control_state_1(t.clone(), UIButton_CONTROL_STATE::NORMAL, true);
+            } else {
+                btn(t).m_ctrl_state = UIButton_CONTROL_STATE::NORMAL;
+                <UIScrollKnob as UIButtonVirtual>::set_control_state_1(t.clone(), UIButton_CONTROL_STATE::DISABLED, true);
+            }
+        }
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -791,7 +852,27 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     prevTransition = null;
     // }
     fn on_disable(self: Gc<Self>) {
-        todo_port!("UIButton.OnDisable")
+        let t = &self;
+        ascb_on_disable(t);
+        if btn(t).transition_queued {
+            // PORT: nextTransition.RemoveTransitionEndDelegate(RunFollowupTrans) is NOT done here: Delegate.Remove
+            // needs the same delegate Rc that UIButton.QueueTransition added, and that per-button Rc lives in the
+            // UIButton porter's compat (BTB1: compat_p6 btn_run_followup_del), not in this copy. Until merged, a
+            // queued RunFollowupTrans still fires when nextTransition ends. At merge, replace this whole body with
+            // that porter's UIButton.OnDisable helper (BTB1: compat_p6::btn_on_disable(t)); listed in the q11 report.
+            btn(t).transition_queued = false;
+        }
+        if EZAnimator::exists() && !sr(t).deleted {
+            let flag = btn(t).always_finish_active_transition;
+            btn(t).always_finish_active_transition = false;
+            if let Some(p) = btn(t).prev_transition.clone() {
+                if p.is_running() {
+                    p.end();
+                }
+            }
+            btn(t).always_finish_active_transition = flag;
+        }
+        btn(t).prev_transition = None;
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -800,7 +881,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     Copy(s, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, s: Option<Gc<dyn SpriteRootVirtual>>) {
-        todo_port!("UIButton.Copy")
+        ascb_copy(&self, s)
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -813,7 +894,13 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     base.InitUVs();
     // }
     fn init_u_vs(self: Gc<Self>) {
-        todo_port!("UIButton.InitUVs")
+        let t = &self;
+        if let Some(st0) = btn(t).states.get(0).cloned().flatten() {
+            if st0.sprite_frames.len() != 0 {
+                sr(t).frame_info.copy(st0.sprite_frames[0].clone());
+            }
+        }
+        sr_init_uvs(t);
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -822,7 +909,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     return base.Clipped;
     // }
     fn clipped(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteControlBase.Clipped.get")
+        sr_clipped(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -853,7 +940,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     UpdateCollider();
     // }
     fn set_clipped(self: Gc<Self>, value: bool) {
-        todo_port!("AutoSpriteControlBase.Clipped.set")
+        ascb_set_clipped(&self, value)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -862,7 +949,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     return base.ClippingRect;
     // }
     fn clipping_rect(self: Gc<Self>) -> Rect3D {
-        todo_port!("AutoSpriteControlBase.ClippingRect.get")
+        sr_clipping_rect(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -893,7 +980,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     UpdateCollider();
     // }
     fn set_clipping_rect(self: Gc<Self>, value: Rect3D) {
-        todo_port!("AutoSpriteControlBase.ClippingRect.set")
+        ascb_set_clipping_rect(&self, value)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -902,7 +989,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     return base.RenderCamera;
     // }
     fn render_camera(self: Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("AutoSpriteControlBase.RenderCamera.get")
+        ascb_render_camera(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -915,7 +1002,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     }
     // }
     fn set_render_camera(self: Gc<Self>, value: Option<Gc<Camera>>) {
-        todo_port!("AutoSpriteControlBase.RenderCamera.set")
+        ascb_set_render_camera(&self, value)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -925,7 +1012,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     base.Init();
     // }
     fn init(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.Init")
+        ascb_init(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -948,7 +1035,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     }
     // }
     fn truncate_top(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateTop")
+        ascb_truncate_top(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -971,7 +1058,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     }
     // }
     fn truncate_bottom(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateBottom")
+        ascb_truncate_bottom(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -994,7 +1081,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     }
     // }
     fn truncate_left(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateLeft")
+        ascb_truncate_left(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1017,7 +1104,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     }
     // }
     fn truncate_right(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateRight")
+        ascb_truncate_right(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1040,7 +1127,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     }
     // }
     fn untruncate(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.Untruncate")
+        ascb_untruncate(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1071,7 +1158,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     UpdateCollider();
     // }
     fn unclip(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.Unclip")
+        ascb_unclip(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1088,7 +1175,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     }
     // }
     fn set_camera_1(self: Gc<Self>, c: Option<Gc<Camera>>) {
-        todo_port!("AutoSpriteControlBase.SetCamera")
+        ascb_set_camera(&self, c)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1160,7 +1247,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     }
     // }
     fn do_mirror(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.DoMirror")
+        // PORT: editor-only (Application.isPlaying is always true in the port)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1202,7 +1289,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     return result;
     // }
     fn get_default_pixel_size(self: Gc<Self>, guid2_path: PathFromGUIDDelegate, loader: AssetLoaderDelegate) -> Vec2 {
-        todo_port!("AutoSpriteBase.GetDefaultPixelSize")
+        asb_get_default_pixel_size(&self)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1216,7 +1303,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     }
     // }
     fn clear(self: Gc<Self>) {
-        todo_port!("AutoSpriteBase.Clear")
+        asb_clear(&self)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1232,7 +1319,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     return -1;
     // }
     fn get_state_index(self: Gc<Self>, state_name: &str) -> i32 {
-        todo_port!("AutoSpriteBase.GetStateIndex")
+        asb_get_state_index(&self, state_name)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1241,7 +1328,7 @@ impl SpriteRootVirtual for UIScrollKnob {
     //     PlayAnim(index);
     // }
     fn set_state(self: Gc<Self>, index: i32) {
-        todo_port!("AutoSpriteBase.SetState")
+        asb_set_state(&self, index)
     }
     // inherited override from SpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 

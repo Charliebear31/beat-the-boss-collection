@@ -17,6 +17,9 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::play_scene::PlayScene;
+use crate::btb2::compat_q16 as compat;
 
 // ==================================================================== StageObjectScript
 /// C# MonoBehaviour `StageObjectScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\StageObjectScript.cs:4).
@@ -178,21 +181,18 @@ pub trait StageObjectScriptVirtual: std::any::Any {
     // {
     // }
     fn click_action(self: Gc<Self>, i_began_pos: Vec3, i_current_pos: Vec3) {
-        todo_port!("StageObjectScript.ClickAction")
     }
 
     // protected virtual void SwipeAction(Vector2 iSwipeNormalizedDirection, float iSwipeForce)
     // {
     // }
     fn swipe_action(self: Gc<Self>, i_swipe_normalized_direction: Vec2, i_swipe_force: f32) {
-        todo_port!("StageObjectScript.SwipeAction")
     }
 
     // protected virtual void ApplyStageObjectAction(GameObject iTouchedStageObject)
     // {
     // }
     fn apply_stage_object_action(self: Gc<Self>, i_touched_stage_object: Option<Gc<GameObject>>) {
-        todo_port!("StageObjectScript.ApplyStageObjectAction")
     }
 }
 

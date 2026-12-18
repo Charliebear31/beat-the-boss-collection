@@ -17,6 +17,10 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+use crate::btb3::compat_b2::*;
+use crate::btb3::compat_b2::prelude::*;
+use crate::btb3::assembly_c_sharp::detonatable_object_script::{DetonatableObjectScript};
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
 
 // ==================================================================== EggWeaponScript
 /// C# MonoBehaviour `EggWeaponScript : FoodWeaponScript` (Assembly-CSharp\EggWeaponScript.cs:5).
@@ -68,7 +72,12 @@ impl EggWeaponScript {
     //     }
     // }
     pub fn on_collision_stay(self: &Gc<Self>, i_collision: &Collision) {
-        todo_port!("EggWeaponScript.OnCollisionStay")
+        if i_collision.contacts.len() > 0 {
+            let idx = self.index as usize;
+            let name = i_collision.contacts[0].other_collider.game_object().name.clone();
+            self.m().part_names[idx] = name;
+            self.m().index = (self.index + 1) % self.part_names.len() as i32;
+        }
     }
 
     // protected IEnumerator CompContacts()

@@ -212,7 +212,7 @@ impl WeaponManager {
     //     return currentWeaponCount;
     // }
     pub fn get_weapon_count<__T: WeaponManagerVirtual + ?Sized>(this: &Gc<__T>) -> i32 {
-        todo_port!("WeaponManager.GetWeaponCount")
+        this.weapon_manager().current_weapon_count
     }
 
     // public WeaponID GetWeaponID()

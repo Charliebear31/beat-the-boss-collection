@@ -31,7 +31,10 @@ impl ControlBaseMirror {
     //     textOffsetZ = c.textOffsetZ;
     // }
     pub fn mirror(self: &Gc<Self>, c: Option<Gc<dyn ControlBaseVirtual>>) {
-        todo_port!("ControlBaseMirror.Mirror")
+        let s = self.m();
+        let c = c.expect("NullReferenceException");
+        s.text = c.control_base().text.clone();
+        s.text_offset_z = c.control_base().text_offset_z;
     }
 
     // public virtual bool DidChange(ControlBase c)
@@ -59,7 +62,6 @@ impl ControlBaseMirror {
     // {
     // }
     pub fn validate(self: &Gc<Self>, c: Option<Gc<dyn ControlBaseVirtual>>) {
-        todo_port!("ControlBaseMirror.Validate")
     }
 }
 

@@ -130,7 +130,11 @@ impl tk2dFontData {
     //     materialInst = null;
     // }
     pub fn reset_platform_data(self: &Gc<Self>) {
-        todo_port!("tk2dFontData.ResetPlatformData")
+        let s = self.m();
+        if s.has_platform_data && crate::btb2::compat_q19::alive(&s.platform_specific_data) {
+            s.platform_specific_data = None;
+        }
+        s.material_inst = None;
     }
 
     // private void OnDestroy()
@@ -141,7 +145,10 @@ impl tk2dFontData {
     //     }
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("tk2dFontData.OnDestroy")
+        if self.need_material_instance && !crate::btb2::compat_q19::alive(&self.sprite_collection) {
+            // PORT: DestroyImmediate(materialInst): materials are refcounted, dropping the reference frees it.
+            self.m().material_inst = None;
+        }
     }
 
     // public void InitDictionary()
@@ -156,7 +163,14 @@ impl tk2dFontData {
     //     }
     // }
     pub fn init_dictionary(self: &Gc<Self>) {
-        todo_port!("tk2dFontData.InitDictionary")
+        let s = self.m();
+        // PORT: charDict == null is an empty Dictionary here.
+        if s.use_dictionary && s.char_dict.is_empty() {
+            s.char_dict = uc::Dictionary::new();
+            for i in 0..s.char_dict_keys.len() {
+                s.char_dict.set(s.char_dict_keys[i], s.char_dict_values[i].clone());
+            }
+        }
     }
 
     // public void SetDictionary(Dictionary<int, tk2dFontChar> dict)
@@ -169,7 +183,12 @@ impl tk2dFontData {
     //     }
     // }
     pub fn set_dictionary(self: &Gc<Self>, dict: &mut uc::Dictionary<i32, Option<Gc<tk2dFontChar>>>) {
-        todo_port!("tk2dFontData.SetDictionary")
+        let s = self.m();
+        s.char_dict_keys = dict.keys();
+        s.char_dict_values = Vec::new();
+        for i in 0..s.char_dict_keys.len() {
+            s.char_dict_values.push(dict[&s.char_dict_keys[i]].clone());
+        }
     }
 
     // get
@@ -203,7 +222,29 @@ impl tk2dFontData {
     //     return platformSpecificData;
     // }
     pub fn inst(self: &Gc<Self>) -> Option<Gc<tk2dFontData>> {
-        todo_port!("tk2dFontData.inst.get")
+        use crate::btb3::assembly_c_sharp::tk2d_system::tk2dSystem;
+        let s = self.m();
+        if !crate::btb2::compat_q19::alive(&s.platform_specific_data) || s.platform_specific_data.as_ref().unwrap().material_inst.is_none() {
+            if s.has_platform_data {
+                let current_platform = tk2dSystem::current_platform();
+                let mut text = String::new();
+                for i in 0..s.font_platforms.len() {
+                    if s.font_platforms[i] == current_platform {
+                        text = s.font_platform_gui_ds[i].clone();
+                        break;
+                    }
+                }
+                if text.len() == 0 {
+                    text = s.font_platform_gui_ds[0].clone();
+                }
+                s.platform_specific_data = tk2dSystem::load_resource_by_guid::<tk2dFontData>(&text);
+            } else {
+                // PORT: platformSpecificData = this makes an Rc cycle (the object is never freed); same as BTB1.
+                s.platform_specific_data = Some(self.clone());
+            }
+            s.platform_specific_data.clone().expect("NullReferenceException: platformSpecificData").init();
+        }
+        s.platform_specific_data.clone()
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

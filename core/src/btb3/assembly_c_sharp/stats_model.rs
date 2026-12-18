@@ -94,9 +94,9 @@ impl Default for StatsModelStatics {
             instance: Default::default(),
             max_iap_track_count: 10,
             // PORT: init Enum.GetNames(typeof(IAPConvertType)).Length
-            iap_convert_type_count: Default::default(),
+            iap_convert_type_count: 20, // PORT: Enum.GetNames(...).Length
             // PORT: init Enum.GetNames(typeof(IncomeType)).Length
-            income_type_count: Default::default(),
+            income_type_count: 11, // PORT: Enum.GetNames(...).Length
         }
     }
 }

@@ -21,6 +21,13 @@ use crate::engine::render::Material;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q16 as compat;
+use crate::btb3::assembly_c_sharp::sprite_mesh::SpriteMesh;
+use crate::btb3::assembly_c_sharp::simple_sprite_mirror::SimpleSpriteMirror;
+use crate::btb3::assembly_c_sharp::sprite_root_mirror::SpriteRootMirrorVirtual;
+use crate::btb3::assembly_c_sharp::ui_manager::UIManager;
+use crate::engine::scene::GameObject;
 
 // ==================================================================== SimpleSprite
 /// C# MonoBehaviour `SimpleSprite : SpriteRoot` (Assembly-CSharp\SimpleSprite.cs:3).
@@ -50,7 +57,8 @@ impl SimpleSprite {
     //     Setup(w, h, lowerleftPixel, pixeldimensions, m_spriteMesh.material);
     // }
     pub fn setup(self: &Gc<Self>, w: f32, h: f32, lowerleft_pixel: Vec2, pixeldimensions: Vec2) {
-        todo_port!("SimpleSprite.Setup")
+        let mat = self.base_class.m_sprite_mesh.clone().expect("NullReferenceException: m_spriteMesh").material();
+        self.setup_1(w, h, lowerleft_pixel, pixeldimensions, mat);
     }
 
     // public void Setup(float w, float h, Vector2 lowerleftPixel, Vector2 pixeldimensions, Material material)
@@ -87,7 +95,22 @@ impl SimpleSprite {
     //     }
     // }
     pub fn set_lower_left_pixel(self: &Gc<Self>, lower_left: Vec2) {
-        todo_port!("SimpleSprite.SetLowerLeftPixel")
+        let s = self.m();
+        s.lower_left_pixel = lower_left;
+        s.base_class.temp_uv = SpriteRoot::pixel_coord_to_uv_coord(self, s.lower_left_pixel);
+        s.base_class.uv_rect.x = s.base_class.temp_uv.x;
+        s.base_class.uv_rect.y = s.base_class.temp_uv.y;
+        s.base_class.temp_uv = SpriteRoot::pixel_space_to_uv_space(self, s.pixel_dimensions);
+        let xm = s.base_class.uv_rect.x + s.base_class.temp_uv.x;
+        compat::rect_set_x_max(&mut s.base_class.uv_rect, xm);
+        let ym = s.base_class.uv_rect.y + s.base_class.temp_uv.y;
+        compat::rect_set_y_max(&mut s.base_class.uv_rect, ym);
+        s.base_class.frame_info.uvs = s.base_class.uv_rect;
+        let bc = s.base_class.bleed_compensation;
+        SpriteRoot::set_bleed_compensation_2(self, bc);
+        if s.base_class.auto_resize || s.base_class.pixel_perfect {
+            SpriteRoot::calc_size(self);
+        }
     }
 
     // public void SetLowerLeftPixel(int x, int y)
@@ -95,7 +118,7 @@ impl SimpleSprite {
     //     SetLowerLeftPixel(new Vector2(x, y));
     // }
     pub fn set_lower_left_pixel_1(self: &Gc<Self>, x: i32, y: i32) {
-        todo_port!("SimpleSprite.SetLowerLeftPixel")
+        self.set_lower_left_pixel(Vec2::new(x as f32, y as f32));
     }
 
     // public void SetPixelDimensions(Vector2 size)
@@ -111,7 +134,17 @@ impl SimpleSprite {
     //     }
     // }
     pub fn set_pixel_dimensions(self: &Gc<Self>, size: Vec2) {
-        todo_port!("SimpleSprite.SetPixelDimensions")
+        let s = self.m();
+        s.pixel_dimensions = size;
+        s.base_class.temp_uv = SpriteRoot::pixel_space_to_uv_space(self, s.pixel_dimensions);
+        let xm = s.base_class.uv_rect.x + s.base_class.temp_uv.x;
+        compat::rect_set_x_max(&mut s.base_class.uv_rect, xm);
+        let ym = s.base_class.uv_rect.y + s.base_class.temp_uv.y;
+        compat::rect_set_y_max(&mut s.base_class.uv_rect, ym);
+        s.base_class.frame_info.uvs = s.base_class.uv_rect;
+        if s.base_class.auto_resize || s.base_class.pixel_perfect {
+            SpriteRoot::calc_size(self);
+        }
     }
 
     // public void SetPixelDimensions(int x, int y)
@@ -119,7 +152,7 @@ impl SimpleSprite {
     //     SetPixelDimensions(new Vector2(x, y));
     // }
     pub fn set_pixel_dimensions_1(self: &Gc<Self>, x: i32, y: i32) {
-        todo_port!("SimpleSprite.SetPixelDimensions")
+        self.set_pixel_dimensions(Vec2::new(x as f32, y as f32));
     }
 
     // public static SimpleSprite Create(string name, Vector3 pos)
@@ -129,7 +162,9 @@ impl SimpleSprite {
     //     return (SimpleSprite)gameObject.AddComponent(typeof(SimpleSprite));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<SimpleSprite>> {
-        todo_port!("SimpleSprite.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.clone().m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, SimpleSprite::default()))
     }
 
     // public static SimpleSprite Create(string name, Vector3 pos, Quaternion rotation)
@@ -140,7 +175,10 @@ impl SimpleSprite {
     //     return (SimpleSprite)gameObject.AddComponent(typeof(SimpleSprite));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<SimpleSprite>> {
-        todo_port!("SimpleSprite.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.clone().m().set_position(pos);
+        game_object.transform.clone().m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, SimpleSprite::default()))
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -172,7 +210,7 @@ impl SpriteRootVirtual for SimpleSprite {
     //     return pixelDimensions;
     // }
     fn get_default_pixel_size(self: Gc<Self>, guid2_path: PathFromGUIDDelegate, loader: AssetLoaderDelegate) -> Vec2 {
-        todo_port!("SimpleSprite.GetDefaultPixelSize")
+        self.pixel_dimensions
     }
 
     // protected override void Awake()
@@ -181,7 +219,8 @@ impl SpriteRootVirtual for SimpleSprite {
     //     Init();
     // }
     fn awake(self: Gc<Self>) {
-        todo_port!("SimpleSprite.Awake")
+        SpriteRoot::base_awake(&self);
+        self.init();
     }
 
     // protected override void Init()
@@ -190,7 +229,9 @@ impl SpriteRootVirtual for SimpleSprite {
     //     base.Init();
     // }
     fn init(self: Gc<Self>) {
-        todo_port!("SimpleSprite.Init")
+        let s = self.m();
+        s.null_camera = s.base_class.render_camera.is_none();
+        SpriteRoot::base_init(&self);
     }
 
     // public override void Start()
@@ -202,7 +243,11 @@ impl SpriteRootVirtual for SimpleSprite {
     //     }
     // }
     fn start(self: Gc<Self>) {
-        todo_port!("SimpleSprite.Start")
+        SpriteRoot::base_start(&self);
+        if UIManager::exists() && self.null_camera && UIManager::instance().expect("NullReferenceException: UIManager.instance").ui_cameras.len() > 0 {
+            let cam = UIManager::instance().unwrap().ui_cameras[0].clone().expect("NullReferenceException: uiCameras[0]").camera.clone();
+            <Self as SpriteRootVirtual>::set_camera_1(self, cam);
+        }
     }
 
     // public override void Clear()
@@ -210,7 +255,7 @@ impl SpriteRootVirtual for SimpleSprite {
     //     base.Clear();
     // }
     fn clear(self: Gc<Self>) {
-        todo_port!("SimpleSprite.Clear")
+        SpriteRoot::base_clear(&self);
     }
 
     // public override void Copy(SpriteRoot s)
@@ -248,7 +293,17 @@ impl SpriteRootVirtual for SimpleSprite {
     //     base.InitUVs();
     // }
     fn init_u_vs(self: Gc<Self>) {
-        todo_port!("SimpleSprite.InitUVs")
+        let s = self.m();
+        s.base_class.temp_uv = SpriteRoot::pixel_coord_to_uv_coord(&self, s.lower_left_pixel);
+        s.base_class.uv_rect.x = s.base_class.temp_uv.x;
+        s.base_class.uv_rect.y = s.base_class.temp_uv.y;
+        s.base_class.temp_uv = SpriteRoot::pixel_space_to_uv_space(&self, s.pixel_dimensions);
+        let xm = s.base_class.uv_rect.x + s.base_class.temp_uv.x;
+        compat::rect_set_x_max(&mut s.base_class.uv_rect, xm);
+        let ym = s.base_class.uv_rect.y + s.base_class.temp_uv.y;
+        compat::rect_set_y_max(&mut s.base_class.uv_rect, ym);
+        s.base_class.frame_info.uvs = s.base_class.uv_rect;
+        SpriteRoot::base_init_u_vs(&self);
     }
 
     // public override int GetStateIndex(string stateName)
@@ -256,14 +311,14 @@ impl SpriteRootVirtual for SimpleSprite {
     //     return -1;
     // }
     fn get_state_index(self: Gc<Self>, state_name: &str) -> i32 {
-        todo_port!("SimpleSprite.GetStateIndex")
+        -1
     }
 
     // public override void SetState(int index)
     // {
     // }
     fn set_state(self: Gc<Self>, index: i32) {
-        todo_port!("SimpleSprite.SetState")
+
     }
 
     // public override void DoMirror()
@@ -288,7 +343,23 @@ impl SpriteRootVirtual for SimpleSprite {
     //     }
     // }
     fn do_mirror(self: Gc<Self>) {
-        todo_port!("SimpleSprite.DoMirror")
+        let s = self.m();
+        if !crate::engine::application::is_playing() {
+            if s.base_class.screen_size.x == 0.0 || s.base_class.screen_size.y == 0.0 {
+                SpriteRoot::base_start(&self);
+            }
+            if s.base_class.mirror.is_none() {
+                let m: Gc<dyn SpriteRootMirrorVirtual> = Gc::new(SimpleSpriteMirror::default());
+                s.base_class.mirror = Some(m.clone());
+                m.mirror(Some(self.clone()));
+            }
+            let mirror = s.base_class.mirror.clone().unwrap();
+            mirror.clone().validate(Some(self.clone()));
+            if mirror.clone().did_change(Some(self.clone())) {
+                self.clone().init();
+                mirror.mirror(Some(self.clone()));
+            }
+        }
     }
 }
 

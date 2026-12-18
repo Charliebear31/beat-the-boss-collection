@@ -64,7 +64,8 @@ impl tk2dUIProgressBar {
     //     Value = percent;
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dUIProgressBar.Start")
+        self.initialize_sliced_sprite_dimensions();
+        self.set_value(self.percent);
     }
 
     // private void InitializeSlicedSpriteDimensions()
@@ -82,7 +83,18 @@ impl tk2dUIProgressBar {
     //     }
     // }
     pub fn initialize_sliced_sprite_dimensions(self: &Gc<Self>) {
-        todo_port!("tk2dUIProgressBar.InitializeSlicedSpriteDimensions")
+        use crate::btb3::assembly_c_sharp::tk2d_base_sprite::tk2dBaseSprite;
+        let s = self.m();
+        if !s.initialized_sliced_sprite_dimensions {
+            if crate::btb2::compat_q20::alive(&s.sliced_sprite_bar) {
+                let bar = s.sliced_sprite_bar.clone().unwrap();
+                let current_sprite = tk2dBaseSprite::current_sprite(&bar).expect("NullReferenceException: CurrentSprite");
+                let vector = current_sprite.bounds_data[1];
+                s.full_sliced_sprite_dimensions = bar.dimensions();
+                s.empty_sliced_sprite_dimensions = Vec2::new((bar.border_left + bar.border_right) * vector.x / current_sprite.texel_size.x, s.full_sliced_sprite_dimensions.y);
+            }
+            s.initialized_sliced_sprite_dimensions = true;
+        }
     }
 
     // get
@@ -90,7 +102,7 @@ impl tk2dUIProgressBar {
     //     return percent;
     // }
     pub fn value(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dUIProgressBar.Value.get")
+        self.percent
     }
 
     // set

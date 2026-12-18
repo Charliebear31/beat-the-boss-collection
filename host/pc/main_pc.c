@@ -668,8 +668,8 @@ int main(int argc, char** argv) {
         }
         SDL_GL_SwapWindow(win);
         if (switch_to >= 0) {
-            static const char* boots[] = { "launcher", "btb1", "btb2" };
-            const char* b = switch_to < 3 ? boots[switch_to] : "launcher";
+            static const char* boots[] = { "launcher", "btb1", "btb2", "btb3" };
+            const char* b = switch_to < 4 ? boots[switch_to] : "launcher";
             fprintf(stderr, "collection: switching to %s\n", b);
             if (dev) SDL_ClearQueuedAudio(dev);
             if (jg_core_reboot(b, (uint32_t)w, (uint32_t)h) != 0) { fprintf(stderr, "core failed to start %s\n", b); quit = 1; }

@@ -71,7 +71,7 @@ impl tk2dUIMask {
     //     Build();
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dUIMask.Awake")
+        self.build();
     }
 
     // private void OnDestroy()
@@ -82,7 +82,11 @@ impl tk2dUIMask {
     //     }
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("tk2dUIMask.OnDestroy")
+        let shared = self.this_mesh_filter().expect("NullReferenceException: ThisMeshFilter").shared_mesh();
+        if crate::btb2::compat_q20::mesh_alive(&shared) {
+            // PORT: Object.Destroy(mesh) frees the mesh at once (meshes have no end-of-frame destroy here).
+            crate::btb2::compat_q20::destroy_mesh_immediate(shared.as_ref().unwrap());
+        }
     }
 
     // private Mesh FillMesh(Mesh mesh)
@@ -134,7 +138,36 @@ impl tk2dUIMask {
     //     return mesh;
     // }
     pub fn fill_mesh(self: &Gc<Self>, mesh: Option<Gc<Mesh>>) -> Option<Gc<Mesh>> {
-        todo_port!("tk2dUIMask.FillMesh")
+        use crate::btb2::compat_q20 as cq;
+        type A = tk2dBaseSprite_Anchor;
+        let mesh = mesh.expect("NullReferenceException: mesh");
+        let size = self.size;
+        let depth = self.depth;
+        let mut vector = Vec3::ZERO;
+        match self.anchor {
+            A::UpperLeft => vector = Vec3::new(0.0, 0.0 - size.y, 0.0),
+            A::UpperCenter => vector = Vec3::new((0.0 - size.x) / 2.0, 0.0 - size.y, 0.0),
+            A::UpperRight => vector = Vec3::new(0.0 - size.x, 0.0 - size.y, 0.0),
+            A::MiddleLeft => vector = Vec3::new(0.0, (0.0 - size.y) / 2.0, 0.0),
+            A::MiddleCenter => vector = Vec3::new((0.0 - size.x) / 2.0, (0.0 - size.y) / 2.0, 0.0),
+            A::MiddleRight => vector = Vec3::new(0.0 - size.x, (0.0 - size.y) / 2.0, 0.0),
+            A::LowerLeft => vector = Vec3::new(0.0, 0.0, 0.0),
+            A::LowerCenter => vector = Vec3::new((0.0 - size.x) / 2.0, 0.0, 0.0),
+            A::LowerRight => vector = Vec3::new(0.0 - size.x, 0.0, 0.0),
+        }
+        let vertices = vec![
+            vector + Vec3::new(0.0, 0.0, 0.0 - depth),
+            vector + Vec3::new(size.x, 0.0, 0.0 - depth),
+            vector + Vec3::new(0.0, size.y, 0.0 - depth),
+            vector + Vec3::new(size.x, size.y, 0.0 - depth),
+        ];
+        mesh.m().set_vertices(vertices);
+        cq::mesh_set_uv(&mesh, &tk2dUIMask::uv());
+        cq::mesh_set_triangles(&mesh, &tk2dUIMask::indices());
+        // Bounds.SetMinMax(min, max)
+        let bounds = crate::engine::physics::Bounds { min: vector, max: vector + Vec3::new(size.x, size.y, 0.0) };
+        cq::mesh_set_bounds(&mesh, bounds);
+        Some(mesh)
     }
 
     // private void OnDrawGizmosSelected()
@@ -154,7 +187,7 @@ impl tk2dUIMask {
     //     }
     // }
     pub fn on_draw_gizmos_selected(self: &Gc<Self>) {
-        todo_port!("tk2dUIMask.OnDrawGizmosSelected")
+        // PORT: editor gizmo drawing; Unity never calls OnDrawGizmosSelected in a player build.
     }
 
     // public void Build()
@@ -233,7 +266,35 @@ impl tk2dUIMask {
     //     Build();
     // }
     pub fn reshape_bounds(self: &Gc<Self>, d_min: Vec3, d_max: Vec3) {
-        todo_port!("tk2dUIMask.ReshapeBounds")
+        use crate::btb2::compat_q20 as cq;
+        type A = tk2dBaseSprite_Anchor;
+        let vector = Vec3::new(self.size.x, self.size.y, 0.0);
+        let mut zero = Vec3::ZERO;
+        match self.anchor {
+            A::LowerLeft => zero = Vec3::new(0.0, 0.0, 0.0),
+            A::LowerCenter => zero = Vec3::new(0.5, 0.0, 0.0),
+            A::LowerRight => zero = Vec3::new(1.0, 0.0, 0.0),
+            A::MiddleLeft => zero = Vec3::new(0.0, 0.5, 0.0),
+            A::MiddleCenter => zero = Vec3::new(0.5, 0.5, 0.0),
+            A::MiddleRight => zero = Vec3::new(1.0, 0.5, 0.0),
+            A::UpperLeft => zero = Vec3::new(0.0, 1.0, 0.0),
+            A::UpperCenter => zero = Vec3::new(0.5, 1.0, 0.0),
+            A::UpperRight => zero = Vec3::new(1.0, 1.0, 0.0),
+        }
+        zero = (zero * vector) * -1.0;
+        let vector2 = vector + d_max - d_min;
+        let vector3 = Vec3::new(
+            if !cq::approximately(vector.x, 0.0) { zero.x * vector2.x / vector.x } else { 0.0 },
+            if !cq::approximately(vector.y, 0.0) { zero.y * vector2.y / vector.y } else { 0.0 },
+            0.0,
+        );
+        let mut position = zero + d_min - vector3;
+        position.z = 0.0;
+        let tr = self.base.transform();
+        let wp = tr.transform_point(position);
+        tr.m().set_position(wp);
+        self.m().size = Vec2::new(vector2.x, vector2.y);
+        self.build();
     }
 
     // get
@@ -245,7 +306,10 @@ impl tk2dUIMask {
     //     return _thisMeshFilter;
     // }
     pub fn this_mesh_filter(self: &Gc<Self>) -> Option<Gc<MeshFilter>> {
-        todo_port!("tk2dUIMask.ThisMeshFilter.get")
+        if !crate::btb2::compat_q20::alive(&self._this_mesh_filter) {
+            self.m()._this_mesh_filter = self.base.game_object().get_component::<MeshFilter>();
+        }
+        self._this_mesh_filter.clone()
     }
 
     // get
@@ -257,7 +321,10 @@ impl tk2dUIMask {
     //     return _thisBoxCollider;
     // }
     pub fn this_box_collider(self: &Gc<Self>) -> Option<Gc<Collider>> {
-        todo_port!("tk2dUIMask.ThisBoxCollider.get")
+        if !crate::btb2::compat_q20::alive(&self._this_box_collider) {
+            self.m()._this_box_collider = crate::btb2::compat_q20::get_box_collider(&self.base.game_object());
+        }
+        self._this_box_collider.clone()
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

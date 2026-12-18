@@ -58,7 +58,32 @@ impl tk2dUIDemo5Controller {
     //     contentRoot.Find("Portrait").GetComponent<tk2dBaseSprite>().color = color;
     // }
     pub fn customize_list_object(self: &Gc<Self>, content_root: Option<Gc<Transform>>) {
-        todo_port!("tk2dUIDemo5Controller.CustomizeListObject")
+        use crate::btb3::assembly_c_sharp::tk2d_base_sprite::tk2dBaseSprite;
+        use crate::btb3::assembly_c_sharp::tk2d_text_mesh::tk2dTextMesh;
+        use crate::btb2::compat_q20 as cq;
+        use crate::engine::random;
+        let content_root = content_root.expect("NullReferenceException: contentRoot");
+        let array: [&str; 10] = ["Ba", "Po", "Re", "Zu", "Meh", "Ra'", "B'k", "Adam", "Ben", "George"];
+        let array2: [&str; 28] = [
+            "Hoopler", "Hysleria", "Yeinydd", "Nekmit", "Novanoid", "Toog1t", "Yboiveth", "Resaix", "Voquev", "Yimello",
+            "Oleald", "Digikiki", "Nocobot", "Morath", "Toximble", "Rodrup", "Chillaid", "Brewtine", "Surogou", "Winooze",
+            "Hendassa", "Ekcle", "Noelind", "Animepolis", "Tupress", "Jeren", "Yoffa", "Acaer",
+        ];
+        let a = array[random::range_i32(0, array.len() as i32) as usize];
+        let b = array2[random::range_i32(0, array2.len() as i32) as usize];
+        let text = format!("{} {}", a, b);
+        let r = random::range_i32(192, 255) as u8;
+        let g = random::range_i32(192, 255) as u8;
+        let bl = random::range_i32(192, 255) as u8;
+        let color = cq::color_from32(uc::Color32::new(r, g, bl, 255));
+        let find_go = |name: &str| cq::tr_find(&content_root, name).expect("NullReferenceException: Find").game_object();
+        find_go("Name").get_component::<tk2dTextMesh>().expect("NullReferenceException: tk2dTextMesh").set_text(text);
+        let hp = random::range_i32(100, 512);
+        find_go("HP").get_component::<tk2dTextMesh>().expect("NullReferenceException: tk2dTextMesh").set_text(format!("HP: {}", hp));
+        let mp = random::range_i32(2, 40) * 10;
+        find_go("MP").get_component::<tk2dTextMesh>().expect("NullReferenceException: tk2dTextMesh").set_text(format!("MP: {}", mp));
+        let sprite = cq::get_component_dyn(&find_go("Portrait"), tk2dBaseSprite::dyn_from_slot).expect("NullReferenceException: tk2dBaseSprite");
+        tk2dBaseSprite::set_color(&sprite, color);
     }
 
     // private void Start()

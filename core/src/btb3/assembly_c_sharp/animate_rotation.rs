@@ -14,6 +14,10 @@ use crate::engine::Quat;
 use crate::engine::Vec3;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::engine::umath3;
+use crate::btb2::compat_q6::p10 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
 
 // ==================================================================== AnimateRotation
 /// C# class `AnimateRotation : EZAnimation` (Assembly-CSharp\AnimateRotation.cs:3).
@@ -80,7 +84,10 @@ impl AnimateRotation {
     //     }
     // }
     pub fn start_1(self: &Gc<Self>, sub: Option<Gc<GameObject>>, mode: EZAnimation_ANIM_MODE, dest: Vec3, interp: EZAnimation_Interpolator, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("AnimateRotation.Start")
+        if !compat::go_null(&sub) {
+            let e = compat::local_euler_angles(&sub.as_ref().unwrap().transform);
+            self.start_2(sub, mode, e, dest, interp, dur, delay, start_del, del);
+        }
     }
 
     // public void Start(GameObject sub, ANIM_MODE mode, Vector3 begin, Vector3 dest, Interpolator interp, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -152,7 +159,7 @@ impl EZAnimationVirtual for AnimateRotation {
     //     return subject;
     // }
     fn get_subject(self: Gc<Self>) -> uc::Object {
-        todo_port!("AnimateRotation.GetSubject")
+        compat::as_object(&self.subject)
     }
 
     // public override void _end()
@@ -165,7 +172,13 @@ impl EZAnimationVirtual for AnimateRotation {
     //     base._end();
     // }
     fn _end(self: Gc<Self>) {
-        todo_port!("AnimateRotation._end")
+        let s = self.m();
+        if let Some(t) = compat::live_trans(&s.sub_trans) {
+            t.m().local_rotation = s.end;
+            compat::broadcast_message(&t, "OnEZRotated");
+        }
+        // base._end() = _stop()
+        EZAnimation::_stop(&self);
     }
 
     // protected override void LoopReset()
@@ -180,7 +193,11 @@ impl EZAnimationVirtual for AnimateRotation {
     //     }
     // }
     fn loop_reset(self: Gc<Self>) {
-        todo_port!("AnimateRotation.LoopReset")
+        let s = self.m();
+        if EZAnimation::mode(&self) == EZAnimation_ANIM_MODE::By && !s.base_class.restart_on_repeat {
+            s.start = s.end;
+            s.end = Quat::from_xyzw(s.start.x + s.delta.x, s.start.y + s.delta.y, s.start.z + s.delta.z, s.start.w + s.delta.w);
+        }
     }
 
     // protected override void WaitDone()
@@ -211,7 +228,15 @@ impl EZAnimationVirtual for AnimateRotation {
     //     subTrans.BroadcastMessage("OnEZRotated", SendMessageOptions.DontRequireReceiver);
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("AnimateRotation.DoAnim")
+        let s = self.m();
+        let Some(t) = compat::live_trans(&s.sub_trans) else {
+            EZAnimation::_stop(&self);
+            return;
+        };
+        let b = &s.base_class;
+        s.temp = umath3::quat_slerp(s.start, s.end, compat::interp(&b.interpolator, b.time_elapsed, 0.0, 1.0, b.interval));
+        t.m().local_rotation = s.temp;
+        compat::broadcast_message(&t, "OnEZRotated");
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)

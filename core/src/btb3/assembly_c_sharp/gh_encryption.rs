@@ -58,7 +58,16 @@ impl GHEncryption {
     //     return stringBuilder.ToString();
     // }
     pub fn simple_encrypt(i_input: &str) -> String {
-        todo_port!("GHEncryption.SimpleEncrypt")
+        // PORT: C# chars are UTF-16 units; (char) wraps at 16 bits. A lone surrogate (not reachable from the
+        // game's ASCII JSON plus keys <= 7) cannot live in a Rust String and becomes U+FFFD.
+        let key = Self::encryption_key();
+        let num = key.len();
+        let mut out = String::new();
+        for (i, c) in i_input.encode_utf16().enumerate() {
+            let v = (c as i32 + key[i % num]) as u16;
+            out.push(char::from_u32(v as u32).unwrap_or('\u{FFFD}'));
+        }
+        out
     }
 
     // public static string SimpleDecrypt(string iInput)
@@ -73,7 +82,14 @@ impl GHEncryption {
     //     return stringBuilder.ToString();
     // }
     pub fn simple_decrypt(i_input: &str) -> String {
-        todo_port!("GHEncryption.SimpleDecrypt")
+        let key = Self::encryption_key();
+        let num = key.len();
+        let mut out = String::new();
+        for (i, c) in i_input.encode_utf16().enumerate() {
+            let v = (c as i32 - key[i % num]) as u16;
+            out.push(char::from_u32(v as u32).unwrap_or('\u{FFFD}'));
+        }
+        out
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

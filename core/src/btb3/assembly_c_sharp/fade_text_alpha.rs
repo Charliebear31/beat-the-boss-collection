@@ -14,6 +14,10 @@ use crate::btb3::assembly_c_sharp::ui_text_base::UITextBaseVirtual;
 use crate::engine::Gc;
 use crate::engine::Vec4;
 use crate::engine::scene::GameObject;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::sprite_text::SpriteText;
+use crate::btb2::compat_q7 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
 
 // ==================================================================== FadeTextAlpha
 /// C# class `FadeTextAlpha : EZAnimation` (Assembly-CSharp\FadeTextAlpha.cs:3).
@@ -145,7 +149,11 @@ impl EZAnimationVirtual for FadeTextAlpha {
     //     }
     // }
     fn loop_reset(self: Gc<Self>) {
-        todo_port!("FadeTextAlpha.LoopReset")
+        let s = self.m();
+        if EZAnimation::mode(&self) == EZAnimation_ANIM_MODE::By && !s.base_class.restart_on_repeat {
+            s.start = s.end;
+            s.end = s.start + s.delta;
+        }
     }
 
     // protected override void WaitDone()

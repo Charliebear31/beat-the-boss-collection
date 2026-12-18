@@ -27,6 +27,10 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q9 as c6;
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_INPUT_EVENT;
+use crate::btb3::assembly_c_sharp::ui_panel_manager::UIPanelManager_SHOW_MODE;
 
 // ==================================================================== UIInteractivePanel
 /// C# MonoBehaviour `UIInteractivePanel : UIPanelBase` (Assembly-CSharp\UIInteractivePanel.cs:4).
@@ -72,7 +76,15 @@ impl UIInteractivePanel {
     //     }
     // }
     pub fn set_panel_state(self: &Gc<Self>, s: UIInteractivePanel_STATE) {
-        todo_port!("UIInteractivePanel.SetPanelState")
+        let s_ = self.m();
+        if s_.m_panel_state != s {
+            let panel_state = s_.m_panel_state;
+            s_.m_panel_state = s;
+            if let Some(p) = s_.base_class.prev_transition.clone() {
+                p.stop_safe();
+            }
+            self.start_transition(s, panel_state);
+        }
     }
 
     // protected void StartTransition(STATE s, STATE prevState)
@@ -87,7 +99,14 @@ impl UIInteractivePanel {
     //     prevTransition.Start();
     // }
     pub fn start_transition(self: &Gc<Self>, s: UIInteractivePanel_STATE, prev_state: UIInteractivePanel_STATE) {
-        todo_port!("UIInteractivePanel.StartTransition")
+        let s_ = self.m();
+        let idx = match s {
+            UIInteractivePanel_STATE::NORMAL => if prev_state != UIInteractivePanel_STATE::OVER { 5 } else { 4 },
+            UIInteractivePanel_STATE::OVER => if prev_state != UIInteractivePanel_STATE::NORMAL { 7 } else { 6 },
+            UIInteractivePanel_STATE::DRAGGING => 8,
+        };
+        s_.base_class.prev_transition = s_.transitions.as_ref().and_then(|l| l.list[idx].clone());
+        s_.base_class.prev_transition.clone().unwrap().start();
     }
 
     // public void Hide()
@@ -95,7 +114,7 @@ impl UIInteractivePanel {
     //     StartTransition(UIPanelManager.SHOW_MODE.DismissForward);
     // }
     pub fn hide(self: &Gc<Self>) {
-        todo_port!("UIInteractivePanel.Hide")
+        UIPanelBaseVirtual::start_transition(self.clone(), UIPanelManager_SHOW_MODE::DismissForward)
     }
 
     // public void Reveal()
@@ -103,7 +122,7 @@ impl UIInteractivePanel {
     //     StartTransition(UIPanelManager.SHOW_MODE.BringInForward);
     // }
     pub fn reveal(self: &Gc<Self>) {
-        todo_port!("UIInteractivePanel.Reveal")
+        UIPanelBaseVirtual::start_transition(self.clone(), UIPanelManager_SHOW_MODE::BringInForward)
     }
 
     // public static UIInteractivePanel Create(string name, Vector3 pos)
@@ -113,7 +132,9 @@ impl UIInteractivePanel {
     //     return (UIInteractivePanel)gameObject.AddComponent(typeof(UIInteractivePanel));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UIInteractivePanel>> {
-        todo_port!("UIInteractivePanel.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIInteractivePanel::default()))
     }
 
     // public static UIInteractivePanel Create(string name, Vector3 pos, Quaternion rotation)
@@ -124,12 +145,15 @@ impl UIInteractivePanel {
     //     return (UIInteractivePanel)gameObject.AddComponent(typeof(UIInteractivePanel));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UIInteractivePanel>> {
-        todo_port!("UIInteractivePanel.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIInteractivePanel::default()))
     }
 
     // => m_panelState
     pub fn state(self: &Gc<Self>) -> UIInteractivePanel_STATE {
-        todo_port!("UIInteractivePanel.State.get")
+        self.m_panel_state
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -165,7 +189,7 @@ impl UIPanelBaseVirtual for UIInteractivePanel {
 
     // => transitions
     fn transitions(self: Gc<Self>) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UIInteractivePanel.Transitions.get")
+        self.transitions.clone()
     }
 
     // public override void OnInput(POINTER_INFO ptr)

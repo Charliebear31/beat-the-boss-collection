@@ -95,7 +95,14 @@ impl SpriteMesh_Managed {
     //     meshColors = cols;
     // }
     pub fn set_buffers(self: &Gc<Self>, verts: &mut Vec<Vec3>, uvs: &mut Vec<Vec2>, uvs2: &mut Vec<Vec2>, cols: &mut Vec<Vec4>) {
-        todo_port!("SpriteMesh_Managed.SetBuffers")
+        // PORT: C# keeps references to the manager's arrays and writes into them; Rust Vecs cannot be shared,
+        // so UpdateVerts/UpdateUVs/UpdateColors write straight into m_manager's vertices/UVs/UVs2/colors
+        // (the arrays passed here). The copies below only keep the fields filled.
+        let s = self.m();
+        s.mesh_verts = verts.clone();
+        s.mesh_u_vs = uvs.clone();
+        s.mesh_u_vs2 = uvs2.clone();
+        s.mesh_colors = cols.clone();
     }
 
     // public void Clear()
@@ -103,7 +110,7 @@ impl SpriteMesh_Managed {
     //     hidden = false;
     // }
     pub fn clear(self: &Gc<Self>) {
-        todo_port!("SpriteMesh_Managed.Clear")
+        self.m().hidden = false;
     }
 
     // public virtual void Init()
@@ -159,7 +166,16 @@ impl SpriteMesh_Managed {
     //     }
     // }
     pub fn update_verts(self: &Gc<Self>) {
-        todo_port!("SpriteMesh_Managed.UpdateVerts")
+        let s = self.m();
+        if !s.hidden {
+            let manager = s.m_manager.clone().expect("NullReferenceException: m_manager");
+            let mesh_verts = &mut manager.m().vertices;
+            mesh_verts[s.mv1 as usize] = s.m_vertices[0];
+            mesh_verts[s.mv2 as usize] = s.m_vertices[1];
+            mesh_verts[s.mv3 as usize] = s.m_vertices[2];
+            mesh_verts[s.mv4 as usize] = s.m_vertices[3];
+            manager.update_positions();
+        }
     }
 
     // public virtual void UpdateUVs()
@@ -186,7 +202,23 @@ impl SpriteMesh_Managed {
     //     m_manager.UpdateUVs();
     // }
     pub fn update_u_vs(self: &Gc<Self>) {
-        todo_port!("SpriteMesh_Managed.UpdateUVs")
+        let s = self.m();
+        let manager = s.m_manager.clone().expect("NullReferenceException: m_manager");
+        {
+            let mesh_u_vs = &mut manager.m().u_vs;
+            mesh_u_vs[s.uv1 as usize] = s.m_uvs[0];
+            mesh_u_vs[s.uv2 as usize] = s.m_uvs[1];
+            mesh_u_vs[s.uv3 as usize] = s.m_uvs[2];
+            mesh_u_vs[s.uv4 as usize] = s.m_uvs[3];
+        }
+        if s.m_use_uv2 {
+            let mesh_u_vs2 = &mut manager.m().u_vs2;
+            mesh_u_vs2[s.uv1 as usize] = s.m_uvs2[0];
+            mesh_u_vs2[s.uv2 as usize] = s.m_uvs2[1];
+            mesh_u_vs2[s.uv3 as usize] = s.m_uvs2[2];
+            mesh_u_vs2[s.uv4 as usize] = s.m_uvs2[3];
+        }
+        manager.update_u_vs();
     }
 
     // public virtual void UpdateColors(Color color)
@@ -198,7 +230,16 @@ impl SpriteMesh_Managed {
     //     m_manager.UpdateColors();
     // }
     pub fn update_colors(self: &Gc<Self>, color: Vec4) {
-        todo_port!("SpriteMesh_Managed.UpdateColors")
+        let s = self.m();
+        let manager = s.m_manager.clone().expect("NullReferenceException: m_manager");
+        {
+            let mesh_colors = &mut manager.m().colors;
+            mesh_colors[s.cv1 as usize] = color;
+            mesh_colors[s.cv2 as usize] = color;
+            mesh_colors[s.cv3 as usize] = color;
+            mesh_colors[s.cv4 as usize] = color;
+        }
+        manager.update_colors();
     }
 
     // public virtual void Hide(bool tf)
@@ -230,7 +271,24 @@ impl SpriteMesh_Managed {
     //     }
     // }
     pub fn hide(self: &Gc<Self>, tf: bool) {
-        todo_port!("SpriteMesh_Managed.Hide")
+        let s = self.m();
+        if tf {
+            s.m_vertices[0] = Vec3::ZERO;
+            s.m_vertices[1] = Vec3::ZERO;
+            s.m_vertices[2] = Vec3::ZERO;
+            s.m_vertices[3] = Vec3::ZERO;
+            self.update_verts();
+            s.hidden = tf;
+        } else {
+            s.hidden = tf;
+            let sprite = s.m_sprite.clone().expect("NullReferenceException: m_sprite");
+            if sprite.sprite_root().pixel_perfect {
+                SpriteRoot::calc_size(&sprite);
+            } else {
+                let (w, h) = (sprite.sprite_root().width, sprite.sprite_root().height);
+                sprite.set_size(w, h);
+            }
+        }
     }
 
     // public virtual bool IsHidden()
@@ -238,7 +296,7 @@ impl SpriteMesh_Managed {
     //     return hidden;
     // }
     pub fn is_hidden(self: &Gc<Self>) -> bool {
-        todo_port!("SpriteMesh_Managed.IsHidden")
+        self.hidden
     }
 
     // get
@@ -246,7 +304,7 @@ impl SpriteMesh_Managed {
     //     return m_manager;
     // }
     pub fn manager(self: &Gc<Self>) -> Option<Gc<SpriteManager>> {
-        todo_port!("SpriteMesh_Managed.manager.get")
+        self.m_manager.clone()
     }
 
     // set
@@ -267,7 +325,7 @@ impl SpriteMesh_Managed {
     //     return m_sprite;
     // }
     pub fn sprite(self: &Gc<Self>) -> Option<Gc<dyn SpriteRootVirtual>> {
-        todo_port!("SpriteMesh_Managed.sprite.get")
+        self.m_sprite.clone()
     }
 
     // set
@@ -279,32 +337,36 @@ impl SpriteMesh_Managed {
     //     }
     // }
     pub fn set_sprite(self: &Gc<Self>, value: Option<Gc<dyn SpriteRootVirtual>>) {
-        todo_port!("SpriteMesh_Managed.sprite.set")
+        let s = self.m();
+        s.m_sprite = value;
+        if let Some(sprite) = s.m_sprite.clone() {
+            self.update_colors(sprite.sprite_root().color);
+        }
     }
 
     // => m_texture
     pub fn texture(self: &Gc<Self>) -> Option<Gc<Texture>> {
-        todo_port!("SpriteMesh_Managed.texture.get")
+        self.m_texture.clone()
     }
 
     // => m_material
     pub fn material(self: &Gc<Self>) -> Option<Gc<Material>> {
-        todo_port!("SpriteMesh_Managed.material.get")
+        self.m_material.clone()
     }
 
     // => m_vertices
     pub fn vertices(self: &Gc<Self>) -> Vec<Vec3> {
-        todo_port!("SpriteMesh_Managed.vertices.get")
+        self.m_vertices.clone()
     }
 
     // => m_uvs
     pub fn uvs(self: &Gc<Self>) -> Vec<Vec2> {
-        todo_port!("SpriteMesh_Managed.uvs.get")
+        self.m_uvs.clone()
     }
 
     // => m_uvs2
     pub fn uvs2(self: &Gc<Self>) -> Vec<Vec2> {
-        todo_port!("SpriteMesh_Managed.uvs2.get")
+        self.m_uvs2.clone()
     }
 
     // get
@@ -312,7 +374,7 @@ impl SpriteMesh_Managed {
     //     return m_useUV2;
     // }
     pub fn use_uv2(self: &Gc<Self>) -> bool {
-        todo_port!("SpriteMesh_Managed.UseUV2.get")
+        self.m_use_uv2
     }
 
     // set
@@ -320,7 +382,7 @@ impl SpriteMesh_Managed {
     //     m_useUV2 = value;
     // }
     pub fn set_use_uv2(self: &Gc<Self>, value: bool) {
-        todo_port!("SpriteMesh_Managed.UseUV2.set")
+        self.m().m_use_uv2 = value;
     }
 
     // get
@@ -328,7 +390,7 @@ impl SpriteMesh_Managed {
     //     return m_prev;
     // }
     pub fn prev(self: &Gc<Self>) -> Option<Gc<SpriteMesh_Managed>> {
-        todo_port!("SpriteMesh_Managed.prev.get")
+        self.m_prev.clone()
     }
 
     // set
@@ -336,7 +398,7 @@ impl SpriteMesh_Managed {
     //     m_prev = value;
     // }
     pub fn set_prev(self: &Gc<Self>, value: Option<Gc<SpriteMesh_Managed>>) {
-        todo_port!("SpriteMesh_Managed.prev.set")
+        self.m().m_prev = value;
     }
 
     // get
@@ -344,7 +406,7 @@ impl SpriteMesh_Managed {
     //     return m_next;
     // }
     pub fn next(self: &Gc<Self>) -> Option<Gc<SpriteMesh_Managed>> {
-        todo_port!("SpriteMesh_Managed.next.get")
+        self.m_next.clone()
     }
 
     // set
@@ -352,7 +414,7 @@ impl SpriteMesh_Managed {
     //     m_next = value;
     // }
     pub fn set_next(self: &Gc<Self>, value: Option<Gc<SpriteMesh_Managed>>) {
-        todo_port!("SpriteMesh_Managed.next.set")
+        self.m().m_next = value;
     }
 }
 

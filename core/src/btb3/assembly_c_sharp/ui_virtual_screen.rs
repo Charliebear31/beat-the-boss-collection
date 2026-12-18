@@ -150,7 +150,7 @@ impl UIVirtualScreen {
     //     screenCamera = cam;
     // }
     pub fn set_screen_camera(self: &Gc<Self>, cam: Option<Gc<Camera>>) {
-        todo_port!("UIVirtualScreen.SetScreenCamera")
+        self.m().screen_camera = cam;
     }
 
     // public void SetControlParent(GameObject go)
@@ -162,7 +162,10 @@ impl UIVirtualScreen {
     //     }
     // }
     pub fn set_control_parent(self: &Gc<Self>, go: Option<Gc<GameObject>>) {
-        todo_port!("UIVirtualScreen.SetControlParent")
+        self.m().control_parent = go;
+        if self.process_pointer_info {
+            self.setup_controls();
+        }
     }
 
     // protected void InputProcessor(ref POINTER_INFO ptr)
@@ -310,7 +313,20 @@ impl UIVirtualScreen {
     //     return false;
     // }
     pub fn request_containership(self: &Gc<Self>, cont: Option<Gc<dyn IUIContainer>>) -> bool {
-        todo_port!("UIVirtualScreen.RequestContainership")
+        let parent0 = self.base.transform().parent();
+        let mut parent = parent0;
+        let transform = cont.as_ref().unwrap().clone().transform().unwrap();
+        while let Some(p) = parent {
+            if Gc::ptr_eq(&p, &transform) {
+                self.set_container(cont);
+                return true;
+            }
+            if p.game_object().get_component_iface::<dyn IUIContainer>().is_some() {
+                return false;
+            }
+            parent = p.parent();
+        }
+        false
     }
 
     // public bool GotFocus()
@@ -318,119 +334,118 @@ impl UIVirtualScreen {
     //     return false;
     // }
     pub fn got_focus(self: &Gc<Self>) -> bool {
-        todo_port!("UIVirtualScreen.GotFocus")
+        false
     }
 
     // public void OnInput(POINTER_INFO ptr)
     // {
     // }
     pub fn on_input(self: &Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("UIVirtualScreen.OnInput")
+        let _ = ptr;
     }
 
     // public void SetInputDelegate(EZInputDelegate del)
     // {
     // }
     pub fn set_input_delegate(self: &Gc<Self>, del: EZInputDelegate) {
-        todo_port!("UIVirtualScreen.SetInputDelegate")
+        let _ = del;
     }
 
     // public void AddInputDelegate(EZInputDelegate del)
     // {
     // }
     pub fn add_input_delegate(self: &Gc<Self>, del: EZInputDelegate) {
-        todo_port!("UIVirtualScreen.AddInputDelegate")
+        let _ = del;
     }
 
     // public void RemoveInputDelegate(EZInputDelegate del)
     // {
     // }
     pub fn remove_input_delegate(self: &Gc<Self>, del: EZInputDelegate) {
-        todo_port!("UIVirtualScreen.RemoveInputDelegate")
+        let _ = del;
     }
 
     // public void SetValueChangedDelegate(EZValueChangedDelegate del)
     // {
     // }
     pub fn set_value_changed_delegate(self: &Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("UIVirtualScreen.SetValueChangedDelegate")
+        let _ = del;
     }
 
     // public void AddValueChangedDelegate(EZValueChangedDelegate del)
     // {
     // }
     pub fn add_value_changed_delegate(self: &Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("UIVirtualScreen.AddValueChangedDelegate")
+        let _ = del;
     }
 
     // public void RemoveValueChangedDelegate(EZValueChangedDelegate del)
     // {
     // }
     pub fn remove_value_changed_delegate(self: &Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("UIVirtualScreen.RemoveValueChangedDelegate")
+        let _ = del;
     }
 
     // public void DragUpdatePosition(POINTER_INFO ptr)
     // {
     // }
     pub fn drag_update_position(self: &Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("UIVirtualScreen.DragUpdatePosition")
+        let _ = ptr;
     }
 
     // public void CancelDrag()
     // {
     // }
     pub fn cancel_drag(self: &Gc<Self>) {
-        todo_port!("UIVirtualScreen.CancelDrag")
     }
 
     // public void OnEZDragDrop_Internal(EZDragDropParams parms)
     // {
     // }
     pub fn on_ez_drag_drop_internal(self: &Gc<Self>, parms: EZDragDropParams) {
-        todo_port!("UIVirtualScreen.OnEZDragDrop_Internal")
+        let _ = parms;
     }
 
     // public void AddDragDropDelegate(EZDragDropDelegate del)
     // {
     // }
     pub fn add_drag_drop_delegate(self: &Gc<Self>, del: EZDragDropDelegate) {
-        todo_port!("UIVirtualScreen.AddDragDropDelegate")
+        let _ = del;
     }
 
     // public void RemoveDragDropDelegate(EZDragDropDelegate del)
     // {
     // }
     pub fn remove_drag_drop_delegate(self: &Gc<Self>, del: EZDragDropDelegate) {
-        todo_port!("UIVirtualScreen.RemoveDragDropDelegate")
+        let _ = del;
     }
 
     // public void SetDragDropDelegate(EZDragDropDelegate del)
     // {
     // }
     pub fn set_drag_drop_delegate(self: &Gc<Self>, del: EZDragDropDelegate) {
-        todo_port!("UIVirtualScreen.SetDragDropDelegate")
+        let _ = del;
     }
 
     // public void SetDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn set_drag_drop_internal_delegate(self: &Gc<Self>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIVirtualScreen.SetDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public void AddDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn add_drag_drop_internal_delegate(self: &Gc<Self>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIVirtualScreen.AddDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public void RemoveDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn remove_drag_drop_internal_delegate(self: &Gc<Self>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIVirtualScreen.RemoveDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public EZDragDropHelper.DragDrop_InternalDelegate GetDragDropInternalDelegate()
@@ -438,7 +453,7 @@ impl UIVirtualScreen {
     //     return null;
     // }
     pub fn get_drag_drop_internal_delegate(self: &Gc<Self>) -> EZDragDropHelper_DragDrop_InternalDelegate {
-        todo_port!("UIVirtualScreen.GetDragDropInternalDelegate")
+        None
     }
 
     // GameObject IUIObject.get_gameObject()
@@ -446,7 +461,7 @@ impl UIVirtualScreen {
     //     return base.gameObject;
     // }
     pub fn get_game_object(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("UIVirtualScreen.IUIObject.get_gameObject")
+        Some(self.base.game_object())
     }
 
     // Transform IUIObject.get_transform()
@@ -454,7 +469,7 @@ impl UIVirtualScreen {
     //     return base.transform;
     // }
     pub fn get_transform(self: &Gc<Self>) -> Option<Gc<Transform>> {
-        todo_port!("UIVirtualScreen.IUIObject.get_transform")
+        Some(self.base.transform())
     }
 
     // string IUIObject.get_name()
@@ -462,7 +477,7 @@ impl UIVirtualScreen {
     //     return base.name;
     // }
     pub fn get_name(self: &Gc<Self>) -> String {
-        todo_port!("UIVirtualScreen.IUIObject.get_name")
+        self.base.game_object().name.clone()
     }
 
     // get
@@ -470,14 +485,14 @@ impl UIVirtualScreen {
     //     return false;
     // }
     pub fn control_is_enabled(self: &Gc<Self>) -> bool {
-        todo_port!("UIVirtualScreen.controlIsEnabled.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_control_is_enabled(self: &Gc<Self>, value: bool) {
-        todo_port!("UIVirtualScreen.controlIsEnabled.set")
+        let _ = value;
     }
 
     // get
@@ -485,14 +500,14 @@ impl UIVirtualScreen {
     //     return false;
     // }
     pub fn detarget_on_disable(self: &Gc<Self>) -> bool {
-        todo_port!("UIVirtualScreen.DetargetOnDisable.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_detarget_on_disable(self: &Gc<Self>, value: bool) {
-        todo_port!("UIVirtualScreen.DetargetOnDisable.set")
+        let _ = value;
     }
 
     // get
@@ -500,7 +515,7 @@ impl UIVirtualScreen {
     //     return container;
     // }
     pub fn container(self: &Gc<Self>) -> Option<Gc<dyn IUIContainer>> {
-        todo_port!("UIVirtualScreen.Container.get")
+        self.container.clone()
     }
 
     // set
@@ -508,7 +523,7 @@ impl UIVirtualScreen {
     //     container = value;
     // }
     pub fn set_container(self: &Gc<Self>, value: Option<Gc<dyn IUIContainer>>) {
-        todo_port!("UIVirtualScreen.Container.set")
+        self.m().container = value;
     }
 
     // get
@@ -516,14 +531,14 @@ impl UIVirtualScreen {
     //     return null;
     // }
     pub fn data(self: &Gc<Self>) -> uc::Object {
-        todo_port!("UIVirtualScreen.Data.get")
+        None
     }
 
     // set
     // {
     // }
     pub fn set_data(self: &Gc<Self>, value: uc::Object) {
-        todo_port!("UIVirtualScreen.Data.set")
+        let _ = value;
     }
 
     // get
@@ -531,14 +546,14 @@ impl UIVirtualScreen {
     //     return false;
     // }
     pub fn is_draggable(self: &Gc<Self>) -> bool {
-        todo_port!("UIVirtualScreen.IsDraggable.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_is_draggable(self: &Gc<Self>, value: bool) {
-        todo_port!("UIVirtualScreen.IsDraggable.set")
+        let _ = value;
     }
 
     // get
@@ -546,14 +561,14 @@ impl UIVirtualScreen {
     //     return -1;
     // }
     pub fn drop_mask(self: &Gc<Self>) -> i32 {
-        todo_port!("UIVirtualScreen.DropMask.get")
+        -1
     }
 
     // set
     // {
     // }
     pub fn set_drop_mask(self: &Gc<Self>, value: i32) {
-        todo_port!("UIVirtualScreen.DropMask.set")
+        let _ = value;
     }
 
     // get
@@ -561,14 +576,14 @@ impl UIVirtualScreen {
     //     return false;
     // }
     pub fn is_dragging(self: &Gc<Self>) -> bool {
-        todo_port!("UIVirtualScreen.IsDragging.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_is_dragging(self: &Gc<Self>, value: bool) {
-        todo_port!("UIVirtualScreen.IsDragging.set")
+        let _ = value;
     }
 
     // get
@@ -576,14 +591,14 @@ impl UIVirtualScreen {
     //     return null;
     // }
     pub fn drop_target(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("UIVirtualScreen.DropTarget.get")
+        None
     }
 
     // set
     // {
     // }
     pub fn set_drop_target(self: &Gc<Self>, value: Option<Gc<GameObject>>) {
-        todo_port!("UIVirtualScreen.DropTarget.set")
+        let _ = value;
     }
 
     // get
@@ -591,14 +606,14 @@ impl UIVirtualScreen {
     //     return false;
     // }
     pub fn drop_handled(self: &Gc<Self>) -> bool {
-        todo_port!("UIVirtualScreen.DropHandled.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_drop_handled(self: &Gc<Self>, value: bool) {
-        todo_port!("UIVirtualScreen.DropHandled.set")
+        let _ = value;
     }
 
     // get
@@ -606,14 +621,14 @@ impl UIVirtualScreen {
     //     return 0f;
     // }
     pub fn drag_offset(self: &Gc<Self>) -> f32 {
-        todo_port!("UIVirtualScreen.DragOffset.get")
+        0.0
     }
 
     // set
     // {
     // }
     pub fn set_drag_offset(self: &Gc<Self>, value: f32) {
-        todo_port!("UIVirtualScreen.DragOffset.set")
+        let _ = value;
     }
 
     // get
@@ -621,14 +636,14 @@ impl UIVirtualScreen {
     //     return EZAnimation.EASING_TYPE.Linear;
     // }
     pub fn cancel_drag_easing(self: &Gc<Self>) -> EZAnimation_EASING_TYPE {
-        todo_port!("UIVirtualScreen.CancelDragEasing.get")
+        EZAnimation_EASING_TYPE::Linear
     }
 
     // set
     // {
     // }
     pub fn set_cancel_drag_easing(self: &Gc<Self>, value: EZAnimation_EASING_TYPE) {
-        todo_port!("UIVirtualScreen.CancelDragEasing.set")
+        let _ = value;
     }
 
     // get
@@ -636,14 +651,14 @@ impl UIVirtualScreen {
     //     return 0f;
     // }
     pub fn cancel_drag_duration(self: &Gc<Self>) -> f32 {
-        todo_port!("UIVirtualScreen.CancelDragDuration.get")
+        0.0
     }
 
     // set
     // {
     // }
     pub fn set_cancel_drag_duration(self: &Gc<Self>, value: f32) {
-        todo_port!("UIVirtualScreen.CancelDragDuration.set")
+        let _ = value;
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

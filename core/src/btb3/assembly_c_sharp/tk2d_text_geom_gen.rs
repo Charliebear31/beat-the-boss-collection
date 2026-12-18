@@ -77,7 +77,11 @@ impl tk2dTextGeomGen {
     //     return tmpData;
     // }
     pub fn data(text_mesh_data: Option<Gc<tk2dTextMeshData>>, font_data: Option<Gc<tk2dFontData>>, formatted_text: &str) -> Option<Gc<tk2dTextGeomGen_GeomData>> {
-        todo_port!("tk2dTextGeomGen.Data")
+        let tmp = Self::tmp_data().expect("NullReferenceException: tmpData");
+        tmp.m().text_mesh_data = text_mesh_data;
+        tmp.m().font_inst = font_data;
+        tmp.m().formatted_text = formatted_text.to_string();
+        Some(tmp)
     }
 
     // public static Vector2 GetMeshDimensionsForString(string str, GeomData geomData)
@@ -171,7 +175,79 @@ impl tk2dTextGeomGen {
     //     return new Vector2(b, num2);
     // }
     pub fn get_mesh_dimensions_for_string(str: &str, geom_data: Option<Gc<tk2dTextGeomGen_GeomData>>) -> Vec2 {
-        todo_port!("tk2dTextGeomGen.GetMeshDimensionsForString")
+        let geom_data = geom_data.expect("NullReferenceException: geomData");
+        let text_mesh_data = geom_data.text_mesh_data.clone().expect("NullReferenceException: textMeshData");
+        let font_inst = geom_data.font_inst.clone().expect("NullReferenceException: fontInst");
+        let s = crate::btb2::compat_q20::utf16(str);
+        let mut b = 0.0f32;
+        let mut num = 0.0f32;
+        let mut num2 = 0.0f32;
+        let mut flag = false;
+        let mut num3 = 0;
+        let mut i: i32 = 0;
+        while (i as usize) < s.len() && num3 < text_mesh_data.max_chars {
+            if flag {
+                flag = false;
+                i += 1;
+                continue;
+            }
+            let mut num4 = s[i as usize] as i32;
+            if num4 == 10 {
+                b = num.max(b);
+                num = 0.0;
+                num2 -= (font_inst.line_height + text_mesh_data.line_spacing) * text_mesh_data.scale.y;
+                i += 1;
+                continue;
+            }
+            if text_mesh_data.inline_styling && num4 == 94 && ((i + 1) as usize) < s.len() {
+                if s[(i + 1) as usize] != '^' as u16 {
+                    let mut num5 = 0;
+                    match s[(i + 1) as usize] {
+                        0x63 => num5 = 5,  // 'c'
+                        0x43 => num5 = 9,  // 'C'
+                        0x67 => num5 = 9,  // 'g'
+                        0x47 => num5 = 17, // 'G'
+                        _ => {}
+                    }
+                    i += num5;
+                    i += 1;
+                    continue;
+                }
+                flag = true;
+            }
+            let flag2 = num4 == 94;
+            let tk2d_font_char2;
+            if font_inst.use_dictionary {
+                if !font_inst.char_dict.contains_key(&num4) {
+                    num4 = 0;
+                }
+                tk2d_font_char2 = font_inst.char_dict[&num4].clone().expect("NullReferenceException: charDict[c]");
+            } else {
+                if num4 >= font_inst.chars.len() as i32 {
+                    num4 = 0;
+                }
+                tk2d_font_char2 = font_inst.chars[num4 as usize].clone().expect("NullReferenceException: chars[c]");
+            }
+            if flag2 {
+                num4 = 94;
+            }
+            num += (tk2d_font_char2.advance + text_mesh_data.spacing) * text_mesh_data.scale.x;
+            if text_mesh_data.kerning && (i as usize) < s.len() - 1 {
+                let kerning = font_inst.kerning.clone();
+                for k in kerning.iter() {
+                    let k = k.as_ref().expect("NullReferenceException: kerning[k]");
+                    if k.c0 == s[i as usize] as i32 && k.c1 == s[(i + 1) as usize] as i32 {
+                        num += k.amount * text_mesh_data.scale.x;
+                        break;
+                    }
+                }
+            }
+            num3 += 1;
+            i += 1;
+        }
+        b = num.max(b);
+        num2 -= (font_inst.line_height + text_mesh_data.line_spacing) * text_mesh_data.scale.y;
+        Vec2::new(b, num2)
     }
 
     // public static float GetYAnchorForHeight(float textHeight, GeomData geomData)
@@ -201,7 +277,24 @@ impl tk2dTextGeomGen {
     //     }
     // }
     pub fn get_y_anchor_for_height(text_height: f32, geom_data: Option<Gc<tk2dTextGeomGen_GeomData>>) -> f32 {
-        todo_port!("tk2dTextGeomGen.GetYAnchorForHeight")
+        let geom_data = geom_data.expect("NullReferenceException: geomData");
+        let text_mesh_data = geom_data.text_mesh_data.clone().expect("NullReferenceException: textMeshData");
+        let font_inst = geom_data.font_inst.clone().expect("NullReferenceException: fontInst");
+        let num = text_mesh_data.anchor as i32 / 3;
+        let num2 = (font_inst.line_height + text_mesh_data.line_spacing) * text_mesh_data.scale.y;
+        match num {
+            0 => 0.0 - num2,
+            1 => {
+                let num3 = (0.0 - text_height) / 2.0 - num2;
+                if font_inst.version >= 2 {
+                    let num4 = font_inst.texel_size.y * text_mesh_data.scale.y;
+                    return (num3 / num4).floor() * num4;
+                }
+                num3
+            }
+            2 => 0.0 - text_height - num2,
+            _ => 0.0 - num2,
+        }
     }
 
     // public static float GetXAnchorForWidth(float lineWidth, GeomData geomData)
@@ -229,7 +322,22 @@ impl tk2dTextGeomGen {
     //     }
     // }
     pub fn get_x_anchor_for_width(line_width: f32, geom_data: Option<Gc<tk2dTextGeomGen_GeomData>>) -> f32 {
-        todo_port!("tk2dTextGeomGen.GetXAnchorForWidth")
+        let geom_data = geom_data.expect("NullReferenceException: geomData");
+        let text_mesh_data = geom_data.text_mesh_data.clone().expect("NullReferenceException: textMeshData");
+        let font_inst = geom_data.font_inst.clone().expect("NullReferenceException: fontInst");
+        match text_mesh_data.anchor as i32 % 3 {
+            0 => 0.0,
+            1 => {
+                let num = (0.0 - line_width) / 2.0;
+                if font_inst.version >= 2 {
+                    let num2 = font_inst.texel_size.x * text_mesh_data.scale.x;
+                    return (num / num2).floor() * num2;
+                }
+                num
+            }
+            2 => 0.0 - line_width,
+            _ => 0.0,
+        }
     }
 
     // private static void PostAlignTextData(Vector3[] pos, int offset, int targetStart, int targetEnd, float offsetX)
@@ -242,7 +350,13 @@ impl tk2dTextGeomGen {
     //     }
     // }
     pub fn post_align_text_data(pos: &mut Vec<Vec3>, offset: i32, target_start: i32, target_end: i32, offset_x: f32) {
-        todo_port!("tk2dTextGeomGen.PostAlignTextData")
+        let mut i = target_start * 4;
+        while i < target_end * 4 {
+            let mut vector = pos[(offset + i) as usize];
+            vector.x += offset_x;
+            pos[(offset + i) as usize] = vector;
+            i += 1;
+        }
     }
 
     // private static int GetFullHexColorComponent(int c1, int c2)
@@ -279,7 +393,27 @@ impl tk2dTextGeomGen {
     //     return -1;
     // }
     pub fn get_full_hex_color_component(c1: i32, c2: i32) -> i32 {
-        todo_port!("tk2dTextGeomGen.GetFullHexColorComponent")
+        let mut num = 0;
+        if c1 >= 48 && c1 <= 57 {
+            num += (c1 - 48) * 16;
+        } else if c1 >= 97 && c1 <= 102 {
+            num += (10 + c1 - 97) * 16;
+        } else {
+            if c1 < 65 || c1 > 70 {
+                return -1;
+            }
+            num += (10 + c1 - 65) * 16;
+        }
+        if c2 >= 48 && c2 <= 57 {
+            return num + (c2 - 48);
+        }
+        if c2 >= 97 && c2 <= 102 {
+            return num + (10 + c2 - 97);
+        }
+        if c2 >= 65 && c2 <= 70 {
+            return num + (10 + c2 - 65);
+        }
+        -1
     }
 
     // private static int GetCompactHexColorComponent(int c)
@@ -299,7 +433,16 @@ impl tk2dTextGeomGen {
     //     return -1;
     // }
     pub fn get_compact_hex_color_component(c: i32) -> i32 {
-        todo_port!("tk2dTextGeomGen.GetCompactHexColorComponent")
+        if c >= 48 && c <= 57 {
+            return (c - 48) * 17;
+        }
+        if c >= 97 && c <= 102 {
+            return (10 + c - 97) * 17;
+        }
+        if c >= 65 && c <= 70 {
+            return (10 + c - 65) * 17;
+        }
+        -1
     }
 
     // private static int GetStyleHexColor(string str, bool fullHex, ref Color32 color)
@@ -338,7 +481,33 @@ impl tk2dTextGeomGen {
     //     return 0;
     // }
     pub fn get_style_hex_color(str: &str, full_hex: bool, color: &mut uc::Color32) -> i32 {
-        todo_port!("tk2dTextGeomGen.GetStyleHexColor")
+        let s = crate::btb2::compat_q20::utf16(str);
+        let num;
+        let num2;
+        let num3;
+        let num4;
+        if full_hex {
+            if s.len() < 8 {
+                return 1;
+            }
+            num = Self::get_full_hex_color_component(s[0] as i32, s[1] as i32);
+            num2 = Self::get_full_hex_color_component(s[2] as i32, s[3] as i32);
+            num3 = Self::get_full_hex_color_component(s[4] as i32, s[5] as i32);
+            num4 = Self::get_full_hex_color_component(s[6] as i32, s[7] as i32);
+        } else {
+            if s.len() < 4 {
+                return 1;
+            }
+            num = Self::get_compact_hex_color_component(s[0] as i32);
+            num2 = Self::get_compact_hex_color_component(s[1] as i32);
+            num3 = Self::get_compact_hex_color_component(s[2] as i32);
+            num4 = Self::get_compact_hex_color_component(s[3] as i32);
+        }
+        if num == -1 || num2 == -1 || num3 == -1 || num4 == -1 {
+            return 1;
+        }
+        *color = uc::Color32::new(num as u8, num2 as u8, num3 as u8, num4 as u8);
+        0
     }
 
     // private static int SetColorsFromStyleCommand(string args, bool twoColors, bool fullHex)
@@ -375,7 +544,29 @@ impl tk2dTextGeomGen {
     //     return num;
     // }
     pub fn set_colors_from_style_command(args: &str, two_colors: bool, full_hex: bool) -> i32 {
-        todo_port!("tk2dTextGeomGen.SetColorsFromStyleCommand")
+        let num = (if !two_colors { 1 } else { 2 }) * (if !full_hex { 4 } else { 8 });
+        let mut flag = false;
+        let st = Self::statics();
+        if crate::btb2::compat_q20::utf16(args).len() as i32 >= num {
+            if Self::get_style_hex_color(args, full_hex, &mut st.m().mesh_top_color) != 0 {
+                flag = true;
+            }
+            if two_colors {
+                let str = crate::btb2::compat_q20::substring_from(args, if !full_hex { 4 } else { 8 });
+                if Self::get_style_hex_color(&str, full_hex, &mut st.m().mesh_bottom_color) != 0 {
+                    flag = true;
+                }
+            } else {
+                st.m().mesh_bottom_color = st.mesh_top_color;
+            }
+        } else {
+            flag = true;
+        }
+        if flag {
+            st.m().mesh_bottom_color = st.error_color;
+            st.m().mesh_top_color = st.mesh_bottom_color;
+        }
+        num
     }
 
     // private static void SetGradientTexUFromStyleCommand(int arg)
@@ -383,7 +574,8 @@ impl tk2dTextGeomGen {
     //     meshGradientTexU = (float)(arg - 48) / (float)((curGradientCount <= 0) ? 1 : curGradientCount);
     // }
     pub fn set_gradient_tex_u_from_style_command(arg: i32) {
-        todo_port!("tk2dTextGeomGen.SetGradientTexUFromStyleCommand")
+        let c = Self::cur_gradient_count();
+        Self::set_mesh_gradient_tex_u((arg - 48) as f32 / (if c <= 0 { 1 } else { c }) as f32);
     }
 
     // private static int HandleStyleCommand(string cmd)
@@ -418,7 +610,25 @@ impl tk2dTextGeomGen {
     //     return result;
     // }
     pub fn handle_style_command(cmd: &str) -> i32 {
-        todo_port!("tk2dTextGeomGen.HandleStyleCommand")
+        let u = crate::btb2::compat_q20::utf16(cmd);
+        if u.len() == 0 {
+            return 0;
+        }
+        let num = u[0] as i32;
+        let args = crate::btb2::compat_q20::substring_from(cmd, 1);
+        let mut result = 0;
+        match num {
+            99 => result = 1 + Self::set_colors_from_style_command(&args, false, false),
+            67 => result = 1 + Self::set_colors_from_style_command(&args, false, true),
+            103 => result = 1 + Self::set_colors_from_style_command(&args, true, false),
+            71 => result = 1 + Self::set_colors_from_style_command(&args, true, true),
+            _ => {}
+        }
+        if num >= 48 && num <= 57 {
+            Self::set_gradient_tex_u_from_style_command(num);
+            result = 1;
+        }
+        result
     }
 
     // public static void GetTextMeshGeomDesc(out int numVertices, out int numIndices, GeomData geomData)
@@ -428,7 +638,10 @@ impl tk2dTextGeomGen {
     //     numIndices = textMeshData.maxChars * 6;
     // }
     pub fn get_text_mesh_geom_desc(num_vertices: &mut i32, num_indices: &mut i32, geom_data: Option<Gc<tk2dTextGeomGen_GeomData>>) {
-        todo_port!("tk2dTextGeomGen.GetTextMeshGeomDesc")
+        let geom_data = geom_data.expect("NullReferenceException: geomData");
+        let text_mesh_data = geom_data.text_mesh_data.clone().expect("NullReferenceException: textMeshData");
+        *num_vertices = text_mesh_data.max_chars * 4;
+        *num_indices = text_mesh_data.max_chars * 6;
     }
 
     // public static int SetTextMeshGeom(Vector3[] pos, Vector2[] uv, Vector2[] uv2, Color32[] color, int offset, GeomData geomData)
@@ -616,7 +829,148 @@ impl tk2dTextGeomGen {
     //     return num3;
     // }
     pub fn set_text_mesh_geom(pos: &mut Vec<Vec3>, uv: &mut Vec<Vec2>, uv2: &mut Vec<Vec2>, color: &mut Vec<uc::Color32>, offset: i32, geom_data: Option<Gc<tk2dTextGeomGen_GeomData>>) -> i32 {
-        todo_port!("tk2dTextGeomGen.SetTextMeshGeom")
+        let gd = geom_data.clone().expect("NullReferenceException: geomData");
+        let text_mesh_data = gd.text_mesh_data.clone().expect("NullReferenceException: textMeshData");
+        let font_inst = gd.font_inst.clone().expect("NullReferenceException: fontInst");
+        let formatted_text = gd.formatted_text.clone();
+        let ft = crate::btb2::compat_q20::utf16(&formatted_text);
+        let st = Self::statics();
+        st.m().mesh_top_color = uc::Color32::new(255, 255, 255, 255);
+        st.m().mesh_bottom_color = uc::Color32::new(255, 255, 255, 255);
+        st.m().mesh_gradient_tex_u = text_mesh_data.texture_gradient as f32 / (if font_inst.gradient_count <= 0 { 1 } else { font_inst.gradient_count }) as f32;
+        st.m().cur_gradient_count = font_inst.gradient_count;
+        let y_anchor_for_height = Self::get_y_anchor_for_height(Self::get_mesh_dimensions_for_string(&gd.formatted_text.clone(), geom_data.clone()).y, geom_data.clone());
+        let mut num = 0.0f32;
+        let mut num2 = 0.0f32;
+        let mut num3: i32 = 0;
+        let mut num4: i32 = 0;
+        let sc = text_mesh_data.scale;
+        let mut i: i32 = 0;
+        while (i as usize) < ft.len() && num3 < text_mesh_data.max_chars {
+            let mut num5 = ft[i as usize] as i32;
+            let flag = num5 == 94;
+            let c;
+            if font_inst.use_dictionary {
+                if !font_inst.char_dict.contains_key(&num5) {
+                    num5 = 0;
+                }
+                c = font_inst.char_dict[&num5].clone().expect("NullReferenceException: charDict[c]");
+            } else {
+                if num5 >= font_inst.chars.len() as i32 {
+                    num5 = 0;
+                }
+                c = font_inst.chars[num5 as usize].clone().expect("NullReferenceException: chars[c]");
+            }
+            if flag {
+                num5 = 94;
+            }
+            if num5 == 10 {
+                let line_width = num;
+                let target_end = num3;
+                if num4 != num3 {
+                    let x_anchor_for_width = Self::get_x_anchor_for_width(line_width, geom_data.clone());
+                    Self::post_align_text_data(pos, offset, num4, target_end, x_anchor_for_width);
+                }
+                num4 = num3;
+                num = 0.0;
+                num2 -= (font_inst.line_height + text_mesh_data.line_spacing) * sc.y;
+                i += 1;
+                continue;
+            }
+            if text_mesh_data.inline_styling && num5 == 94 {
+                if (i + 1) as usize >= ft.len() || ft[(i + 1) as usize] != '^' as u16 {
+                    i += Self::handle_style_command(&crate::btb2::compat_q20::substring_from(&formatted_text, (i + 1) as usize));
+                    i += 1;
+                    continue;
+                }
+                i += 1;
+            }
+            let o = (offset + num3 * 4) as usize;
+            pos[o] = Vec3::new(num + c.p0.x * sc.x, y_anchor_for_height + num2 + c.p0.y * sc.y, 0.0);
+            pos[o + 1] = Vec3::new(num + c.p1.x * sc.x, y_anchor_for_height + num2 + c.p0.y * sc.y, 0.0);
+            pos[o + 2] = Vec3::new(num + c.p0.x * sc.x, y_anchor_for_height + num2 + c.p1.y * sc.y, 0.0);
+            pos[o + 3] = Vec3::new(num + c.p1.x * sc.x, y_anchor_for_height + num2 + c.p1.y * sc.y, 0.0);
+            if c.flipped {
+                uv[o] = Vec2::new(c.uv1.x, c.uv1.y);
+                uv[o + 1] = Vec2::new(c.uv1.x, c.uv0.y);
+                uv[o + 2] = Vec2::new(c.uv0.x, c.uv1.y);
+                uv[o + 3] = Vec2::new(c.uv0.x, c.uv0.y);
+            } else {
+                uv[o] = Vec2::new(c.uv0.x, c.uv0.y);
+                uv[o + 1] = Vec2::new(c.uv1.x, c.uv0.y);
+                uv[o + 2] = Vec2::new(c.uv0.x, c.uv1.y);
+                uv[o + 3] = Vec2::new(c.uv1.x, c.uv1.y);
+            }
+            if font_inst.texture_gradients {
+                let gu = Self::mesh_gradient_tex_u();
+                uv2[o] = c.gradient_uv[0] + Vec2::new(gu, 0.0);
+                uv2[o + 1] = c.gradient_uv[1] + Vec2::new(gu, 0.0);
+                uv2[o + 2] = c.gradient_uv[2] + Vec2::new(gu, 0.0);
+                uv2[o + 3] = c.gradient_uv[3] + Vec2::new(gu, 0.0);
+            }
+            if font_inst.is_packed {
+                let color2 = st.channel_select_colors[c.channel as usize];
+                color[o] = color2;
+                color[o + 1] = color2;
+                color[o + 2] = color2;
+                color[o + 3] = color2;
+            } else {
+                color[o] = st.mesh_top_color;
+                color[o + 1] = st.mesh_top_color;
+                color[o + 2] = st.mesh_bottom_color;
+                color[o + 3] = st.mesh_bottom_color;
+            }
+            num += (c.advance + text_mesh_data.spacing) * sc.x;
+            if text_mesh_data.kerning && (i as usize) < ft.len() - 1 {
+                let kerning = font_inst.kerning.clone();
+                for k in kerning.iter() {
+                    let k = k.as_ref().expect("NullReferenceException: kerning[k]");
+                    if k.c0 == ft[i as usize] as i32 && k.c1 == ft[(i + 1) as usize] as i32 {
+                        num += k.amount * sc.x;
+                        break;
+                    }
+                }
+            }
+            num3 += 1;
+            i += 1;
+        }
+        if num4 != num3 {
+            let line_width2 = num;
+            let target_end2 = num3;
+            let x_anchor_for_width2 = Self::get_x_anchor_for_width(line_width2, geom_data.clone());
+            Self::post_align_text_data(pos, offset, num4, target_end2, x_anchor_for_width2);
+        }
+        for k in num3..text_mesh_data.max_chars {
+            let o = (offset + k * 4) as usize;
+            pos[o] = Vec3::ZERO;
+            pos[o + 1] = Vec3::ZERO;
+            pos[o + 2] = Vec3::ZERO;
+            pos[o + 3] = Vec3::ZERO;
+            uv[o] = Vec2::ZERO;
+            uv[o + 1] = Vec2::ZERO;
+            uv[o + 2] = Vec2::ZERO;
+            uv[o + 3] = Vec2::ZERO;
+            if font_inst.texture_gradients {
+                uv2[o] = Vec2::ZERO;
+                uv2[o + 1] = Vec2::ZERO;
+                uv2[o + 2] = Vec2::ZERO;
+                uv2[o + 3] = Vec2::ZERO;
+            }
+            if !font_inst.is_packed {
+                color[o] = st.mesh_top_color;
+                color[o + 1] = st.mesh_top_color;
+                color[o + 2] = st.mesh_bottom_color;
+                color[o + 3] = st.mesh_bottom_color;
+            } else {
+                // Color.clear -> Color32(0, 0, 0, 0)
+                let clear = uc::Color32::new(0, 0, 0, 0);
+                color[o] = clear;
+                color[o + 1] = clear;
+                color[o + 2] = clear;
+                color[o + 3] = clear;
+            }
+        }
+        num3
     }
 
     // public static void SetTextMeshIndices(int[] indices, int offset, int vStart, GeomData geomData, int target)
@@ -633,7 +987,17 @@ impl tk2dTextGeomGen {
     //     }
     // }
     pub fn set_text_mesh_indices(indices: &mut Vec<i32>, offset: i32, v_start: i32, geom_data: Option<Gc<tk2dTextGeomGen_GeomData>>, target: i32) {
-        todo_port!("tk2dTextGeomGen.SetTextMeshIndices")
+        let geom_data = geom_data.expect("NullReferenceException: geomData");
+        let text_mesh_data = geom_data.text_mesh_data.clone().expect("NullReferenceException: textMeshData");
+        for i in 0..text_mesh_data.max_chars {
+            let o = (offset + i * 6) as usize;
+            indices[o] = v_start + i * 4;
+            indices[o + 1] = v_start + i * 4 + 1;
+            indices[o + 2] = v_start + i * 4 + 3;
+            indices[o + 3] = v_start + i * 4 + 2;
+            indices[o + 4] = v_start + i * 4;
+            indices[o + 5] = v_start + i * 4 + 3;
+        }
     }
 }
 

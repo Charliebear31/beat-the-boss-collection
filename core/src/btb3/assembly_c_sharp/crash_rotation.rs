@@ -11,6 +11,13 @@ use crate::engine::Gc;
 use crate::engine::Vec3;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::engine::random;
+use crate::engine::umath3;
+use crate::umath;
+use crate::btb2::compat_q6::p10 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_MODE;
 
 // ==================================================================== CrashRotation
 /// C# class `CrashRotation : EZAnimation` (Assembly-CSharp\CrashRotation.cs:4).
@@ -73,7 +80,10 @@ impl CrashRotation {
     //     }
     // }
     pub fn start_1(self: &Gc<Self>, sub: Option<Gc<GameObject>>, mag: Vec3, oscill: Vec3, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("CrashRotation.Start")
+        if !compat::go_null(&sub) {
+            let e = compat::local_euler_angles(&sub.as_ref().unwrap().transform);
+            self.start_2(sub, e, mag, oscill, dur, delay, start_del, del);
+        }
     }
 
     // public void Start(GameObject sub, Vector3 begin, Vector3 mag, Vector3 oscill, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -132,7 +142,7 @@ impl EZAnimationVirtual for CrashRotation {
     //     return subject;
     // }
     fn get_subject(self: Gc<Self>) -> uc::Object {
-        todo_port!("CrashRotation.GetSubject")
+        compat::as_object(&self.subject)
     }
 
     // public override void _end()
@@ -157,7 +167,11 @@ impl EZAnimationVirtual for CrashRotation {
     //     }
     // }
     fn wait_done(self: Gc<Self>) {
-        todo_port!("CrashRotation.WaitDone")
+        let s = self.m();
+        // base.WaitDone(): empty
+        if let Some(t) = compat::live_trans(&s.sub_trans) {
+            s.start = compat::local_euler_angles(&t);
+        }
     }
 
     // protected override void DoAnim()
@@ -177,7 +191,19 @@ impl EZAnimationVirtual for CrashRotation {
     //     subTrans.BroadcastMessage("OnEZRotated", SendMessageOptions.DontRequireReceiver);
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("CrashRotation.DoAnim")
+        let s = self.m();
+        let Some(t) = compat::live_trans(&s.sub_trans) else {
+            EZAnimation::_stop(&self);
+            return;
+        };
+        s.factor = s.base_class.time_elapsed / s.base_class.interval;
+        s.inv_factor = 1.0 - s.factor;
+        s.factor *= std::f32::consts::PI * 2.0;
+        s.temp.x = s.start.x + umath::sin(s.factor * s.oscillations.x) * s.magnitude.x * s.inv_factor;
+        s.temp.y = s.start.y + umath::sin(s.factor * s.oscillations.y) * s.magnitude.y * s.inv_factor;
+        s.temp.z = s.start.z + umath::sin(s.factor * s.oscillations.z) * s.magnitude.z * s.inv_factor;
+        t.m().local_rotation = umath3::euler(s.temp);
+        compat::broadcast_message(&t, "OnEZRotated");
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)

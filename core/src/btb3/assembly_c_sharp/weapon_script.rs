@@ -155,6 +155,25 @@ use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::weapon_level::WeaponLevel;
+use crate::btb2::compat_q4 as q;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::play_scene::PlayScene;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::boss_script::BossScript;
+use crate::btb3::assembly_c_sharp::boss_expression::BossExpression;
+use crate::btb3::assembly_c_sharp::boss_sound::BossSound;
+use crate::btb3::assembly_c_sharp::stage_id::StageID;
+use crate::btb3::assembly_c_sharp::detonatable_object_script::DetonatableObjectScript;
+use crate::btb3::assembly_c_sharp::stage_object_script::StageObjectScript;
+use crate::btb3::assembly_c_sharp::stage_object_script::StageObjectScriptVirtual;
+use crate::btb3::assembly_c_sharp::tk2d_base_sprite::tk2dBaseSprite;
+use crate::engine::Quat;
+use crate::engine::random;
+use crate::btb3::compat_b2::*;
+
 
 // ==================================================================== WeaponScript
 /// C# MonoBehaviour `WeaponScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\WeaponScript.cs:5).
@@ -296,7 +315,15 @@ impl WeaponScript {
     //     return result;
     // }
     pub fn get_explosion_prefab_on_boss<__T: WeaponScriptVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<GameObject>> {
-        todo_port!("WeaponScript.GetExplosionPrefabOnBoss")
+        let s = this.weapon_script();
+        let mut result: Option<Gc<GameObject>> = None;
+        let l = s.bk_weapon_level_in_int;
+        if GameModel::is_rated_r() && (l as usize) < s.explosion_psrr_on_boss_prefab.len() && q::alive(&s.explosion_psrr_on_boss_prefab[l as usize]) {
+            result = s.explosion_psrr_on_boss_prefab[l as usize].clone();
+        } else if (l as usize) < s.explosion_ps_on_boss_prefab.len() {
+            result = s.explosion_ps_on_boss_prefab[l as usize].clone();
+        }
+        result
     }
 
     // protected GameObject GetExplosionPrefabOnWall()
@@ -313,7 +340,15 @@ impl WeaponScript {
     //     return result;
     // }
     pub fn get_explosion_prefab_on_wall<__T: WeaponScriptVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<GameObject>> {
-        todo_port!("WeaponScript.GetExplosionPrefabOnWall")
+        let s = this.weapon_script();
+        let mut result: Option<Gc<GameObject>> = None;
+        let l = s.bk_weapon_level_in_int;
+        if GameModel::is_rated_r() && (l as usize) < s.explosion_psrr_on_wall_prefab.len() && q::alive(&s.explosion_psrr_on_wall_prefab[l as usize]) {
+            result = s.explosion_psrr_on_wall_prefab[l as usize].clone();
+        } else if (l as usize) < s.explosion_ps_on_wall_prefab.len() {
+            result = s.explosion_ps_on_wall_prefab[l as usize].clone();
+        }
+        result
     }
 
     // protected void SendBossMeleeDamage(Collision iCollision, bool iIsBeingDragged)
@@ -321,7 +356,7 @@ impl WeaponScript {
     //     SendBossMeleeDamage(iCollision, iIsBeingDragged, iCanSetExpression: true);
     // }
     pub fn send_boss_melee_damage<__T: WeaponScriptVirtual + ?Sized>(this: &Gc<__T>, i_collision: &Collision, i_is_being_dragged: bool) {
-        todo_port!("WeaponScript.SendBossMeleeDamage")
+        Self::send_boss_melee_damage_1(this, i_collision, i_is_being_dragged, true);
     }
 
     // protected void SendBossMeleeDamage(Collision iCollision, bool iIsBeingDragged, bool iCanSetExpression)
@@ -350,7 +385,7 @@ impl WeaponScript {
     //     SendBossDamage(iCollision, iCanSetExpression: true);
     // }
     pub fn send_boss_damage<__T: WeaponScriptVirtual + ?Sized>(this: &Gc<__T>, i_collision: &Collision) {
-        todo_port!("WeaponScript.SendBossDamage")
+        Self::send_boss_damage_1(this, i_collision, true);
     }
 
     // protected void SendBossDamage(Collision iCollision, bool iCanSetExpression)
@@ -370,7 +405,7 @@ impl WeaponScript {
     //     SendBossDamage(iCollider, iCanSetExpression: true);
     // }
     pub fn send_boss_damage_2<__T: WeaponScriptVirtual + ?Sized>(this: &Gc<__T>, i_collider: Option<Gc<Collider>>) {
-        todo_port!("WeaponScript.SendBossDamage")
+        Self::send_boss_damage_3(this, i_collider, true);
     }
 
     // protected void SendBossDamage(Collider iCollider, bool iCanSetExpression)
@@ -428,7 +463,10 @@ impl WeaponScript {
     //     StartCoroutine("AutoDestoryGameObject");
     // }
     pub fn reset_destroy_timer<__T: WeaponScriptVirtual + ?Sized>(this: &Gc<__T>, new_destroy_time: f32) {
-        todo_port!("WeaponScript.ResetDestroyTimer")
+        this.m().weapon_script_mut().destroy_time = new_destroy_time;
+        let base = &this.weapon_script().base;
+        q::stop_named(base, "AutoDestoryGameObject");
+        q::start_named(base, "AutoDestoryGameObject", WeaponScript::auto_destory_game_object(this.clone()));
     }
 
     // public void ResetDestroyTimer()
@@ -437,7 +475,9 @@ impl WeaponScript {
     //     StartCoroutine("AutoDestoryGameObject");
     // }
     pub fn reset_destroy_timer_1<__T: WeaponScriptVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("WeaponScript.ResetDestroyTimer")
+        let base = &this.weapon_script().base;
+        q::stop_named(base, "AutoDestoryGameObject");
+        q::start_named(base, "AutoDestoryGameObject", WeaponScript::auto_destory_game_object(this.clone()));
     }
 
     pub fn weapon_level_in_int<__T: WeaponScriptVirtual + ?Sized>(this: &Gc<__T>) -> i32 {

@@ -58,7 +58,9 @@ impl RadioBtnGroup {
     //     return GetSelected(go.transform.GetHashCode());
     // }
     pub fn get_selected(go: Option<Gc<GameObject>>) -> Option<Gc<dyn IRadioButton>> {
-        todo_port!("RadioBtnGroup.GetSelected")
+        // UnityEngine.Object.GetHashCode() returns the instance id.
+        let go = go.expect("NullReferenceException: go");
+        Self::get_selected_1(go.transform.get_instance_id())
     }
 
     // public static IRadioButton GetSelected(int id)
@@ -107,7 +109,18 @@ impl RadioBtnGroup {
     //     return radioBtnGroup;
     // }
     pub fn get_group(id: i32) -> Option<Gc<RadioBtnGroup>> {
-        todo_port!("RadioBtnGroup.GetGroup")
+        let mut radio_btn_group: Option<Gc<RadioBtnGroup>> = None;
+        let groups = Self::groups();
+        for i in 0..groups.len() {
+            if groups[i].as_ref().expect("NullReferenceException: groups[i]").group_id == id {
+                radio_btn_group = groups[i].clone();
+                break;
+            }
+        }
+        if radio_btn_group.is_none() {
+            radio_btn_group = Some(RadioBtnGroup::new(id));
+        }
+        radio_btn_group
     }
 }
 

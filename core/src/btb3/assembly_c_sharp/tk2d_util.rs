@@ -52,7 +52,8 @@ impl tk2dUtil {
     //     label = name;
     // }
     pub fn begin_group(name: &str) {
-        todo_port!("tk2dUtil.BeginGroup")
+        Self::set_undo_enabled_1(true);
+        Self::set_label(name.to_string());
     }
 
     // public static void EndGroup()
@@ -60,7 +61,7 @@ impl tk2dUtil {
     //     label = string.Empty;
     // }
     pub fn end_group() {
-        todo_port!("tk2dUtil.EndGroup")
+        Self::set_label(String::new());
     }
 
     // public static void DestroyImmediate(Object obj)
@@ -71,7 +72,11 @@ impl tk2dUtil {
     //     }
     // }
     pub fn destroy_immediate(obj: Option<Gc<uc::UnityEngine_Object>>) {
-        todo_port!("tk2dUtil.DestroyImmediate")
+        if obj.is_some() {
+            // PORT: uc::UnityEngine_Object is opaque (no engine object behind it), so there is nothing to destroy;
+            // tk2d callers in this port destroy GameObjects / meshes / components through compat_q21::destroy_*_immediate.
+            crate::btb2::compat_q21::log_warning("tk2dUtil.DestroyImmediate: opaque UnityEngine.Object");
+        }
     }
 
     // public static GameObject CreateGameObject(string name)
@@ -79,7 +84,7 @@ impl tk2dUtil {
     //     return new GameObject(name);
     // }
     pub fn create_game_object(name: &str) -> Option<Gc<GameObject>> {
-        todo_port!("tk2dUtil.CreateGameObject")
+        Some(GameObject::new(name))
     }
 
     // public static Mesh CreateMesh()
@@ -97,7 +102,7 @@ impl tk2dUtil {
     //     return go.AddComponent<T>();
     // }
     pub fn add_component<T: Component + 'static>(go: Option<Gc<GameObject>>) -> Option<Gc<T>> {
-        todo_port!("tk2dUtil.AddComponent")
+        crate::btb2::compat_q21::add_component_generic::<T>(go.as_ref().expect("NullReferenceException: go"))
     }
 
     // public static void SetActive(GameObject go, bool active)
@@ -108,7 +113,10 @@ impl tk2dUtil {
     //     }
     // }
     pub fn set_active(go: Option<Gc<GameObject>>, active: bool) {
-        todo_port!("tk2dUtil.SetActive")
+        let go = go.expect("NullReferenceException: go");
+        if active != go.active_self {
+            crate::engine::scene::set_active(&go, active);
+        }
     }
 
     // public static void SetTransformParent(Transform t, Transform parent)
@@ -116,7 +124,7 @@ impl tk2dUtil {
     //     t.parent = parent;
     // }
     pub fn set_transform_parent(t: Option<Gc<Transform>>, parent: Option<Gc<Transform>>) {
-        todo_port!("tk2dUtil.SetTransformParent")
+        crate::btb2::compat_q21::set_parent(t.as_ref().expect("NullReferenceException: t"), parent.as_ref());
     }
 
     // public static void SetDirty(Object @object)
@@ -131,7 +139,7 @@ impl tk2dUtil {
     //     return undoEnabled;
     // }
     pub fn undo_enabled() -> bool {
-        todo_port!("tk2dUtil.UndoEnabled.get")
+        Self::undo_enabled_1()
     }
 
     // set
@@ -139,7 +147,7 @@ impl tk2dUtil {
     //     undoEnabled = value;
     // }
     pub fn set_undo_enabled(value: bool) {
-        todo_port!("tk2dUtil.UndoEnabled.set")
+        Self::set_undo_enabled_1(value);
     }
 }
 

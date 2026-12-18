@@ -8,6 +8,9 @@ use crate::btb3::assembly_c_sharp::weapon_id::WeaponID;
 use crate::btb3::assembly_c_sharp::weapon_level::WeaponLevel;
 use crate::btb3::assembly_c_sharp::weapon_part_id::WeaponPartID;
 use crate::engine::Gc;
+use crate::btb3::compat_q23::{gm, log_warning, enum_name};
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::compat_q17 as cq;
 
 // ==================================================================== WeaponInfo
 /// C# class `WeaponInfo` (Assembly-CSharp\WeaponInfo.cs:3).
@@ -77,7 +80,23 @@ impl WeaponInfo {
     //     skinID = iSkinID;
     // }
     pub fn new(i_weapon_id: WeaponID, i_weapon_category: WeaponCategory, i_cost_coin: f32, i_is_rated_r: bool, i_cost_upgrade: f32, i_weapon_level: WeaponLevel, i_assemble_time: f32, i_display_name: &mut Vec<String>, i_assemble_start_time: uc::DateTime, i_is_new_weapon: bool, i_is_customizable: bool, i_skin_id: SkinID) -> Gc<Self> {
-        let this = Gc::new(Self::default()); todo_port!(void "WeaponInfo..ctor"); this
+        let this = Gc::new(Self::default());
+        {
+            let s = this.m();
+            s.bk_weapon_id = i_weapon_id;
+            s.bk_weapon_category = i_weapon_category;
+            s.bk_cost_coin = i_cost_coin;
+            s.bk_is_rated_r = i_is_rated_r;
+            s.bk_weapon_level = i_weapon_level;
+            s.bk_assemble_time = i_assemble_time;
+            s.bk_cost_upgrade = i_cost_upgrade;
+            s.display_name = i_display_name.clone();
+            s.bk_assemble_start_time = i_assemble_start_time;
+            s.bk_is_weapon_new = i_is_new_weapon;
+            s.bk_is_customizable = i_is_customizable;
+            s.bk_skin_id = i_skin_id;
+        }
+        this
     }
 
     // public void REMOVE_LATER_SetLevel(WeaponLevel iWeaponLevel)
@@ -85,7 +104,7 @@ impl WeaponInfo {
     //     weaponLevel = iWeaponLevel;
     // }
     pub fn remove_later_set_level(self: &Gc<Self>, i_weapon_level: WeaponLevel) {
-        todo_port!("WeaponInfo.REMOVE_LATER_SetLevel")
+        self.set_weapon_level(i_weapon_level);
     }
 
     // public void UnlockWeapon()
@@ -104,7 +123,18 @@ impl WeaponInfo {
     //     GameModel.instance.playerModel.UpdateCoinsRate();
     // }
     pub fn unlock_weapon(self: &Gc<Self>) {
-        todo_port!("WeaponInfo.UnlockWeapon")
+        let g = gm();
+        if self.bk_weapon_level != WeaponLevel::Maxed {
+            self.m().bk_weapon_level = WeaponLevel::Unlocked;
+            self.m().bk_is_weapon_new = true;
+            if let Some(d) = self.updated_weapon_level_delegate.clone() {
+                d(self.bk_weapon_level);
+            }
+            g.save_model().expect("NullReferenceException").set_need_to_save_weapon_model();
+        }
+        let pm = g.player_model().expect("NullReferenceException");
+        pm.player_info().expect("NullReferenceException").increment_weapon_unlock(self.bk_weapon_id);
+        pm.update_coins_rate();
     }
 
     // public void FinishAssembling()
@@ -115,7 +145,9 @@ impl WeaponInfo {
     //     }
     // }
     pub fn finish_assembling(self: &Gc<Self>) {
-        todo_port!("WeaponInfo.FinishAssembling")
+        if self.bk_weapon_level == WeaponLevel::Locked || self.bk_weapon_level == WeaponLevel::Assembling {
+            self.collect_weapon();
+        }
     }
 
     // public void CollectWeapon()
@@ -123,7 +155,7 @@ impl WeaponInfo {
     //     UnlockWeapon();
     // }
     pub fn collect_weapon(self: &Gc<Self>) {
-        todo_port!("WeaponInfo.CollectWeapon")
+        self.unlock_weapon();
     }
 
     // public void StartAssembling()
@@ -131,7 +163,7 @@ impl WeaponInfo {
     //     weaponLevel = WeaponLevel.Assembling;
     // }
     pub fn start_assembling(self: &Gc<Self>) {
-        todo_port!("WeaponInfo.StartAssembling")
+        self.set_weapon_level(WeaponLevel::Assembling);
     }
 
     // public void UpgradeWeapon()
@@ -148,7 +180,15 @@ impl WeaponInfo {
     //     GameModel.instance.saveModel.SetNeedToSaveWeaponModel();
     // }
     pub fn upgrade_weapon(self: &Gc<Self>) {
-        todo_port!("WeaponInfo.UpgradeWeapon")
+        let g = gm();
+        if self.bk_weapon_level != WeaponLevel::Maxed {
+            g.player_model().expect("NullReferenceException").player_info().expect("NullReferenceException").increment_weapon_upgrade(self.bk_weapon_id, self.bk_cost_upgrade);
+        }
+        self.m().bk_weapon_level = WeaponLevel::Maxed;
+        if let Some(d) = self.updated_weapon_level_delegate.clone() {
+            d(self.bk_weapon_level);
+        }
+        g.save_model().expect("NullReferenceException").set_need_to_save_weapon_model();
     }
 
     // public WeaponPartID[] GetWeaponPartsID()
@@ -156,7 +196,8 @@ impl WeaponInfo {
     //     return weaponParts;
     // }
     pub fn get_weapon_parts_id(self: &Gc<Self>) -> Vec<WeaponPartID> {
-        todo_port!("WeaponInfo.GetWeaponPartsID")
+        // PORT: C# returns the array reference; callers that write into it must use weapon_parts directly
+        self.weapon_parts.clone()
     }
 
     // public int[] GetWeaponPartCounts()
@@ -164,7 +205,8 @@ impl WeaponInfo {
     //     return weaponPartsCount;
     // }
     pub fn get_weapon_part_counts(self: &Gc<Self>) -> Vec<i32> {
-        todo_port!("WeaponInfo.GetWeaponPartCounts")
+        // PORT: C# returns the array reference; callers that write into it must use weapon_parts_count directly
+        self.weapon_parts_count.clone()
     }
 
     // public string GetWeaponName()
@@ -172,7 +214,7 @@ impl WeaponInfo {
     //     return displayName[(int)GameModel.language];
     // }
     pub fn get_weapon_name(self: &Gc<Self>) -> String {
-        todo_port!("WeaponInfo.GetWeaponName")
+        self.display_name[GameModel::language() as i32 as usize].clone()
     }
 
     // public string GetWeaponEnglishName()
@@ -180,7 +222,7 @@ impl WeaponInfo {
     //     return displayName[0];
     // }
     pub fn get_weapon_english_name(self: &Gc<Self>) -> String {
-        todo_port!("WeaponInfo.GetWeaponEnglishName")
+        self.display_name[0].clone()
     }
 
     // public string GetWeaponHowToGet()
@@ -188,7 +230,7 @@ impl WeaponInfo {
     //     return "weapon how to get";
     // }
     pub fn get_weapon_how_to_get(self: &Gc<Self>) -> String {
-        todo_port!("WeaponInfo.GetWeaponHowToGet")
+        "weapon how to get".to_string()
     }
 
     // public void SetWeaponParts(WeaponPartID iWeaponPart0, WeaponPartID iWeaponPart1, WeaponPartID iWeaponPart2, int weaponPart0Count, int weaponPart1Count, int weaponPart2Count)
@@ -206,7 +248,19 @@ impl WeaponInfo {
     //     }
     // }
     pub fn set_weapon_parts(self: &Gc<Self>, i_weapon_part0: WeaponPartID, i_weapon_part1: WeaponPartID, i_weapon_part2: WeaponPartID, weapon_part0_count: i32, weapon_part1_count: i32, weapon_part2_count: i32) {
-        todo_port!("WeaponInfo.SetWeaponParts")
+        {
+            let s = self.m();
+            s.weapon_parts[0] = i_weapon_part0;
+            s.weapon_parts[1] = i_weapon_part1;
+            s.weapon_parts[2] = i_weapon_part2;
+            s.weapon_parts_count[0] = weapon_part0_count;
+            s.weapon_parts_count[1] = weapon_part1_count;
+            s.weapon_parts_count[2] = weapon_part2_count;
+        }
+        if i_weapon_part0 as i32 != 0 || i_weapon_part1 as i32 != 0 || i_weapon_part2 as i32 != 0 {
+            self.m().bk_requires_parts = true;
+            self.m().bk_is_weapon_unique = true;
+        }
     }
 
     // public WeaponPartID[] GetWeaponParts()
@@ -214,7 +268,8 @@ impl WeaponInfo {
     //     return weaponParts;
     // }
     pub fn get_weapon_parts(self: &Gc<Self>) -> Vec<WeaponPartID> {
-        todo_port!("WeaponInfo.GetWeaponParts")
+        // PORT: C# returns the array reference; callers that write into it must use weapon_parts directly
+        self.weapon_parts.clone()
     }
 
     // public void ClearNewWeaponStatus()
@@ -222,7 +277,7 @@ impl WeaponInfo {
     //     isWeaponNew = false;
     // }
     pub fn clear_new_weapon_status(self: &Gc<Self>) {
-        todo_port!("WeaponInfo.ClearNewWeaponStatus")
+        self.set_is_weapon_new(false);
     }
 
     // public void SetSkinID(SkinID iSkinID)
@@ -234,7 +289,10 @@ impl WeaponInfo {
     //     }
     // }
     pub fn set_skin_id(self: &Gc<Self>, i_skin_id: SkinID) {
-        todo_port!("WeaponInfo.SetSkinID")
+        self.m().bk_skin_id = i_skin_id;
+        if let Some(d) = self.updated_weapon_skin_delegate.clone() {
+            d(self.bk_weapon_id, self.bk_skin_id);
+        }
     }
 
     // public override string ToString()
@@ -248,7 +306,13 @@ impl WeaponInfo {
     //     return text;
     // }
     pub fn to_string(self: &Gc<Self>) -> String {
-        todo_port!("WeaponInfo.ToString")
+        let f = crate::engine::clr::f32_to_string;
+        let mut text = format!("{:?}: Level({:?}), assembleTime({}), costUpgrade({}), displayName(System.String[]), assembleStartTime({}), skinID({:?})",
+            self.bk_weapon_id, self.bk_weapon_level, f(self.bk_assemble_time), f(self.bk_cost_upgrade), cq::dt_to_string(self.bk_assemble_start_time), self.bk_skin_id);
+        if !self.weapon_parts.is_empty() {
+            text += &format!(", weaponParts({:?}:{},{:?}:{},{:?}:{}", self.weapon_parts[0], self.weapon_parts_count[0], self.weapon_parts[1], self.weapon_parts_count[1], self.weapon_parts[2], self.weapon_parts_count[2]);
+        }
+        text
     }
 
     // public TimeSpan GetAssembleTimeLeft()
@@ -265,7 +329,15 @@ impl WeaponInfo {
     //     return timeSpan;
     // }
     pub fn get_assemble_time_left(self: &Gc<Self>) -> uc::TimeSpan {
-        todo_port!("WeaponInfo.GetAssembleTimeLeft")
+        let full = uc::TimeSpan::from_minutes(self.bk_assemble_time as f64);
+        let elapsed = gm().get_current_utc_date_time() - self.bk_assemble_start_time;
+        let mut time_span = uc::TimeSpan { ticks: full.ticks - elapsed.ticks };
+        if time_span.ticks < 0 {
+            time_span = uc::TimeSpan::from_seconds(0.0);
+        } else if time_span.total_minutes() > self.bk_assemble_time as f64 {
+            time_span = full;
+        }
+        time_span
     }
 
     // public float GetAssembleTimeLeftInFloat()
@@ -273,7 +345,7 @@ impl WeaponInfo {
     //     return 0.5f;
     // }
     pub fn get_assemble_time_left_in_float(self: &Gc<Self>) -> f32 {
-        todo_port!("WeaponInfo.GetAssembleTimeLeftInFloat")
+        0.5
     }
 
     // public bool IsAssemblingDone()
@@ -286,7 +358,7 @@ impl WeaponInfo {
     //     return result;
     // }
     pub fn is_assembling_done(self: &Gc<Self>) -> bool {
-        todo_port!("WeaponInfo.IsAssemblingDone")
+        self.get_assemble_time_left().total_seconds() <= 0.0
     }
 
     pub fn weapon_id(self: &Gc<Self>) -> WeaponID {

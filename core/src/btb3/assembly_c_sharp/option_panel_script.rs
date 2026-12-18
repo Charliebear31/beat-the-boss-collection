@@ -379,7 +379,10 @@ impl OptionPanelScript {
     //     heldDownTimer = 2f;
     // }
     pub fn game_hive_button_down_handler(self: &Gc<Self>, i_button: Option<Gc<tk2dButton>>) {
-        todo_port!("OptionPanelScript.GameHiveButtonDownHandler")
+        let _ = i_button;
+        self.m().is_showing_ghid_panel = false;
+        self.m().is_held_down = true;
+        self.m().held_down_timer = 2.0;
     }
 
     // private void GameHiveButtonUpHandler(tk2dButton iButton)
@@ -388,7 +391,9 @@ impl OptionPanelScript {
     //     heldDownTimer = -1f;
     // }
     pub fn game_hive_button_up_handler(self: &Gc<Self>, i_button: Option<Gc<tk2dButton>>) {
-        todo_port!("OptionPanelScript.GameHiveButtonUpHandler")
+        let _ = i_button;
+        self.m().is_held_down = false;
+        self.m().held_down_timer = -1.0;
     }
 
     // private void CloseOptionButtonHandler(tk2dButton iButton)

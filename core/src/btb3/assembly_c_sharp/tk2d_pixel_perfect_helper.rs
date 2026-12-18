@@ -65,7 +65,8 @@ impl tk2dPixelPerfectHelper {
     //     _inst = this;
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dPixelPerfectHelper.Awake")
+        self.setup();
+        Self::set__inst(Some(self.clone()));
     }
 
     // public virtual void Setup()
@@ -100,7 +101,7 @@ impl tk2dPixelPerfectHelper {
     //     return Mathf.Abs(Mathf.Tan((float)Math.PI / 180f * fov * 0.5f) * zdist);
     // }
     pub fn calculate_scale_for_perspective_camera(fov: f32, zdist: f32) -> f32 {
-        todo_port!("tk2dPixelPerfectHelper.CalculateScaleForPerspectiveCamera")
+        ((std::f32::consts::PI / 180.0 * fov * 0.5).tan() * zdist).abs()
     }
 
     // get
@@ -117,7 +118,14 @@ impl tk2dPixelPerfectHelper {
     //     return _inst;
     // }
     pub fn inst() -> Option<Gc<tk2dPixelPerfectHelper>> {
-        todo_port!("tk2dPixelPerfectHelper.inst.get")
+        if !crate::btb2::compat_q19::alive(&Self::_inst()) {
+            Self::set__inst(crate::engine::scene::find_objects_of_type::<tk2dPixelPerfectHelper>().into_iter().next());
+            if !crate::btb2::compat_q19::alive(&Self::_inst()) {
+                return None;
+            }
+            Self::inst().unwrap().setup();
+        }
+        Self::_inst()
     }
 
     // => cam.orthographic

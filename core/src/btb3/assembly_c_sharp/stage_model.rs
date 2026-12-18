@@ -11,6 +11,14 @@ use crate::engine::assets::Value;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+use crate::engine::coroutine;
+use crate::btb3::compat_q17 as cq;
+use crate::btb3::compat_q23 as cp;
+use crate::btb3::assembly_c_sharp::stage_state::StageState;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::hud::HUD;
+use crate::btb3::assembly_c_sharp_mini_json::json::Json;
 
 // ==================================================================== StageModel
 /// C# MonoBehaviour `StageModel : UnityEngine.MonoBehaviour` (Assembly-CSharp\StageModel.cs:7).
@@ -42,7 +50,7 @@ impl StageModel {
     //     StartCoroutine(CheckStageArrivingTimer());
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("StageModel.Start")
+        coroutine::start_coroutine(&self.base, StageModel::check_stage_arriving_timer(self.clone()));
     }
 
     // public string GetJSONString()
@@ -60,7 +68,18 @@ impl StageModel {
     //     return Json.Serialize(dictionary3);
     // }
     pub fn get_json_string(self: &Gc<Self>) -> String {
-        todo_port!("StageModel.GetJSONString")
+        fn bx<T: 'static>(v: T) -> uc::Object { Some(std::rc::Rc::new(v)) }
+        let mut dictionary = uc::Dictionary::<String, uc::Object>::default();
+        let mut dictionary2 = uc::Dictionary::<String, uc::Object>::default();
+        for (key, info) in self.all_stage_info.iter() {
+            let info = info.as_ref().expect("NullReferenceException");
+            dictionary.set(format!("{:?}", key), bx(info.stage_state() as i32));
+            dictionary2.set(format!("{:?}", key), bx(info.construction_start_time()));
+        }
+        let mut dictionary3 = uc::Dictionary::<String, uc::Object>::default();
+        dictionary3.set("allStageState".to_string(), cp::box_dictionary(Some(dictionary)));
+        dictionary3.set("allStageConstructionStartTime".to_string(), cp::box_dictionary(Some(dictionary2)));
+        Json::serialize(cp::box_dictionary(Some(dictionary3)))
     }
 
     // public void Initialize(string iJSONString)
@@ -79,7 +98,22 @@ impl StageModel {
     //     LoadAllStageInfo(iSavedStageStates, iSavedStageConstructionStartTimes);
     // }
     pub fn initialize(self: &Gc<Self>, i_json_string: &str) {
-        todo_port!("StageModel.Initialize")
+        let dictionary = cp::as_dictionary(&Json::deserialize(i_json_string));
+        let mut i_saved_stage_states = uc::Dictionary::<String, i32>::default();
+        if let Some(d) = &dictionary {
+            if d.contains_key(&"allStageState".to_string()) {
+                let mut inner = cp::as_dictionary(d.get(&"allStageState".to_string()).unwrap()).expect("NullReferenceException");
+                i_saved_stage_states = GHTool::convert_to_int_dictionary(&mut inner);
+            }
+        }
+        let mut i_saved_stage_construction_start_times = uc::Dictionary::<String, uc::DateTime>::default();
+        if let Some(d) = &dictionary {
+            if d.contains_key(&"allStageConstructionStartTime".to_string()) {
+                let mut inner = cp::as_dictionary(d.get(&"allStageConstructionStartTime".to_string()).unwrap()).expect("NullReferenceException");
+                i_saved_stage_construction_start_times = GHTool::convert_to_time_dictionary(&mut inner);
+            }
+        }
+        self.load_all_stage_info(&mut i_saved_stage_states, &mut i_saved_stage_construction_start_times);
     }
 
     // private void LoadAllStageInfo(Dictionary<string, int> iSavedStageStates, Dictionary<string, DateTime> iSavedStageConstructionStartTimes)
@@ -146,7 +180,56 @@ impl StageModel {
     //     }
     // }
     pub fn load_all_stage_info(self: &Gc<Self>, i_saved_stage_states: &mut uc::Dictionary<String, i32>, i_saved_stage_construction_start_times: &mut uc::Dictionary<String, uc::DateTime>) {
-        todo_port!("StageModel.LoadAllStageInfo")
+        let path = "Documents/StageInfo";
+        let text_asset = cq::resources_load_text(path);
+        if text_asset.is_none() {
+            crate::error!("Can't load StageInfo.txt");
+        }
+        let text = text_asset.expect("NullReferenceException").text();
+        let array = cq::split(&text, '\n');
+        let lc = GHConst::language_count() as usize;
+        for i in 1..array.len() {
+            let text2 = &array[i];
+            if text2.trim().is_empty() {
+                continue;
+            }
+            let array2 = GHTool::parse_row(text2);
+            if array2[0].trim() == "StageID" || array2[0].trim().is_empty() {
+                continue;
+            }
+            let text3 = array2[0].trim().to_string();
+            let Some(stage_id) = cq::enum_parse(StageID::from_i32, &text3) else {
+                crate::warn!("{}", text3 + " is not found in GHConst.StageID");
+                continue;
+            };
+            let i_cost_coins = cq::convert_to_double(&array2[2]) as f32;
+            let i_cost_speed_up = cq::convert_to_double(&array2[3]) as f32;
+            let value = cq::convert_to_double(&array2[4]);
+            let i_construction_duration = uc::TimeSpan::from_minutes(value);
+            let mut array3 = vec![String::new(); lc];
+            let num = 5;
+            array3[0] = array2[1].trim().to_string();
+            for j in 1..lc {
+                array3[j] = array2[j + num - 1].trim().to_string();
+            }
+            let key = format!("{:?}", stage_id);
+            let mut i_stage_state = StageState::Locked;
+            if let Some(v) = i_saved_stage_states.get(&key) {
+                i_stage_state = StageState::from_i32(*v);
+            }
+            let mut i_construction_start_time = uc::DateTime { ticks: 0 };
+            if let Some(v) = i_saved_stage_construction_start_times.get(&key) {
+                i_construction_start_time = *v;
+            }
+            if stage_id == StageID::Office {
+                i_stage_state = StageState::Unlocked;
+            }
+            let stage_info = StageInfo::new(stage_id, i_stage_state, i_cost_coins, i_cost_speed_up, i_construction_start_time, i_construction_duration, &mut array3);
+            self.m().all_stage_info.add(stage_info.stage_id(), Some(stage_info.clone()));
+            if stage_info.stage_state() == StageState::Constructing {
+                self.add_to_arriving_stages(Some(stage_info));
+            }
+        }
     }
 
     // public void AddToArrivingStages(StageInfo stageInfo)
@@ -154,7 +237,7 @@ impl StageModel {
     //     allArrivingStages.Add(stageInfo);
     // }
     pub fn add_to_arriving_stages(self: &Gc<Self>, stage_info: Option<Gc<StageInfo>>) {
-        todo_port!("StageModel.AddToArrivingStages")
+        self.m().all_arriving_stages.push(stage_info);
     }
 
     // public StageInfo GetStageInfo(StageID iStageID)
@@ -172,7 +255,15 @@ impl StageModel {
     //     return null;
     // }
     pub fn get_stage_info(self: &Gc<Self>, i_stage_id: StageID) -> Option<Gc<StageInfo>> {
-        todo_port!("StageModel.GetStageInfo")
+        if let Some(s) = self.all_stage_info.get(&i_stage_id) {
+            return s.clone();
+        }
+        if i_stage_id == StageID::None {
+            crate::warn!("GameMode.GetStageInfo: StageID is NONE");
+            return None;
+        }
+        crate::error!("{}", format!("Cannot find stage:{:?} in allStageInfo.", i_stage_id));
+        None
     }
 
     // public StageInfo[] GetStageList()
@@ -182,7 +273,7 @@ impl StageModel {
     //     return array;
     // }
     pub fn get_stage_list(self: &Gc<Self>) -> Vec<Option<Gc<StageInfo>>> {
-        todo_port!("StageModel.GetStageList")
+        self.all_stage_info.iter().map(|(_, v)| v.clone()).collect()
     }
 
     // public bool BuyStage(StageID iStageID)
@@ -196,7 +287,12 @@ impl StageModel {
     //     return flag;
     // }
     pub fn buy_stage(self: &Gc<Self>, i_stage_id: StageID) -> bool {
-        todo_port!("StageModel.BuyStage")
+        let stage_info = self.get_stage_info(i_stage_id).expect("NullReferenceException");
+        let flag = stage_info.buy_stage();
+        if flag {
+            self.add_to_arriving_stages(Some(stage_info));
+        }
+        flag
     }
 
     // public bool SpeedUpStage(StageID iStageID)
@@ -210,7 +306,14 @@ impl StageModel {
     //     return flag;
     // }
     pub fn speed_up_stage(self: &Gc<Self>, i_stage_id: StageID) -> bool {
-        todo_port!("StageModel.SpeedUpStage")
+        let stage_info = self.get_stage_info(i_stage_id).expect("NullReferenceException");
+        let flag = stage_info.unlock_stage_with_speed_up();
+        if flag && stage_info.stage_state() == StageState::Unlocked {
+            if let Some(d) = self.done_arriving_stage_delegate.clone() {
+                d(Some(stage_info));
+            }
+        }
+        flag
     }
 
     // private IEnumerator CheckStageArrivingTimer()
@@ -222,7 +325,10 @@ impl StageModel {
     //     }
     // }
     pub async fn check_stage_arriving_timer(this: Gc<Self>) {
-        todo_port!("StageModel.CheckStageArrivingTimer")
+        loop {
+            this.check_arrival_status();
+            coroutine::wait_seconds(1.0).await;
+        }
     }
 
     // private void CheckArrivalStatus()
@@ -252,7 +358,26 @@ impl StageModel {
     //     }
     // }
     pub fn check_arrival_status(self: &Gc<Self>) {
-        todo_port!("StageModel.CheckArrivalStatus")
+        let count = self.all_arriving_stages.len();
+        for i in 0..count {
+            if i >= self.all_arriving_stages.len() {
+                continue;
+            }
+            let stage_info = self.all_arriving_stages[i].clone().expect("NullReferenceException");
+            if stage_info.is_done_arriving() || stage_info.stage_state() == StageState::Unlocked {
+                stage_info.unlock_after_construction();
+                // List.Remove: first matching reference.
+                if let Some(k) = self.all_arriving_stages.iter().position(|s| s.as_ref().is_some_and(|s| Gc::ptr_eq(s, &stage_info))) {
+                    self.m().all_arriving_stages.remove(k);
+                }
+                if let Some(d) = self.done_arriving_stage_delegate.clone() {
+                    d(Some(stage_info));
+                }
+            } else {
+                let i_time = GHTool::show_time_span(stage_info.get_arriving_time_left());
+                HUD::instance().expect("NullReferenceException").main_menu().expect("NullReferenceException").update_stage_menu_icon_timer(stage_info.stage_id(), &i_time);
+            }
+        }
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

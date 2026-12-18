@@ -79,7 +79,9 @@ impl tk2dUILayout {
     //     Reshape(worldToLocalMatrix.MultiplyPoint(pMin) - bMin, worldToLocalMatrix.MultiplyPoint(pMax) - bMax, updateChildren: true);
     // }
     pub fn set_bounds<__T: tk2dUILayoutVirtual + ?Sized>(this: &Gc<__T>, p_min: Vec3, p_max: Vec3) {
-        todo_port!("tk2dUILayout.SetBounds")
+        let world_to_local_matrix = this.tk2d_ui_layout().base.transform().world_to_local();
+        let (b_min, b_max) = (this.tk2d_ui_layout().b_min, this.tk2d_ui_layout().b_max);
+        this.clone().reshape(world_to_local_matrix.transform_point3(p_min) - b_min, world_to_local_matrix.transform_point3(p_max) - b_max, true);
     }
 
     // public Vector3 GetMinBounds()
@@ -87,7 +89,7 @@ impl tk2dUILayout {
     //     return base.transform.localToWorldMatrix.MultiplyPoint(bMin);
     // }
     pub fn get_min_bounds<__T: tk2dUILayoutVirtual + ?Sized>(this: &Gc<__T>) -> Vec3 {
-        todo_port!("tk2dUILayout.GetMinBounds")
+        crate::btb2::compat_q20::local_to_world_point(&this.tk2d_ui_layout().base.transform(), this.tk2d_ui_layout().b_min)
     }
 
     // public Vector3 GetMaxBounds()
@@ -95,7 +97,7 @@ impl tk2dUILayout {
     //     return base.transform.localToWorldMatrix.MultiplyPoint(bMax);
     // }
     pub fn get_max_bounds<__T: tk2dUILayoutVirtual + ?Sized>(this: &Gc<__T>) -> Vec3 {
-        todo_port!("tk2dUILayout.GetMaxBounds")
+        crate::btb2::compat_q20::local_to_world_point(&this.tk2d_ui_layout().base.transform(), this.tk2d_ui_layout().b_max)
     }
 
     // public void Refresh()
@@ -103,12 +105,12 @@ impl tk2dUILayout {
     //     Reshape(Vector3.zero, Vector3.zero, updateChildren: true);
     // }
     pub fn refresh<__T: tk2dUILayoutVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("tk2dUILayout.Refresh")
+        this.clone().reshape(Vec3::ZERO, Vec3::ZERO, true);
     }
 
     // => layoutItems.Count
     pub fn item_count<__T: tk2dUILayoutVirtual + ?Sized>(this: &Gc<__T>) -> i32 {
-        todo_port!("tk2dUILayout.ItemCount.get")
+        this.tk2d_ui_layout().layout_items.len() as i32
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

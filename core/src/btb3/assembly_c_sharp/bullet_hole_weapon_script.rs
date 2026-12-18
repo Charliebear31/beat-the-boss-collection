@@ -11,6 +11,12 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::auto_destroy_object::AutoDestroyObject;
+use std::rc::Rc;
+use crate::btb3::compat_b2::*;
+use crate::btb3::compat_b2::prelude::*;
+
 
 // ==================================================================== BulletHoleWeaponScript
 /// C# MonoBehaviour `BulletHoleWeaponScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\BulletHoleWeaponScript.cs:4).
@@ -66,7 +72,10 @@ impl BulletHoleWeaponScript {
     //     }
     // }
     pub fn destroy_object_call_handler(self: &Gc<Self>) {
-        todo_port!("BulletHoleWeaponScript.DestroyObjectCallHandler")
+        // try { removeBulletHole(bulletHoleID); } catch (Exception) { }: a null delegate throws and is caught.
+        if let Some(f) = self.remove_bullet_hole.clone() {
+            f(self.bullet_hole_id);
+        }
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

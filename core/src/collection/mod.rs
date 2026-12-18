@@ -43,6 +43,11 @@ pub fn tick(dt: f32) -> u32 {
     options::tick();
     pad::tick();
     if let Some(n) = PENDING.with(|p| p.take()) { return SWITCH + n; }
+    // PORT: BTB3's own back/quit code is not ported yet; Esc takes the player back to the launcher meanwhile (no exit button until the user says where).
+    if options::game() == 3 && (crate::engine::input::get_key_down_named("escape")) {
+        crate::info!("btb3: back to the launcher");
+        return SWITCH;
+    }
     if crate::engine::application::quit_requested() {
         // A game's back/quit goes back to the launcher; quitting the launcher closes the app.
         return if IN_GAME.with(|g| g.get()) { SWITCH } else { 0 };

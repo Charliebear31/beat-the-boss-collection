@@ -14,6 +14,9 @@ use crate::engine::scene::Base;
 use crate::engine::scene::CompSlot;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::income_type::IncomeType;
 
 // ==================================================================== StageDropItemScript
 /// C# MonoBehaviour `StageDropItemScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\StageDropItemScript.cs:4).

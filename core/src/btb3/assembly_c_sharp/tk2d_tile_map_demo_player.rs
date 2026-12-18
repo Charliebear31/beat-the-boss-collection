@@ -128,7 +128,44 @@ impl tk2dTileMapDemoPlayer {
     //     textMesh.transform.position = base.transform.position + textMeshOffset;
     // }
     pub fn update(self: &Gc<Self>) {
-        todo_port!("tk2dTileMapDemoPlayer.Update")
+        use crate::btb3::assembly_c_sharp::tk2d_base_sprite::tk2dBaseSprite;
+        use crate::engine::{input, time};
+        let s = self.m();
+        s.force_wait -= time::delta_time();
+        let text = if !self.allow_add_force() { "player_disabled" } else { "player" };
+        let sprite = s.sprite.clone().expect("NullReferenceException: sprite");
+        if tk2dBaseSprite::current_sprite(&sprite).expect("NullReferenceException: CurrentSprite").name != text {
+            tk2dBaseSprite::set_sprite_1(&sprite, text);
+        }
+        if self.allow_add_force() {
+            let mut num = 0.0f32;
+            if input::get_key_down(input::key_code::RIGHT_ARROW) {
+                num = 1.0;
+            } else if input::get_key_down(input::key_code::LEFT_ARROW) {
+                num = -1.0;
+            }
+            let touches = input::touches();
+            for i in 0..input::touch_count() as usize {
+                if touches[i].phase == input::TouchPhase::Began {
+                    num = crate::btb2::compat_q20::sign(touches[i].position.x - crate::btb2::compat_q20::screen_width() as f32 * 0.5);
+                    break;
+                }
+            }
+            if num != 0.0 {
+                if !s.text_initialized {
+                    let label = s.text_mesh_label.clone().expect("NullReferenceException: textMeshLabel");
+                    label.set_text("score".to_string());
+                    label.commit();
+                    let tm = s.text_mesh.clone().expect("NullReferenceException: textMesh");
+                    tm.set_text(s.score.to_string());
+                    tm.commit();
+                    s.text_initialized = true;
+                }
+                s.move_x = num;
+            }
+        }
+        let tm = s.text_mesh.clone().expect("NullReferenceException: textMesh");
+        tm.base.transform().m().set_position(s.base.transform().position() + s.text_mesh_offset);
     }
 
     // private void FixedUpdate()
@@ -163,7 +200,12 @@ impl tk2dTileMapDemoPlayer {
     //     textMesh.Commit();
     // }
     pub fn on_trigger_enter(self: &Gc<Self>, other: Option<Gc<Collider>>) {
-        todo_port!("tk2dTileMapDemoPlayer.OnTriggerEnter")
+        let s = self.m();
+        crate::btb2::compat_q20::destroy_go(&other.expect("NullReferenceException: other").base.game_object());
+        s.score += 1;
+        let tm = s.text_mesh.clone().expect("NullReferenceException: textMesh");
+        tm.set_text(s.score.to_string());
+        tm.commit();
     }
 
     // private void OnTriggerEnter2D(Collider2D other)
@@ -174,12 +216,17 @@ impl tk2dTileMapDemoPlayer {
     //     textMesh.Commit();
     // }
     pub fn on_trigger_enter2d(self: &Gc<Self>, other: Option<Gc<uc::Collider2D>>) {
-        todo_port!("tk2dTileMapDemoPlayer.OnTriggerEnter2D")
+        let s = self.m();
+        crate::btb2::compat_q20::destroy_go(&other.expect("NullReferenceException: other").base.game_object());
+        s.score += 1;
+        let tm = s.text_mesh.clone().expect("NullReferenceException: textMesh");
+        tm.set_text(s.score.to_string());
+        tm.commit();
     }
 
     // => forceWait < 0f
     pub fn allow_add_force(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dTileMapDemoPlayer.AllowAddForce.get")
+        self.force_wait < 0.0
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

@@ -5,6 +5,10 @@ use crate::btb3::unity_compat as uc;
 use crate::btb3::assembly_c_sharp::anim_params::AnimParams;
 use crate::engine::Gc;
 use crate::engine::scene::GameObject;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::ez_animator::EZAnimator;
+use crate::btb3::assembly_c_sharp::iez_linked_list_item::IEZLinkedListItem;
+use crate::btb2::compat_q6::{m_asin, m_cos, m_pow, m_sin, m_sqrt, PI_F};
 
 // ==================================================================== EZAnimation
 /// C# class `EZAnimation` (Assembly-CSharp\EZAnimation.cs:4).
@@ -67,7 +71,10 @@ impl EZAnimation {
     //     data = null;
     // }
     pub fn clear<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("EZAnimation.Clear")
+        let s = this.m().ez_animation_mut();
+        s.completed_delegate = None;
+        s.start_delegate = None;
+        s.data = None;
     }
 
     // public void _stop()
@@ -97,7 +104,8 @@ impl EZAnimation {
     //     Clear();
     // }
     pub fn _cancel<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("EZAnimation._cancel")
+        this.m().ez_animation_mut().running = false;
+        Self::clear(this);
     }
 
     // protected void StartCommon()
@@ -125,7 +133,12 @@ impl EZAnimation {
     //     startDelegate = null;
     // }
     pub fn reset_defaults<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("EZAnimation.ResetDefaults")
+        let s = this.m().ez_animation_mut();
+        s.ping_pong = true;
+        s.restart_on_repeat = false;
+        s.data = None;
+        s.completed_delegate = None;
+        s.start_delegate = None;
     }
 
     // public static float linear(float time, float start, float delta, float duration)
@@ -133,7 +146,7 @@ impl EZAnimation {
     //     return delta * time / duration + start;
     // }
     pub fn linear(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.linear")
+        delta * time / duration + start
     }
 
     // public static float quadraticIn(float time, float start, float delta, float duration)
@@ -142,7 +155,9 @@ impl EZAnimation {
     //     return delta * time * time + start;
     // }
     pub fn quadratic_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quadraticIn")
+        let mut time = time;
+        time /= duration;
+        delta * time * time + start
     }
 
     // public static float quadraticOut(float time, float start, float delta, float duration)
@@ -151,7 +166,9 @@ impl EZAnimation {
     //     return (0f - delta) * time * (time - 2f) + start;
     // }
     pub fn quadratic_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quadraticOut")
+        let mut time = time;
+        time /= duration;
+        (0.0 - delta) * time * (time - 2.0) + start
     }
 
     // public static float quadraticInOut(float time, float start, float delta, float duration)
@@ -165,7 +182,13 @@ impl EZAnimation {
     //     return (0f - delta) / 2f * (time * (time - 2f) - 1f) + start;
     // }
     pub fn quadratic_in_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quadraticInOut")
+        let mut time = time;
+        time /= duration / 2.0;
+        if time < duration / 2.0 {
+            return delta / 2.0 * time * time + start;
+        }
+        time -= 1.0;
+        (0.0 - delta) / 2.0 * (time * (time - 2.0) - 1.0) + start
     }
 
     // public static float quadraticOutIn(float time, float start, float delta, float duration)
@@ -177,7 +200,10 @@ impl EZAnimation {
     //     return quadraticIn(time * 2f - duration, start + delta / 2f, delta / 2f, duration);
     // }
     pub fn quadratic_out_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quadraticOutIn")
+        if time < duration / 2.0 {
+            return Self::quadratic_out(time * 2.0, start, delta / 2.0, duration);
+        }
+        Self::quadratic_in(time * 2.0 - duration, start + delta / 2.0, delta / 2.0, duration)
     }
 
     // public static float cubicIn(float time, float start, float delta, float duration)
@@ -186,7 +212,9 @@ impl EZAnimation {
     //     return delta * time * time * time + start;
     // }
     pub fn cubic_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.cubicIn")
+        let mut time = time;
+        time /= duration;
+        delta * time * time * time + start
     }
 
     // public static float cubicOut(float time, float start, float delta, float duration)
@@ -196,7 +224,10 @@ impl EZAnimation {
     //     return delta * (time * time * time + 1f) + start;
     // }
     pub fn cubic_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.cubicOut")
+        let mut time = time;
+        time /= duration;
+        time -= 1.0;
+        delta * (time * time * time + 1.0) + start
     }
 
     // public static float cubicInOut(float time, float start, float delta, float duration)
@@ -210,7 +241,13 @@ impl EZAnimation {
     //     return delta / 2f * (time * time * time + 2f) + start;
     // }
     pub fn cubic_in_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.cubicInOut")
+        let mut time = time;
+        time /= duration / 2.0;
+        if time < 1.0 {
+            return delta / 2.0 * time * time * time + start;
+        }
+        time -= 2.0;
+        delta / 2.0 * (time * time * time + 2.0) + start
     }
 
     // public static float cubicOutIn(float time, float start, float delta, float duration)
@@ -222,7 +259,10 @@ impl EZAnimation {
     //     return cubicIn(time * 2f - duration, start + delta / 2f, delta / 2f, duration);
     // }
     pub fn cubic_out_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.cubicOutIn")
+        if time < duration / 2.0 {
+            return Self::cubic_out(time * 2.0, start, delta / 2.0, duration);
+        }
+        Self::cubic_in(time * 2.0 - duration, start + delta / 2.0, delta / 2.0, duration)
     }
 
     // public static float quarticIn(float time, float start, float delta, float duration)
@@ -231,7 +271,9 @@ impl EZAnimation {
     //     return delta * time * time * time * time + start;
     // }
     pub fn quartic_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quarticIn")
+        let mut time = time;
+        time /= duration;
+        delta * time * time * time * time + start
     }
 
     // public static float quarticOut(float time, float start, float delta, float duration)
@@ -241,7 +283,10 @@ impl EZAnimation {
     //     return (0f - delta) * (time * time * time * time - 1f) + start;
     // }
     pub fn quartic_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quarticOut")
+        let mut time = time;
+        time /= duration;
+        time -= 1.0;
+        (0.0 - delta) * (time * time * time * time - 1.0) + start
     }
 
     // public static float quarticInOut(float time, float start, float delta, float duration)
@@ -255,7 +300,13 @@ impl EZAnimation {
     //     return (0f - delta) / 2f * (time * time * time * time - 2f) + start;
     // }
     pub fn quartic_in_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quarticInOut")
+        let mut time = time;
+        time /= duration / 2.0;
+        if time < 1.0 {
+            return delta / 2.0 * time * time * time * time + start;
+        }
+        time -= 2.0;
+        (0.0 - delta) / 2.0 * (time * time * time * time - 2.0) + start
     }
 
     // public static float quarticOutIn(float time, float start, float delta, float duration)
@@ -267,7 +318,10 @@ impl EZAnimation {
     //     return quarticIn(time * 2f - duration, start + delta / 2f, delta / 2f, duration);
     // }
     pub fn quartic_out_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quarticOutIn")
+        if time < duration / 2.0 {
+            return Self::quartic_out(time * 2.0, start, delta / 2.0, duration);
+        }
+        Self::quartic_in(time * 2.0 - duration, start + delta / 2.0, delta / 2.0, duration)
     }
 
     // public static float quinticIn(float time, float start, float delta, float duration)
@@ -276,7 +330,9 @@ impl EZAnimation {
     //     return delta * time * time * time * time * time + start;
     // }
     pub fn quintic_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quinticIn")
+        let mut time = time;
+        time /= duration;
+        delta * time * time * time * time * time + start
     }
 
     // public static float quinticOut(float time, float start, float delta, float duration)
@@ -286,7 +342,10 @@ impl EZAnimation {
     //     return delta * (time * time * time * time * time + 1f) + start;
     // }
     pub fn quintic_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quinticOut")
+        let mut time = time;
+        time /= duration;
+        time -= 1.0;
+        delta * (time * time * time * time * time + 1.0) + start
     }
 
     // public static float quinticInOut(float time, float start, float delta, float duration)
@@ -300,7 +359,13 @@ impl EZAnimation {
     //     return delta / 2f * (time * time * time * time * time + 2f) + start;
     // }
     pub fn quintic_in_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quinticInOut")
+        let mut time = time;
+        time /= duration / 2.0;
+        if time < 1.0 {
+            return delta / 2.0 * time * time * time * time * time + start;
+        }
+        time -= 2.0;
+        delta / 2.0 * (time * time * time * time * time + 2.0) + start
     }
 
     // public static float quinticOutIn(float time, float start, float delta, float duration)
@@ -312,7 +377,10 @@ impl EZAnimation {
     //     return quinticIn(time * 2f - duration, start + delta / 2f, delta / 2f, duration);
     // }
     pub fn quintic_out_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.quinticOutIn")
+        if time < duration / 2.0 {
+            return Self::quintic_out(time * 2.0, start, delta / 2.0, duration);
+        }
+        Self::quintic_in(time * 2.0 - duration, start + delta / 2.0, delta / 2.0, duration)
     }
 
     // public static float sinusIn(float time, float start, float delta, float duration)
@@ -320,7 +388,7 @@ impl EZAnimation {
     //     return (0f - delta) * Mathf.Cos(time / duration * ((float)Math.PI / 2f)) + delta + start;
     // }
     pub fn sinus_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.sinusIn")
+        (0.0 - delta) * m_cos(time / duration * (PI_F / 2.0)) + delta + start
     }
 
     // public static float sinusOut(float time, float start, float delta, float duration)
@@ -328,7 +396,7 @@ impl EZAnimation {
     //     return delta * Mathf.Sin(time / duration * ((float)Math.PI / 2f)) + start;
     // }
     pub fn sinus_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.sinusOut")
+        delta * m_sin(time / duration * (PI_F / 2.0)) + start
     }
 
     // public static float sinusInOut(float time, float start, float delta, float duration)
@@ -336,7 +404,7 @@ impl EZAnimation {
     //     return (0f - delta) / 2f * (Mathf.Cos((float)Math.PI * time / duration) - 1f) + start;
     // }
     pub fn sinus_in_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.sinusInOut")
+        (0.0 - delta) / 2.0 * (m_cos(PI_F * time / duration) - 1.0) + start
     }
 
     // public static float sinusOutIn(float time, float start, float delta, float duration)
@@ -348,7 +416,10 @@ impl EZAnimation {
     //     return sinusIn(time * 2f - duration, start + delta / 2f, delta / 2f, duration);
     // }
     pub fn sinus_out_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.sinusOutIn")
+        if time < duration / 2.0 {
+            return Self::sinus_out(time * 2.0, start, delta / 2.0, duration);
+        }
+        Self::sinus_in(time * 2.0 - duration, start + delta / 2.0, delta / 2.0, duration)
     }
 
     // public static float expIn(float time, float start, float delta, float duration)
@@ -356,7 +427,7 @@ impl EZAnimation {
     //     return delta * Mathf.Pow(2f, 10f * (time / duration - 1f)) + start;
     // }
     pub fn exp_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.expIn")
+        delta * m_pow(2.0, 10.0 * (time / duration - 1.0)) + start
     }
 
     // public static float expOut(float time, float start, float delta, float duration)
@@ -364,7 +435,7 @@ impl EZAnimation {
     //     return delta * (0f - Mathf.Pow(2f, -10f * time / duration) + 1f) + start;
     // }
     pub fn exp_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.expOut")
+        delta * (0.0 - m_pow(2.0, -10.0 * time / duration) + 1.0) + start
     }
 
     // public static float expInOut(float time, float start, float delta, float duration)
@@ -378,7 +449,13 @@ impl EZAnimation {
     //     return delta / 2f * (0f - Mathf.Pow(2f, -10f * time) + 2f) + start;
     // }
     pub fn exp_in_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.expInOut")
+        let mut time = time;
+        time /= duration / 2.0;
+        if time < 1.0 {
+            return delta / 2.0 * m_pow(2.0, 10.0 * (time - 1.0)) + start;
+        }
+        time -= 1.0;
+        delta / 2.0 * (0.0 - m_pow(2.0, -10.0 * time) + 2.0) + start
     }
 
     // public static float expOutIn(float time, float start, float delta, float duration)
@@ -390,7 +467,10 @@ impl EZAnimation {
     //     return expIn(time * 2f - duration, start + delta / 2f, delta / 2f, duration);
     // }
     pub fn exp_out_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.expOutIn")
+        if time < duration / 2.0 {
+            return Self::exp_out(time * 2.0, start, delta / 2.0, duration);
+        }
+        Self::exp_in(time * 2.0 - duration, start + delta / 2.0, delta / 2.0, duration)
     }
 
     // public static float circIn(float time, float start, float delta, float duration)
@@ -399,7 +479,9 @@ impl EZAnimation {
     //     return (0f - delta) * (Mathf.Sqrt(1f - time * time) - 1f) + start;
     // }
     pub fn circ_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.circIn")
+        let mut time = time;
+        time /= duration;
+        (0.0 - delta) * (m_sqrt(1.0 - time * time) - 1.0) + start
     }
 
     // public static float circOut(float time, float start, float delta, float duration)
@@ -409,7 +491,10 @@ impl EZAnimation {
     //     return delta * Mathf.Sqrt(1f - time * time) + start;
     // }
     pub fn circ_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.circOut")
+        let mut time = time;
+        time /= duration;
+        time -= 1.0;
+        delta * m_sqrt(1.0 - time * time) + start
     }
 
     // public static float circInOut(float time, float start, float delta, float duration)
@@ -423,7 +508,13 @@ impl EZAnimation {
     //     return delta / 2f * (Mathf.Sqrt(1f - time * time) + 1f) + start;
     // }
     pub fn circ_in_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.circInOut")
+        let mut time = time;
+        time /= duration / 2.0;
+        if time < 1.0 {
+            return (0.0 - delta) / 2.0 * (m_sqrt(1.0 - time * time) - 1.0) + start;
+        }
+        time -= 2.0;
+        delta / 2.0 * (m_sqrt(1.0 - time * time) + 1.0) + start
     }
 
     // public static float circOutIn(float time, float start, float delta, float duration)
@@ -435,7 +526,10 @@ impl EZAnimation {
     //     return circIn(time * 2f - duration, start + delta / 2f, delta / 2f, duration);
     // }
     pub fn circ_out_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.circOutIn")
+        if time < duration / 2.0 {
+            return Self::circ_out(time * 2.0, start, delta / 2.0, duration);
+        }
+        Self::circ_in(time * 2.0 - duration, start + delta / 2.0, delta / 2.0, duration)
     }
 
     // public static float punch(float amplitude, float value)
@@ -454,7 +548,16 @@ impl EZAnimation {
     //     return amplitude * Mathf.Pow(2f, -10f * value) * Mathf.Sin((value * 1f - num) * ((float)Math.PI * 2f) / num2);
     // }
     pub fn punch(amplitude: f32, value: f32) -> f32 {
-        todo_port!("EZAnimation.punch")
+        let mut num: f32 = 9.0;
+        if value == 0.0 {
+            return 0.0;
+        }
+        if value == 1.0 {
+            return 0.0;
+        }
+        let num2: f32 = 0.3;
+        num = num2 / (PI_F * 2.0) * m_asin(0.0);
+        amplitude * m_pow(2.0, -10.0 * value) * m_sin((value * 1.0 - num) * (PI_F * 2.0) / num2)
     }
 
     // public static float spring(float time, float start, float delta, float duration)
@@ -465,7 +568,10 @@ impl EZAnimation {
     //     return start + delta * value;
     // }
     pub fn spring(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.spring")
+        let mut value = time / duration;
+        value = crate::engine::umath3::mathf::clamp01(value);
+        value = (m_sin(value * PI_F * (0.2 + 2.5 * value * value * value)) * m_pow(1.0 - value, 2.2) + value) * (1.0 + 1.2 * (1.0 - value));
+        start + delta * value
     }
 
     // public static float elasticIn(float time, float start, float delta, float duration)
@@ -473,7 +579,7 @@ impl EZAnimation {
     //     return elasticIn(time, start, delta, duration, 0f, duration * 0.3f);
     // }
     pub fn elastic_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.elasticIn")
+        Self::elastic_in_1(time, start, delta, duration, 0.0, duration * 0.3)
     }
 
     // public static float elasticIn(float time, float start, float delta, float duration, float amplitude, float period)
@@ -503,7 +609,27 @@ impl EZAnimation {
     //     return 0f - amplitude * Mathf.Pow(2f, 10f * (time -= 1f)) * Mathf.Sin((time * duration - num) * ((float)Math.PI * 2f) / period) + start;
     // }
     pub fn elastic_in_1(time: f32, start: f32, delta: f32, duration: f32, amplitude: f32, period: f32) -> f32 {
-        todo_port!("EZAnimation.elasticIn")
+        let mut time = time;
+        let mut amplitude = amplitude;
+        if time == 0.0 {
+            return start;
+        }
+        if delta == 0.0 {
+            return start;
+        }
+        time /= duration;
+        if time == 1.0 {
+            return start + delta;
+        }
+        let num: f32;
+        if amplitude < delta.abs() {
+            amplitude = delta;
+            num = period / 4.0;
+        } else {
+            num = period / (PI_F * 2.0) * m_asin(delta / amplitude);
+        }
+        time -= 1.0;
+        0.0 - amplitude * m_pow(2.0, 10.0 * time) * m_sin((time * duration - num) * (PI_F * 2.0) / period) + start
     }
 
     // public static float elasticOut(float time, float start, float delta, float duration)
@@ -511,7 +637,7 @@ impl EZAnimation {
     //     return elasticOut(time, start, delta, duration, 0f, duration * 0.3f);
     // }
     pub fn elastic_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.elasticOut")
+        Self::elastic_out_1(time, start, delta, duration, 0.0, duration * 0.3)
     }
 
     // public static float elasticOut(float time, float start, float delta, float duration, float amplitude, float period)
@@ -541,7 +667,26 @@ impl EZAnimation {
     //     return amplitude * Mathf.Pow(2f, -10f * time) * Mathf.Sin((time * duration - num) * ((float)Math.PI * 2f) / period) + delta + start;
     // }
     pub fn elastic_out_1(time: f32, start: f32, delta: f32, duration: f32, amplitude: f32, period: f32) -> f32 {
-        todo_port!("EZAnimation.elasticOut")
+        let mut time = time;
+        let mut amplitude = amplitude;
+        if time == 0.0 {
+            return start;
+        }
+        if delta == 0.0 {
+            return start;
+        }
+        time /= duration;
+        if time == 1.0 {
+            return start + delta;
+        }
+        let num: f32;
+        if amplitude < delta.abs() {
+            amplitude = delta;
+            num = period / 4.0;
+        } else {
+            num = period / (PI_F * 2.0) * m_asin(delta / amplitude);
+        }
+        amplitude * m_pow(2.0, -10.0 * time) * m_sin((time * duration - num) * (PI_F * 2.0) / period) + delta + start
     }
 
     // public static float elasticInOut(float time, float start, float delta, float duration)
@@ -549,7 +694,7 @@ impl EZAnimation {
     //     return elasticInOut(time, start, delta, duration, 0f, duration * 0.3f * 1.5f);
     // }
     pub fn elastic_in_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.elasticInOut")
+        Self::elastic_in_out_1(time, start, delta, duration, 0.0, duration * 0.3 * 1.5)
     }
 
     // public static float elasticInOut(float time, float start, float delta, float duration, float amplitude, float period)
@@ -583,7 +728,31 @@ impl EZAnimation {
     //     return amplitude * Mathf.Pow(2f, -10f * (time -= 1f)) * Mathf.Sin((time * duration - num) * ((float)Math.PI * 2f) / period) * 0.5f + delta + start;
     // }
     pub fn elastic_in_out_1(time: f32, start: f32, delta: f32, duration: f32, amplitude: f32, period: f32) -> f32 {
-        todo_port!("EZAnimation.elasticInOut")
+        let mut time = time;
+        let mut amplitude = amplitude;
+        if time == 0.0 {
+            return start;
+        }
+        if delta == 0.0 {
+            return start;
+        }
+        time /= duration / 2.0;
+        if time == 2.0 {
+            return start + delta;
+        }
+        let num: f32;
+        if amplitude < delta.abs() {
+            amplitude = delta;
+            num = period / 4.0;
+        } else {
+            num = period / (PI_F * 2.0) * m_asin(delta / amplitude);
+        }
+        if time < 1.0 {
+            time -= 1.0;
+            return -0.5 * (amplitude * m_pow(2.0, 10.0 * time) * m_sin((time * duration - num) * (PI_F * 2.0) / period)) + start;
+        }
+        time -= 1.0;
+        amplitude * m_pow(2.0, -10.0 * time) * m_sin((time * duration - num) * (PI_F * 2.0) / period) * 0.5 + delta + start
     }
 
     // public static float elasticOutIn(float time, float start, float delta, float duration)
@@ -591,7 +760,7 @@ impl EZAnimation {
     //     return elasticOutIn(time, start, delta, duration, 0f, duration * 0.3f);
     // }
     pub fn elastic_out_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.elasticOutIn")
+        Self::elastic_out_in_1(time, start, delta, duration, 0.0, duration * 0.3)
     }
 
     // public static float elasticOutIn(float time, float start, float delta, float duration, float amplitude, float period)
@@ -603,7 +772,10 @@ impl EZAnimation {
     //     return elasticIn(time * 2f - duration, start + delta / 2f, delta / 2f, duration, amplitude, period);
     // }
     pub fn elastic_out_in_1(time: f32, start: f32, delta: f32, duration: f32, amplitude: f32, period: f32) -> f32 {
-        todo_port!("EZAnimation.elasticOutIn")
+        if time < duration / 2.0 {
+            return Self::elastic_out_1(time * 2.0, start, delta / 2.0, duration, amplitude, period);
+        }
+        Self::elastic_in_1(time * 2.0 - duration, start + delta / 2.0, delta / 2.0, duration, amplitude, period)
     }
 
     // public static float backIn(float time, float start, float delta, float duration)
@@ -611,7 +783,7 @@ impl EZAnimation {
     //     return backIn(time, start, delta, duration, 1.70158f);
     // }
     pub fn back_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.backIn")
+        Self::back_in_1(time, start, delta, duration, 1.70158)
     }
 
     // public static float backIn(float time, float start, float delta, float duration, float overshootAmt)
@@ -619,7 +791,9 @@ impl EZAnimation {
     //     return delta * (time /= duration) * time * ((overshootAmt + 1f) * time - overshootAmt) + start;
     // }
     pub fn back_in_1(time: f32, start: f32, delta: f32, duration: f32, overshoot_amt: f32) -> f32 {
-        todo_port!("EZAnimation.backIn")
+        let mut time = time;
+        time /= duration;
+        delta * time * time * ((overshoot_amt + 1.0) * time - overshoot_amt) + start
     }
 
     // public static float backOut(float time, float start, float delta, float duration)
@@ -627,7 +801,7 @@ impl EZAnimation {
     //     return backOut(time, start, delta, duration, 1.70158f);
     // }
     pub fn back_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.backOut")
+        Self::back_out_1(time, start, delta, duration, 1.70158)
     }
 
     // public static float backOut(float time, float start, float delta, float duration, float overshootAmt)
@@ -635,7 +809,9 @@ impl EZAnimation {
     //     return delta * ((time = time / duration - 1f) * time * ((overshootAmt + 1f) * time + overshootAmt) + 1f) + start;
     // }
     pub fn back_out_1(time: f32, start: f32, delta: f32, duration: f32, overshoot_amt: f32) -> f32 {
-        todo_port!("EZAnimation.backOut")
+        let mut time = time;
+        time = time / duration - 1.0;
+        delta * (time * time * ((overshoot_amt + 1.0) * time + overshoot_amt) + 1.0) + start
     }
 
     // public static float backInOut(float time, float start, float delta, float duration)
@@ -643,7 +819,7 @@ impl EZAnimation {
     //     return backInOut(time, start, delta, duration, 1.70158f);
     // }
     pub fn back_in_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.backInOut")
+        Self::back_in_out_1(time, start, delta, duration, 1.70158)
     }
 
     // public static float backInOut(float time, float start, float delta, float duration, float overshootAmt)
@@ -655,7 +831,16 @@ impl EZAnimation {
     //     return delta / 2f * ((time -= 2f) * time * (((overshootAmt *= 1.525f) + 1f) * time + overshootAmt) + 2f) + start;
     // }
     pub fn back_in_out_1(time: f32, start: f32, delta: f32, duration: f32, overshoot_amt: f32) -> f32 {
-        todo_port!("EZAnimation.backInOut")
+        let mut time = time;
+        let mut overshoot_amt = overshoot_amt;
+        time /= duration / 2.0;
+        if time < 1.0 {
+            overshoot_amt *= 1.525;
+            return delta / 2.0 * (time * time * ((overshoot_amt + 1.0) * time - overshoot_amt)) + start;
+        }
+        time -= 2.0;
+        overshoot_amt *= 1.525;
+        delta / 2.0 * (time * time * ((overshoot_amt + 1.0) * time + overshoot_amt) + 2.0) + start
     }
 
     // public static float backOutIn(float time, float start, float delta, float duration)
@@ -663,7 +848,7 @@ impl EZAnimation {
     //     return backOutIn(time, start, delta, duration, 1.70158f);
     // }
     pub fn back_out_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.backOutIn")
+        Self::back_out_in_1(time, start, delta, duration, 1.70158)
     }
 
     // public static float backOutIn(float time, float start, float delta, float duration, float overshootAmt)
@@ -675,7 +860,10 @@ impl EZAnimation {
     //     return backIn(time * 2f - duration, start + delta / 2f, delta / 2f, duration, overshootAmt);
     // }
     pub fn back_out_in_1(time: f32, start: f32, delta: f32, duration: f32, overshoot_amt: f32) -> f32 {
-        todo_port!("EZAnimation.backOutIn")
+        if time < duration / 2.0 {
+            return Self::back_out_1(time * 2.0, start, delta / 2.0, duration, overshoot_amt);
+        }
+        Self::back_in_1(time * 2.0 - duration, start + delta / 2.0, delta / 2.0, duration, overshoot_amt)
     }
 
     // public static float bounceIn(float time, float start, float delta, float duration)
@@ -683,7 +871,7 @@ impl EZAnimation {
     //     return delta - bounceOut(duration - time, 0f, delta, duration) + start;
     // }
     pub fn bounce_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.bounceIn")
+        delta - Self::bounce_out(duration - time, 0.0, delta, duration) + start
     }
 
     // public static float bounceOut(float time, float start, float delta, float duration)
@@ -703,7 +891,21 @@ impl EZAnimation {
     //     return delta * (7.5625f * (time -= 21f / 22f) * time + 63f / 64f) + start;
     // }
     pub fn bounce_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.bounceOut")
+        let mut time = time;
+        time /= duration;
+        if time < 0.36363637 {
+            return delta * (7.5625 * time * time) + start;
+        }
+        if time < 0.72727275 {
+            time -= 0.54545456;
+            return delta * (7.5625 * time * time + 0.75) + start;
+        }
+        if time < 0.90909094 {
+            time -= 0.8181818;
+            return delta * (7.5625 * time * time + 0.9375) + start;
+        }
+        time -= 21.0 / 22.0;
+        delta * (7.5625 * time * time + 63.0 / 64.0) + start
     }
 
     // public static float bounceInOut(float time, float start, float delta, float duration)
@@ -715,7 +917,10 @@ impl EZAnimation {
     //     return bounceOut(time * 2f - duration, 0f, delta, duration) * 0.5f + delta * 0.5f + start;
     // }
     pub fn bounce_in_out(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.bounceInOut")
+        if time < duration / 2.0 {
+            return Self::bounce_in(time * 2.0, 0.0, delta, duration) * 0.5 + start;
+        }
+        Self::bounce_out(time * 2.0 - duration, 0.0, delta, duration) * 0.5 + delta * 0.5 + start
     }
 
     // public static float bounceOutIn(float time, float start, float delta, float duration)
@@ -727,7 +932,10 @@ impl EZAnimation {
     //     return bounceIn(time * 2f - duration, start + delta / 2f, delta / 2f, duration);
     // }
     pub fn bounce_out_in(time: f32, start: f32, delta: f32, duration: f32) -> f32 {
-        todo_port!("EZAnimation.bounceOutIn")
+        if time < duration / 2.0 {
+            return Self::bounce_out(time * 2.0, start, delta / 2.0, duration);
+        }
+        Self::bounce_in(time * 2.0 - duration, start + delta / 2.0, delta / 2.0, duration)
     }
 
     // public static Interpolator GetInterpolator(EASING_TYPE type)
@@ -780,7 +988,53 @@ impl EZAnimation {
     //     };
     // }
     pub fn get_interpolator(type_: EZAnimation_EASING_TYPE) -> EZAnimation_Interpolator {
-        todo_port!("EZAnimation.GetInterpolator")
+        use EZAnimation_EASING_TYPE as E;
+        let f: fn(f32, f32, f32, f32) -> f32 = match type_ {
+            E::BackIn => Self::back_in,
+            E::BackInOut => Self::back_in_out,
+            E::BackOut => Self::back_out,
+            E::BackOutIn => Self::back_out_in,
+            E::BounceIn => Self::bounce_in,
+            E::BounceInOut => Self::bounce_in_out,
+            E::BounceOut => Self::bounce_out,
+            E::BounceOutIn => Self::bounce_out_in,
+            E::CircularIn => Self::circ_in,
+            E::CircularInOut => Self::circ_in_out,
+            E::CircularOut => Self::circ_out,
+            E::CircularOutIn => Self::circ_out_in,
+            E::CubicIn => Self::cubic_in,
+            E::CubicInOut => Self::cubic_in_out,
+            E::CubicOut => Self::cubic_out,
+            E::CubicOutIn => Self::cubic_out_in,
+            E::ElasticIn => Self::elastic_in,
+            E::ElasticInOut => Self::elastic_in_out,
+            E::ElasticOut => Self::elastic_out,
+            E::ElasticOutIn => Self::elastic_out_in,
+            E::ExponentialIn => Self::exp_in,
+            E::ExponentialInOut => Self::exp_in_out,
+            E::ExponentialOut => Self::exp_out,
+            E::ExponentialOutIn => Self::exp_out_in,
+            E::Linear => Self::linear,
+            E::QuadraticIn => Self::quadratic_in,
+            E::QuadraticInOut => Self::quadratic_in_out,
+            E::QuadraticOut => Self::quadratic_out,
+            E::QuadraticOutIn => Self::quadratic_out_in,
+            E::QuarticIn => Self::quartic_in,
+            E::QuarticInOut => Self::quartic_in_out,
+            E::QuarticOut => Self::quartic_out,
+            E::QuarticOutIn => Self::quartic_out_in,
+            E::QuinticIn => Self::quintic_in,
+            E::QuinticInOut => Self::quintic_in_out,
+            E::QuinticOut => Self::quintic_out,
+            E::QuinticOutIn => Self::quintic_out_in,
+            E::SinusoidalIn => Self::sinus_in,
+            E::SinusoidalInOut => Self::sinus_in_out,
+            E::SinusoidalOut => Self::sinus_out,
+            E::SinusoidalOutIn => Self::sinus_out_in,
+            E::Spring => Self::spring,
+            _ => Self::linear,
+        };
+        Some(std::rc::Rc::new(f))
     }
 
     // get
@@ -788,7 +1042,7 @@ impl EZAnimation {
     //     return data;
     // }
     pub fn data<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>) -> uc::Object {
-        todo_port!("EZAnimation.Data.get")
+        this.m().ez_animation().data.clone()
     }
 
     // set
@@ -796,17 +1050,17 @@ impl EZAnimation {
     //     data = value;
     // }
     pub fn set_data<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>, value: uc::Object) {
-        todo_port!("EZAnimation.Data.set")
+        this.m().ez_animation_mut().data = value;
     }
 
     // => duration
     pub fn duration<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("EZAnimation.Duration.get")
+        this.m().ez_animation().duration
     }
 
     // => wait
     pub fn wait<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("EZAnimation.Wait.get")
+        this.m().ez_animation().wait
     }
 
     // get
@@ -814,7 +1068,7 @@ impl EZAnimation {
     //     return m_paused;
     // }
     pub fn paused<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("EZAnimation.Paused.get")
+        this.m().ez_animation().m_paused
     }
 
     // set
@@ -822,12 +1076,13 @@ impl EZAnimation {
     //     m_paused = running && value;
     // }
     pub fn set_paused<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("EZAnimation.Paused.set")
+        let s = this.m().ez_animation_mut();
+        s.m_paused = s.running && value;
     }
 
     // => m_mode
     pub fn mode<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>) -> EZAnimation_ANIM_MODE {
-        todo_port!("EZAnimation.Mode.get")
+        this.m().ez_animation().m_mode
     }
 
     // get
@@ -835,7 +1090,7 @@ impl EZAnimation {
     //     return completedDelegate;
     // }
     pub fn completed_delegate<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>) -> EZAnimation_CompletionDelegate {
-        todo_port!("EZAnimation.CompletedDelegate.get")
+        this.m().ez_animation().completed_delegate.clone()
     }
 
     // set
@@ -843,7 +1098,7 @@ impl EZAnimation {
     //     completedDelegate = value;
     // }
     pub fn set_completed_delegate<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>, value: EZAnimation_CompletionDelegate) {
-        todo_port!("EZAnimation.CompletedDelegate.set")
+        this.m().ez_animation_mut().completed_delegate = value;
     }
 
     // get
@@ -851,7 +1106,7 @@ impl EZAnimation {
     //     return startDelegate;
     // }
     pub fn start_delegate<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>) -> EZAnimation_CompletionDelegate {
-        todo_port!("EZAnimation.StartDelegate.get")
+        this.m().ez_animation().start_delegate.clone()
     }
 
     // set
@@ -859,7 +1114,7 @@ impl EZAnimation {
     //     startDelegate = value;
     // }
     pub fn set_start_delegate<__T: EZAnimationVirtual + ?Sized>(this: &Gc<__T>, value: EZAnimation_CompletionDelegate) {
-        todo_port!("EZAnimation.StartDelegate.set")
+        this.m().ez_animation_mut().start_delegate = value;
     }
 
     // get
@@ -993,14 +1248,13 @@ pub trait EZAnimationVirtual: std::any::Any {
     //     _stop();
     // }
     fn _end(self: Gc<Self>) {
-        todo_port!("EZAnimation._end")
+        EZAnimation::_stop(&self);
     }
 
     // protected virtual void LoopReset()
     // {
     // }
     fn loop_reset(self: Gc<Self>) {
-        todo_port!("EZAnimation.LoopReset")
     }
 
     // C# abstract: public abstract object GetSubject();
@@ -1198,3 +1452,10 @@ pub type EZAnimation_CompletionDelegate_Fn = std::rc::Rc<dyn Fn(Option<Gc<dyn EZ
 pub type EZAnimation_Interpolator = Option<std::rc::Rc<dyn Fn(f32, f32, f32, f32) -> f32>>;
 pub type EZAnimation_Interpolator_Fn = std::rc::Rc<dyn Fn(f32, f32, f32, f32) -> f32>;
 
+// PORT: carried over from BTB2 with the reused EZAnimation bodies.
+impl IEZLinkedListItem<Option<Gc<dyn EZAnimationVirtual>>> for dyn EZAnimationVirtual {
+    fn prev(self: Gc<Self>) -> Option<Gc<dyn EZAnimationVirtual>> { EZAnimation::prev(&self) }
+    fn set_prev(self: Gc<Self>, value: Option<Gc<dyn EZAnimationVirtual>>) { EZAnimation::set_prev(&self, value) }
+    fn next(self: Gc<Self>) -> Option<Gc<dyn EZAnimationVirtual>> { EZAnimation::next(&self) }
+    fn set_next(self: Gc<Self>, value: Option<Gc<dyn EZAnimationVirtual>>) { EZAnimation::set_next(&self, value) }
+}

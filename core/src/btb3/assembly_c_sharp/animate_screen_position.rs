@@ -13,6 +13,9 @@ use crate::btb3::assembly_c_sharp::iez_linked_list_item::IEZLinkedListItem;
 use crate::engine::Gc;
 use crate::engine::Vec3;
 use crate::engine::scene::GameObject;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q6::p10 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
 
 // ==================================================================== AnimateScreenPosition
 /// C# class `AnimateScreenPosition : EZAnimation` (Assembly-CSharp\AnimateScreenPosition.cs:3).
@@ -87,7 +90,17 @@ impl AnimateScreenPosition {
     //     }
     // }
     pub fn start_1(self: &Gc<Self>, sub: Option<Gc<GameObject>>, mode: EZAnimation_ANIM_MODE, dest: Vec3, interp: EZAnimation_Interpolator, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("AnimateScreenPosition.Start")
+        if !compat::go_null(&sub) {
+            let g = sub.as_ref().unwrap();
+            let e_z_screen_placement = g.get_component::<EZScreenPlacement>();
+            match e_z_screen_placement {
+                None => crate::error!("{} has no EZScreenPlacement attached - but it's required for using AnimateScreenPosition/TranslateScreen!", g.name),
+                Some(sp) => {
+                    let sp_pos = sp.screen_pos;
+                    self.start_2(sub, mode, sp_pos, dest, interp, dur, delay, start_del, del);
+                }
+            }
+        }
     }
 
     // public void Start(GameObject sub, ANIM_MODE mode, Vector3 begin, Vector3 dest, Interpolator interp, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -161,7 +174,7 @@ impl EZAnimationVirtual for AnimateScreenPosition {
     //     return subject;
     // }
     fn get_subject(self: Gc<Self>) -> uc::Object {
-        todo_port!("AnimateScreenPosition.GetSubject")
+        compat::as_object(&self.subject)
     }
 
     // public override void _end()
@@ -176,7 +189,15 @@ impl EZAnimationVirtual for AnimateScreenPosition {
     //     base._end();
     // }
     fn _end(self: Gc<Self>) {
-        todo_port!("AnimateScreenPosition._end")
+        let s = self.m();
+        if let Some(sp) = compat::live_comp(&s.sub_sp) {
+            sp.m().screen_pos = s.end;
+            sp.set_camera();
+            sp.position_on_screen();
+            compat::broadcast_message(&sp.base.transform(), "OnEZTranslated");
+        }
+        // base._end() = _stop()
+        EZAnimation::_stop(&self);
     }
 
     // protected override void LoopReset()
@@ -188,7 +209,11 @@ impl EZAnimationVirtual for AnimateScreenPosition {
     //     }
     // }
     fn loop_reset(self: Gc<Self>) {
-        todo_port!("AnimateScreenPosition.LoopReset")
+        let s = self.m();
+        if EZAnimation::mode(&self) == EZAnimation_ANIM_MODE::By && !s.base_class.restart_on_repeat {
+            s.start = s.end;
+            s.end = s.start + s.delta;
+        }
     }
 
     // protected override void WaitDone()
@@ -219,7 +244,18 @@ impl EZAnimationVirtual for AnimateScreenPosition {
     //     subSP.BroadcastMessage("OnEZTranslated", SendMessageOptions.DontRequireReceiver);
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("AnimateScreenPosition.DoAnim")
+        let s = self.m();
+        let Some(sp) = compat::live_comp(&s.sub_sp) else {
+            EZAnimation::_stop(&self);
+            return;
+        };
+        let b = &s.base_class;
+        s.temp.x = compat::interp(&b.interpolator, b.time_elapsed, s.start.x, s.delta.x, b.interval);
+        s.temp.y = compat::interp(&b.interpolator, b.time_elapsed, s.start.y, s.delta.y, b.interval);
+        s.temp.z = compat::interp(&b.interpolator, b.time_elapsed, s.start.z, s.delta.z, b.interval);
+        sp.m().screen_pos = s.temp;
+        sp.position_on_screen();
+        compat::broadcast_message(&sp.base.transform(), "OnEZTranslated");
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)

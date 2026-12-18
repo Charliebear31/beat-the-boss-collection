@@ -18,7 +18,7 @@ Set-Location $BTBDIR
 if (-not $PackOnly) { & "$BTBDIR\tools\build-pc.ps1" }
 $newExe = "$BTBDIR\build-pc\Beat the Boss Collection.exe"
 & "$BTBDIR\tools\pack-exe.ps1" -Exe "$BTBDIR\build-pc\btbpc.exe" -Data "$BTBDIR\run\data" -Out $newExe `
-    -Exclude (@('btb3.pak', 'pack_report.txt') + @(Get-ChildItem "$BTBDIR\run\data\launcher" -Filter 'boss_*.png' | ForEach-Object { "launcher/$($_.Name)" }))   # boss_*: launcher bosses removed (user); BTB3 is "coming soon" (not startable yet): put btb3.pak back when it plays
+    -Exclude (@('pack_report.txt') + @(Get-ChildItem "$BTBDIR\run\data\launcher" -Filter 'boss_*.png' | ForEach-Object { "launcher/$($_.Name)" }))   # boss_*: launcher bosses removed (user); btb3.pak packed again (BTB3 startable, 2026-12-18)
 while ($true) {
     $run = Get-Process btbpc, 'Beat the Boss Collection' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($PCDIR) }
     if (-not $run) { break }

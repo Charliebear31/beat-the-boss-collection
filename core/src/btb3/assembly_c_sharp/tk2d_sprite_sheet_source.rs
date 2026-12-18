@@ -84,7 +84,25 @@ impl tk2dSpriteSheetSource {
     //     splitMethod = src.splitMethod;
     // }
     pub fn copy_from(self: &Gc<Self>, src: Option<Gc<tk2dSpriteSheetSource>>) {
-        todo_port!("tk2dSpriteSheetSource.CopyFrom")
+        let src = src.expect("NullReferenceException: src");
+        let s = self.m();
+        s.texture = src.texture.clone();
+        s.tiles_x = src.tiles_x;
+        s.tiles_y = src.tiles_y;
+        s.num_tiles = src.num_tiles;
+        s.anchor = src.anchor;
+        s.pad = src.pad;
+        s.scale = src.scale;
+        s.collider_type = src.collider_type;
+        s.version = src.version;
+        s.active = src.active;
+        s.tile_width = src.tile_width;
+        s.tile_height = src.tile_height;
+        s.tile_spacing_x = src.tile_spacing_x;
+        s.tile_spacing_y = src.tile_spacing_y;
+        s.tile_margin_x = src.tile_margin_x;
+        s.tile_margin_y = src.tile_margin_y;
+        s.split_method = src.split_method;
     }
 
     // public bool CompareTo(tk2dSpriteSheetSource src)
@@ -160,12 +178,64 @@ impl tk2dSpriteSheetSource {
     //     return true;
     // }
     pub fn compare_to(self: &Gc<Self>, src: Option<Gc<tk2dSpriteSheetSource>>) -> bool {
-        todo_port!("tk2dSpriteSheetSource.CompareTo")
+        let src = src.expect("NullReferenceException: src");
+        if self.texture != src.texture {
+            return false;
+        }
+        if self.tiles_x != src.tiles_x {
+            return false;
+        }
+        if self.tiles_y != src.tiles_y {
+            return false;
+        }
+        if self.num_tiles != src.num_tiles {
+            return false;
+        }
+        if self.anchor != src.anchor {
+            return false;
+        }
+        if self.pad != src.pad {
+            return false;
+        }
+        if !crate::btb2::compat_q19::v3_eq(self.scale, src.scale) {
+            return false;
+        }
+        if self.collider_type != src.collider_type {
+            return false;
+        }
+        if self.version != src.version {
+            return false;
+        }
+        if self.active != src.active {
+            return false;
+        }
+        if self.tile_width != src.tile_width {
+            return false;
+        }
+        if self.tile_height != src.tile_height {
+            return false;
+        }
+        if self.tile_spacing_x != src.tile_spacing_x {
+            return false;
+        }
+        if self.tile_spacing_y != src.tile_spacing_y {
+            return false;
+        }
+        if self.tile_margin_x != src.tile_margin_x {
+            return false;
+        }
+        if self.tile_margin_y != src.tile_margin_y {
+            return false;
+        }
+        if self.split_method != src.split_method {
+            return false;
+        }
+        true
     }
 
     // => (!(texture != null)) ? "New Sprite Sheet" : texture.name
     pub fn name(self: &Gc<Self>) -> String {
-        todo_port!("tk2dSpriteSheetSource.Name.get")
+        if !self.texture.is_some() { "New Sprite Sheet".to_string() } else { self.texture.as_ref().unwrap().name.clone() }
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

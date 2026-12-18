@@ -114,7 +114,9 @@ impl tk2dUIItem {
     //     }
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dUIItem.Awake")
+        if self.is_child_of_another_ui_item {
+            self.update_parent();
+        }
     }
 
     // private void Start()
@@ -129,7 +131,13 @@ impl tk2dUIItem {
     //     }
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dUIItem.Start")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        if !crate::btb2::compat_q20::alive(&tk2dUIManager::instance()) {
+            crate::btb2::compat_q20::log_error("Unable to find tk2dUIManager. Please create a tk2dUIManager in the scene before proceeding.");
+        }
+        if self.is_child_of_another_ui_item && !crate::btb2::compat_q20::alive(&self.parent_ui_item) {
+            self.update_parent();
+        }
     }
 
     // public void UpdateParent()
@@ -137,7 +145,7 @@ impl tk2dUIItem {
     //     parentUIItem = GetParentUIItem();
     // }
     pub fn update_parent(self: &Gc<Self>) {
-        todo_port!("tk2dUIItem.UpdateParent")
+        self.m().parent_ui_item = self.get_parent_ui_item();
     }
 
     // public void ManuallySetParent(tk2dUIItem newParentUIItem)
@@ -145,7 +153,7 @@ impl tk2dUIItem {
     //     parentUIItem = newParentUIItem;
     // }
     pub fn manually_set_parent(self: &Gc<Self>, new_parent_ui_item: Option<Gc<tk2dUIItem>>) {
-        todo_port!("tk2dUIItem.ManuallySetParent")
+        self.m().parent_ui_item = new_parent_ui_item;
     }
 
     // public void RemoveParent()
@@ -153,7 +161,7 @@ impl tk2dUIItem {
     //     parentUIItem = null;
     // }
     pub fn remove_parent(self: &Gc<Self>) {
-        todo_port!("tk2dUIItem.RemoveParent")
+        self.m().parent_ui_item = None;
     }
 
     // public bool Press(tk2dUITouch touch)
@@ -161,7 +169,7 @@ impl tk2dUIItem {
     //     return Press(touch, null);
     // }
     pub fn press(self: &Gc<Self>, touch: tk2dUITouch) -> bool {
-        todo_port!("tk2dUIItem.Press")
+        self.press_1(touch, None)
     }
 
     // public bool Press(tk2dUITouch touch, tk2dUIItem sentFromChild)
@@ -194,7 +202,24 @@ impl tk2dUIItem {
     //     return true;
     // }
     pub fn press_1(self: &Gc<Self>, touch: tk2dUITouch, sent_from_child: Option<Gc<tk2dUIItem>>) -> bool {
-        todo_port!("tk2dUIItem.Press")
+        use crate::btb2::compat_q20 as cq;
+        let s = self.m();
+        if s.is_pressed {
+            return false;
+        }
+        if !s.is_pressed {
+            s.touch = touch.clone();
+            if (s.register_press_from_children || !cq::alive(&sent_from_child)) && s.base.enabled {
+                s.is_pressed = true;
+                cq::fire0(&s.on_down);
+                cq::fire1(&s.on_down_ui_item, Some(self.clone()));
+                self.do_send_message(&s.send_message_on_down_method_name.clone());
+            }
+            if cq::alive(&s.parent_ui_item) {
+                s.parent_ui_item.clone().unwrap().press_1(touch, Some(self.clone()));
+            }
+        }
+        true
     }
 
     // public void UpdateTouch(tk2dUITouch touch)
@@ -206,7 +231,11 @@ impl tk2dUIItem {
     //     }
     // }
     pub fn update_touch(self: &Gc<Self>, touch: tk2dUITouch) {
-        todo_port!("tk2dUIItem.UpdateTouch")
+        let s = self.m();
+        s.touch = touch.clone();
+        if crate::btb2::compat_q20::alive(&s.parent_ui_item) {
+            s.parent_ui_item.clone().unwrap().update_touch(touch);
+        }
     }
 
     // private void DoSendMessage(string methodName)
@@ -217,7 +246,9 @@ impl tk2dUIItem {
     //     }
     // }
     pub fn do_send_message(self: &Gc<Self>, method_name: &str) {
-        todo_port!("tk2dUIItem.DoSendMessage")
+        if crate::btb2::compat_q20::go_alive(&self.send_message_target) && method_name.encode_utf16().count() > 0 {
+            crate::btb2::compat_q20::send_message_obj(self.send_message_target.as_ref().unwrap(), method_name, self.clone(), true);
+        }
     }
 
     // public void Release()
@@ -259,7 +290,23 @@ impl tk2dUIItem {
     //     }
     // }
     pub fn release(self: &Gc<Self>) {
-        todo_port!("tk2dUIItem.Release")
+        use crate::btb2::compat_q20 as cq;
+        let s = self.m();
+        if s.is_pressed {
+            s.is_pressed = false;
+            cq::fire0(&s.on_up);
+            cq::fire1(&s.on_up_ui_item, Some(self.clone()));
+            self.do_send_message(&s.send_message_on_up_method_name.clone());
+            cq::fire0(&s.on_click);
+            cq::fire1(&s.on_click_ui_item, Some(self.clone()));
+            self.do_send_message(&s.send_message_on_click_method_name.clone());
+        }
+        cq::fire0(&s.on_release);
+        cq::fire1(&s.on_release_ui_item, Some(self.clone()));
+        self.do_send_message(&s.send_message_on_release_method_name.clone());
+        if cq::alive(&s.parent_ui_item) {
+            s.parent_ui_item.clone().unwrap().release();
+        }
     }
 
     // public void CurrentOverUIItem(tk2dUIItem overUIItem)
@@ -285,7 +332,21 @@ impl tk2dUIItem {
     //     }
     // }
     pub fn current_over_ui_item(self: &Gc<Self>, over_ui_item: Option<Gc<tk2dUIItem>>) {
-        todo_port!("tk2dUIItem.CurrentOverUIItem")
+        use crate::btb2::compat_q20 as cq;
+        if !(!cq::same(&over_ui_item, &Some(self.clone()))) {
+            return;
+        }
+        let s = self.m();
+        if s.is_pressed {
+            if !self.check_is_ui_item_child_of_me(over_ui_item.clone()) {
+                self.exit();
+                if cq::alive(&s.parent_ui_item) {
+                    s.parent_ui_item.clone().unwrap().current_over_ui_item(over_ui_item);
+                }
+            }
+        } else if cq::alive(&s.parent_ui_item) {
+            s.parent_ui_item.clone().unwrap().current_over_ui_item(over_ui_item);
+        }
     }
 
     // public bool CheckIsUIItemChildOfMe(tk2dUIItem uiItem)
@@ -308,7 +369,20 @@ impl tk2dUIItem {
     //     return result;
     // }
     pub fn check_is_ui_item_child_of_me(self: &Gc<Self>, ui_item: Option<Gc<tk2dUIItem>>) -> bool {
-        todo_port!("tk2dUIItem.CheckIsUIItemChildOfMe")
+        use crate::btb2::compat_q20 as cq;
+        let mut tk2d_ui_item2: Option<Gc<tk2dUIItem>> = None;
+        let mut result = false;
+        if cq::alive(&ui_item) {
+            tk2d_ui_item2 = ui_item.as_ref().unwrap().parent_ui_item.clone();
+        }
+        while cq::alive(&tk2d_ui_item2) {
+            if cq::same(&tk2d_ui_item2, &Some(self.clone())) {
+                result = true;
+                break;
+            }
+            tk2d_ui_item2 = tk2d_ui_item2.as_ref().unwrap().parent_ui_item.clone();
+        }
+        result
     }
 
     // public void Exit()
@@ -328,7 +402,14 @@ impl tk2dUIItem {
     //     }
     // }
     pub fn exit(self: &Gc<Self>) {
-        todo_port!("tk2dUIItem.Exit")
+        use crate::btb2::compat_q20 as cq;
+        let s = self.m();
+        if s.is_pressed {
+            s.is_pressed = false;
+            cq::fire0(&s.on_up);
+            cq::fire1(&s.on_up_ui_item, Some(self.clone()));
+            self.do_send_message(&s.send_message_on_up_method_name.clone());
+        }
     }
 
     // public bool HoverOver(tk2dUIItem prevHover)
@@ -362,7 +443,25 @@ impl tk2dUIItem {
     //     return tk2dUIItem2.HoverOver(prevHover) || flag;
     // }
     pub fn hover_over(self: &Gc<Self>, prev_hover: Option<Gc<tk2dUIItem>>) -> bool {
-        todo_port!("tk2dUIItem.HoverOver")
+        use crate::btb2::compat_q20 as cq;
+        let s = self.m();
+        let mut flag = false;
+        let mut tk2d_ui_item2: Option<Gc<tk2dUIItem>> = None;
+        if !s.is_hover_over {
+            cq::fire0(&s.on_hover_over);
+            cq::fire1(&s.on_hover_over_ui_item, Some(self.clone()));
+            s.is_hover_over = true;
+        }
+        if cq::same(&prev_hover, &Some(self.clone())) {
+            flag = true;
+        }
+        if cq::alive(&s.parent_ui_item) && s.parent_ui_item.as_ref().unwrap().is_hover_enabled {
+            tk2d_ui_item2 = s.parent_ui_item.clone();
+        }
+        if !cq::alive(&tk2d_ui_item2) {
+            return flag;
+        }
+        tk2d_ui_item2.unwrap().hover_over(prev_hover) || flag
     }
 
     // public void HoverOut(tk2dUIItem currHoverButton)
@@ -392,7 +491,21 @@ impl tk2dUIItem {
     //     }
     // }
     pub fn hover_out(self: &Gc<Self>, curr_hover_button: Option<Gc<tk2dUIItem>>) {
-        todo_port!("tk2dUIItem.HoverOut")
+        use crate::btb2::compat_q20 as cq;
+        let s = self.m();
+        if s.is_hover_over {
+            cq::fire0(&s.on_hover_out);
+            cq::fire1(&s.on_hover_out_ui_item, Some(self.clone()));
+            s.is_hover_over = false;
+        }
+        if cq::alive(&s.parent_ui_item) && s.parent_ui_item.as_ref().unwrap().is_hover_enabled {
+            let p = s.parent_ui_item.clone().unwrap();
+            if !cq::alive(&curr_hover_button) {
+                p.hover_out(curr_hover_button);
+            } else if !p.check_is_ui_item_child_of_me(curr_hover_button.clone()) && !cq::same(&curr_hover_button, &s.parent_ui_item) {
+                p.hover_out(curr_hover_button);
+            }
+        }
     }
 
     // private tk2dUIItem GetParentUIItem()
@@ -410,7 +523,15 @@ impl tk2dUIItem {
     //     return null;
     // }
     pub fn get_parent_ui_item(self: &Gc<Self>) -> Option<Gc<tk2dUIItem>> {
-        todo_port!("tk2dUIItem.GetParentUIItem")
+        let mut parent = self.base.transform().parent();
+        while crate::btb2::compat_q20::tr_alive(&parent) {
+            let component = parent.as_ref().unwrap().game_object().get_component::<tk2dUIItem>();
+            if crate::btb2::compat_q20::alive(&component) {
+                return component;
+            }
+            parent = parent.as_ref().unwrap().parent();
+        }
+        None
     }
 
     // public void SimulateClick()
@@ -453,7 +574,20 @@ impl tk2dUIItem {
     //     DoSendMessage(SendMessageOnReleaseMethodName);
     // }
     pub fn simulate_click(self: &Gc<Self>) {
-        todo_port!("tk2dUIItem.SimulateClick")
+        use crate::btb2::compat_q20 as cq;
+        let s = self.m();
+        cq::fire0(&s.on_down);
+        cq::fire1(&s.on_down_ui_item, Some(self.clone()));
+        self.do_send_message(&s.send_message_on_down_method_name.clone());
+        cq::fire0(&s.on_up);
+        cq::fire1(&s.on_up_ui_item, Some(self.clone()));
+        self.do_send_message(&s.send_message_on_up_method_name.clone());
+        cq::fire0(&s.on_click);
+        cq::fire1(&s.on_click_ui_item, Some(self.clone()));
+        self.do_send_message(&s.send_message_on_click_method_name.clone());
+        cq::fire0(&s.on_release);
+        cq::fire1(&s.on_release_ui_item, Some(self.clone()));
+        self.do_send_message(&s.send_message_on_release_method_name.clone());
     }
 
     // public void InternalSetIsChildOfAnotherUIItem(bool state)
@@ -461,7 +595,7 @@ impl tk2dUIItem {
     //     isChildOfAnotherUIItem = state;
     // }
     pub fn internal_set_is_child_of_another_ui_item(self: &Gc<Self>, state: bool) {
-        todo_port!("tk2dUIItem.InternalSetIsChildOfAnotherUIItem")
+        self.m().is_child_of_another_ui_item = state;
     }
 
     // public bool InternalGetIsChildOfAnotherUIItem()
@@ -469,22 +603,22 @@ impl tk2dUIItem {
     //     return isChildOfAnotherUIItem;
     // }
     pub fn internal_get_is_child_of_another_ui_item(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dUIItem.InternalGetIsChildOfAnotherUIItem")
+        self.is_child_of_another_ui_item
     }
 
     // => isPressed
     pub fn is_pressed(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dUIItem.IsPressed.get")
+        self.is_pressed
     }
 
     // => touch
     pub fn touch(self: &Gc<Self>) -> tk2dUITouch {
-        todo_port!("tk2dUIItem.Touch.get")
+        self.touch.clone()
     }
 
     // => parentUIItem
     pub fn parent_ui_item(self: &Gc<Self>) -> Option<Gc<tk2dUIItem>> {
-        todo_port!("tk2dUIItem.ParentUIItem.get")
+        self.parent_ui_item.clone()
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

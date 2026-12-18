@@ -22,7 +22,8 @@ use std::collections::HashMap;
 
 const W: f32 = 1280.0;
 const H: f32 = 720.0;
-const PLAYABLE: [bool; 4] = [true, true, false, false];
+// BTB3 startable (user 2026-12-18); its port is still in progress.
+const PLAYABLE: [bool; 4] = [true, true, true, false];
 const PICK_TIME: f32 = 0.9;
 // The game list (left side): each game's logo centred at LIST_X, LOGO_H tall (at most LOGO_W wide).
 const LIST_X: f32 = 340.0;

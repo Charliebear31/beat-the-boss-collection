@@ -125,7 +125,61 @@ impl BuilderUtil {
     //     return result;
     // }
     pub fn init_data_store(tile_map: Option<Gc<tk2dTileMap>>) -> bool {
-        todo_port!("BuilderUtil.InitDataStore")
+        use crate::btb3::assembly_c_sharp_tk2d_runtime_tile_map::color_channel::ColorChannel;
+        let tile_map = tile_map.expect("NullReferenceException: tileMap");
+        let data = tile_map.data.clone().expect("NullReferenceException: tileMap.data");
+        let mut result = false;
+        let num_layers = data.num_layers();
+        // PORT: a null Layers array is an empty Vec here.
+        if tile_map.layers().len() == 0 {
+            let mut layers: Vec<Option<Gc<Layer>>> = vec![None; num_layers.max(0) as usize];
+            let data_layers = data.layers();
+            for i in 0..num_layers.max(0) as usize {
+                layers[i] = Some(Layer::new(data_layers[i].as_ref().expect("NullReferenceException: layerInfo").hash, tile_map.width, tile_map.height, tile_map.partition_size_x, tile_map.partition_size_y));
+            }
+            tile_map.set_layers(layers);
+            result = true;
+        } else {
+            let mut array: Vec<Option<Gc<Layer>>> = vec![None; num_layers.max(0) as usize];
+            let old = tile_map.layers();
+            let data_layers = data.layers();
+            for j in 0..num_layers.max(0) as usize {
+                let layer_info = data_layers[j].clone().expect("NullReferenceException: layerInfo");
+                let mut flag = false;
+                for k in 0..old.len() {
+                    if old[k].as_ref().expect("NullReferenceException: layer").hash == layer_info.hash {
+                        array[j] = old[k].clone();
+                        flag = true;
+                        break;
+                    }
+                }
+                if !flag {
+                    array[j] = Some(Layer::new(layer_info.hash, tile_map.width, tile_map.height, tile_map.partition_size_x, tile_map.partition_size_y));
+                }
+            }
+            let mut num = 0;
+            let array2 = array.clone();
+            for layer in array2.iter() {
+                if !layer.as_ref().expect("NullReferenceException: layer").is_empty() {
+                    num += 1;
+                }
+            }
+            let mut num2 = 0;
+            let layers = old.clone();
+            for layer2 in layers.iter() {
+                if !layer2.as_ref().expect("NullReferenceException: layer").is_empty() {
+                    num2 += 1;
+                }
+            }
+            if num != num2 {
+                result = true;
+            }
+            tile_map.set_layers(array);
+        }
+        if tile_map.color_channel().is_none() {
+            tile_map.set_color_channel(Some(ColorChannel::new(tile_map.width, tile_map.height, tile_map.partition_size_x, tile_map.partition_size_y)));
+        }
+        result
     }
 
     // private static GameObject GetExistingTilePrefabInstance(tk2dTileMap tileMap, int tileX, int tileY, int tileLayer)
@@ -142,7 +196,17 @@ impl BuilderUtil {
     //     return null;
     // }
     pub fn get_existing_tile_prefab_instance(tile_map: Option<Gc<tk2dTileMap>>, tile_x: i32, tile_y: i32, tile_layer: i32) -> Option<Gc<GameObject>> {
-        todo_port!("BuilderUtil.GetExistingTilePrefabInstance")
+        let tile_map = tile_map.expect("NullReferenceException: tileMap");
+        let tile_prefabs_list_count = tile_map.get_tile_prefabs_list_count();
+        for i in 0..tile_prefabs_list_count {
+            let (mut x, mut y, mut layer) = (0, 0, 0);
+            let mut instance: Option<Gc<GameObject>> = None;
+            tile_map.get_tile_prefabs_list_item(i, &mut x, &mut y, &mut layer, &mut instance);
+            if x == tile_x && y == tile_y && layer == tile_layer {
+                return instance;
+            }
+        }
+        None
     }
 
     // public static void SpawnPrefabsForChunk(tk2dTileMap tileMap, SpriteChunk chunk, int baseX, int baseY, int layer, int[] prefabCounts)
@@ -205,7 +269,59 @@ impl BuilderUtil {
     //     }
     // }
     pub fn spawn_prefabs_for_chunk(tile_map: Option<Gc<tk2dTileMap>>, chunk: Option<Gc<SpriteChunk>>, base_x: i32, base_y: i32, layer: i32, prefab_counts: &mut Vec<i32>) {
-        todo_port!("BuilderUtil.SpawnPrefabsForChunk")
+        let tile_map = tile_map.expect("NullReferenceException: tileMap");
+        let chunk = chunk.expect("NullReferenceException: chunk");
+        let data = tile_map.data.clone().expect("NullReferenceException: tileMap.data");
+        let sprite_ids = chunk.sprite_ids.clone();
+        let tile_prefabs = data.tile_prefabs.clone();
+        let tile_size = data.tile_size;
+        let transform = chunk.game_object.as_ref().expect("NullReferenceException: chunk.gameObject").transform.clone();
+        let mut x = 0.0f32;
+        let mut y = 0.0f32;
+        data.get_tile_offset(&mut x, &mut y);
+        for i in 0..tile_map.partition_size_y {
+            let num = ((base_y + i) & 1) as f32 * x;
+            for j in 0..tile_map.partition_size_x {
+                let tile_from_raw_tile = Self::get_tile_from_raw_tile(sprite_ids[(i * tile_map.partition_size_x + j) as usize]);
+                if tile_from_raw_tile < 0 || tile_from_raw_tile >= tile_prefabs.len() as i32 {
+                    continue;
+                }
+                let object = tile_prefabs[tile_from_raw_tile as usize].clone();
+                if !crate::btb2::compat_q21::go_alive(&object) {
+                    continue;
+                }
+                let object = object.unwrap();
+                prefab_counts[tile_from_raw_tile as usize] += 1;
+                let mut game_object = Self::get_existing_tile_prefab_instance(Some(tile_map.clone()), base_x + j, base_y + i, layer);
+                let flag = crate::btb2::compat_q21::go_alive(&game_object);
+                if !crate::btb2::compat_q21::go_alive(&game_object) {
+                    game_object = uc::instantiate_at(&object, Vec3::ZERO, crate::engine::Quat::IDENTITY, None);
+                }
+                if crate::btb2::compat_q21::go_alive(&game_object) {
+                    let game_object = game_object.unwrap();
+                    let game_object2 = Some(object.clone());
+                    let mut local_position = Vec3::new(tile_size.x * (j as f32 + num), tile_size.y * i as f32, 0.0);
+                    let mut flag2 = false;
+                    let tile_info_for_sprite = data.get_tile_info_for_sprite(tile_from_raw_tile);
+                    if let Some(tile_info_for_sprite) = tile_info_for_sprite {
+                        flag2 = tile_info_for_sprite.enable_prefab_offset;
+                    }
+                    if flag2 && crate::btb2::compat_q21::go_alive(&game_object2) {
+                        local_position += game_object2.as_ref().unwrap().transform.position();
+                    }
+                    if !flag {
+                        game_object.m().name = format!("{} {}", object.name, prefab_counts[tile_from_raw_tile as usize]);
+                    }
+                    crate::btb3::assembly_c_sharp::tk2d_util::tk2dUtil::set_transform_parent(Some(game_object.transform.clone()), Some(transform.clone()));
+                    game_object.transform.m().local_position = local_position;
+                    let st = Self::statics();
+                    st.m().tile_prefabs_x.push(base_x + j);
+                    st.m().tile_prefabs_y.push(base_y + i);
+                    st.m().tile_prefabs_layer.push(layer);
+                    st.m().tile_prefabs_instance.push(Some(game_object.clone()));
+                }
+            }
+        }
     }
 
     // public static void SpawnPrefabs(tk2dTileMap tileMap, bool forceBuild)
@@ -241,7 +357,36 @@ impl BuilderUtil {
     //     tileMap.SetTilePrefabsList(TilePrefabsX, TilePrefabsY, TilePrefabsLayer, TilePrefabsInstance);
     // }
     pub fn spawn_prefabs(tile_map: Option<Gc<tk2dTileMap>>, force_build: bool) {
-        todo_port!("BuilderUtil.SpawnPrefabs")
+        let tile_map = tile_map.expect("NullReferenceException: tileMap");
+        let data = tile_map.data.clone().expect("NullReferenceException: tileMap.data");
+        Self::set_tile_prefabs_x(Vec::new());
+        Self::set_tile_prefabs_y(Vec::new());
+        Self::set_tile_prefabs_layer(Vec::new());
+        Self::set_tile_prefabs_instance(Vec::new());
+        let mut prefab_counts = vec![0i32; data.tile_prefabs.len()];
+        let layers = tile_map.layers();
+        let data_layers = data.layers();
+        let num = layers.len();
+        for i in 0..num {
+            let layer = layers[i].clone().expect("NullReferenceException: layer");
+            let layer_info = data_layers[i].clone().expect("NullReferenceException: layerInfo");
+            if layer.is_empty() || layer_info.skip_mesh_generation {
+                continue;
+            }
+            for j in 0..layer.num_rows {
+                let base_y = j * layer.div_y;
+                for k in 0..layer.num_columns {
+                    let base_x = k * layer.div_x;
+                    let chunk = layer.get_chunk(k, j).expect("NullReferenceException: chunk");
+                    if !chunk.is_empty() && (force_build || chunk.dirty()) {
+                        Self::spawn_prefabs_for_chunk(Some(tile_map.clone()), Some(chunk), base_x, base_y, i as i32, &mut prefab_counts);
+                    }
+                }
+            }
+        }
+        let st = Self::statics();
+        let (mut xs, mut ys, mut ls, mut ins) = (st.tile_prefabs_x.clone(), st.tile_prefabs_y.clone(), st.tile_prefabs_layer.clone(), st.tile_prefabs_instance.clone());
+        tile_map.set_tile_prefabs_list(&mut xs, &mut ys, &mut ls, &mut ins);
     }
 
     // public static void HideTileMapPrefabs(tk2dTileMap tileMap)
@@ -328,7 +473,9 @@ impl BuilderUtil {
     //     return new Vector3(tileMap.data.tileSize.x * (float)x, tileMap.data.tileSize.y * (float)y, 0f);
     // }
     pub fn get_tile_position(tile_map: Option<Gc<tk2dTileMap>>, x: i32, y: i32) -> Vec3 {
-        todo_port!("BuilderUtil.GetTilePosition")
+        let tile_map = tile_map.expect("NullReferenceException: tileMap");
+        let data = tile_map.data.clone().expect("NullReferenceException: tileMap.data");
+        Vec3::new(data.tile_size.x * x as f32, data.tile_size.y * y as f32, 0.0)
     }
 
     // public static void CreateRenderData(tk2dTileMap tileMap, bool editMode, Dictionary<Layer, bool> layersActive)
@@ -416,7 +563,92 @@ impl BuilderUtil {
     //     }
     // }
     pub fn create_render_data(tile_map: Option<Gc<tk2dTileMap>>, edit_mode: bool, layers_active: &mut uc::Dictionary<Option<Gc<Layer>>, bool>) {
-        todo_port!("BuilderUtil.CreateRenderData")
+        use crate::btb3::assembly_c_sharp::tk2d_util::tk2dUtil;
+        let tile_map = tile_map.expect("NullReferenceException: tileMap");
+        let data = tile_map.data.clone().expect("NullReferenceException: tileMap.data");
+        let tm_go = tile_map.base.game_object();
+        if !crate::btb2::compat_q21::go_alive(&tile_map.render_data) {
+            tile_map.m().render_data = tk2dUtil::create_game_object(&format!("{} Render Data", tm_go.name));
+        }
+        let render_data = tile_map.render_data.clone().unwrap();
+        render_data.transform.m().set_position(tm_go.transform.position());
+        let mut num = 0.0f32;
+        let mut num2 = 0usize;
+        let data_layers = data.layers();
+        let layers = tile_map.layers();
+        for layer_opt in layers.iter() {
+            let layer = layer_opt.clone().expect("NullReferenceException: layer");
+            let li = data_layers[num2].clone().expect("NullReferenceException: layerInfo");
+            let z = li.z;
+            if num2 != 0 {
+                num -= z;
+            }
+            if layer.is_empty() && crate::btb2::compat_q21::go_alive(&layer.game_object) {
+                // tk2dUtil.DestroyImmediate(layer.gameObject)
+                crate::btb2::compat_q21::destroy_go_immediate(layer.game_object.as_ref().unwrap());
+                layer.m().game_object = None;
+            } else if !layer.is_empty() && !crate::btb2::compat_q21::go_alive(&layer.game_object) {
+                let go = tk2dUtil::create_game_object("").expect("NullReferenceException: gameObject");
+                layer.m().game_object = Some(go.clone());
+                crate::btb2::compat_q21::set_parent(&go.transform, Some(&render_data.transform));
+            }
+            let unity_layer = li.unity_layer;
+            if crate::btb2::compat_q21::go_alive(&layer.game_object) {
+                let lgo = layer.game_object.clone().unwrap();
+                if !edit_mode && layers_active.contains_key(layer_opt) && lgo.active_self != *layers_active.get(layer_opt).unwrap() {
+                    crate::engine::scene::set_active(&lgo, *layers_active.get(layer_opt).unwrap());
+                }
+                lgo.m().name = li.name.clone();
+                let t = lgo.transform.m();
+                t.local_position = Vec3::new(0.0, 0.0, if !data.layers_fixed_z { num } else { 0.0 - z });
+                t.local_rotation = crate::engine::Quat::IDENTITY;
+                t.local_scale = Vec3::ONE;
+                lgo.m().layer = unity_layer;
+            }
+            let (mut x, mut x2, mut dx, mut y, mut y2, mut dy) = (0, 0, 0, 0, 0, 0);
+            Self::get_loop_order(data.sort_method, layer.num_columns, layer.num_rows, &mut x, &mut x2, &mut dx, &mut y, &mut y2, &mut dy);
+            let mut num3 = 0.0f32;
+            let mut j = y;
+            while j != y2 {
+                let mut k = x;
+                while k != x2 {
+                    let chunk = layer.get_chunk(k, j).expect("NullReferenceException: chunk");
+                    let mut flag = layer.is_empty() || chunk.is_empty();
+                    if edit_mode {
+                        flag = false;
+                    }
+                    if flag && chunk.has_game_data() {
+                        chunk.destroy_game_data(Some(tile_map.clone()));
+                    } else if !flag && !crate::btb2::compat_q21::go_alive(&chunk.game_object) {
+                        let name = format!("Chunk {} {}", j, k);
+                        let game_object = tk2dUtil::create_game_object(&name).expect("NullReferenceException: gameObject");
+                        chunk.m().game_object = Some(game_object.clone());
+                        crate::btb2::compat_q21::set_parent(&game_object.transform, Some(&layer.game_object.as_ref().expect("NullReferenceException: layer.gameObject").transform));
+                        let mesh_filter = tk2dUtil::add_component::<crate::engine::builtin::MeshFilter>(Some(game_object.clone())).expect("NullReferenceException: MeshFilter");
+                        tk2dUtil::add_component::<crate::engine::render::MeshRenderer>(Some(game_object.clone()));
+                        chunk.m().mesh = tk2dUtil::create_mesh();
+                        mesh_filter.set_shared_mesh(chunk.mesh.clone());
+                    }
+                    if crate::btb2::compat_q21::go_alive(&chunk.game_object) {
+                        let cgo = chunk.game_object.clone().unwrap();
+                        let mut tile_position = Self::get_tile_position(Some(tile_map.clone()), k * tile_map.partition_size_x, j * tile_map.partition_size_y);
+                        tile_position.z += num3;
+                        let t = cgo.transform.m();
+                        t.local_position = tile_position;
+                        t.local_rotation = crate::engine::Quat::IDENTITY;
+                        t.local_scale = Vec3::ONE;
+                        cgo.m().layer = unity_layer;
+                        if edit_mode {
+                            chunk.destroy_collider_data(Some(tile_map.clone()));
+                        }
+                    }
+                    num3 -= 1E-06;
+                    k += dx;
+                }
+                j += dy;
+            }
+            num2 += 1;
+        }
     }
 
     // public static void GetLoopOrder(tk2dTileMapData.SortMethod sortMethod, int w, int h, out int x0, out int x1, out int dx, out int y0, out int y1, out int dy)
@@ -461,7 +693,32 @@ impl BuilderUtil {
     //     }
     // }
     pub fn get_loop_order(sort_method: tk2dTileMapData_SortMethod, w: i32, h: i32, x0: &mut i32, x1: &mut i32, dx: &mut i32, y0: &mut i32, y1: &mut i32, dy: &mut i32) {
-        todo_port!("BuilderUtil.GetLoopOrder")
+        let mut sm = sort_method;
+        loop {
+            match sm {
+                tk2dTileMapData_SortMethod::BottomLeft => {
+                    *x0 = 0; *x1 = w; *dx = 1; *y0 = 0; *y1 = h; *dy = 1;
+                    return;
+                }
+                tk2dTileMapData_SortMethod::BottomRight => {
+                    *x0 = w - 1; *x1 = -1; *dx = -1; *y0 = 0; *y1 = h; *dy = 1;
+                    return;
+                }
+                tk2dTileMapData_SortMethod::TopLeft => {
+                    *x0 = 0; *x1 = w; *dx = 1; *y0 = h - 1; *y1 = -1; *dy = -1;
+                    return;
+                }
+                tk2dTileMapData_SortMethod::TopRight => {
+                    *x0 = w - 1; *x1 = -1; *dx = -1; *y0 = h - 1; *y1 = -1; *dy = -1;
+                    return;
+                }
+                #[allow(unreachable_patterns)]
+                _ => {
+                    crate::btb2::compat_q21::log_error("Unhandled sort method");
+                    sm = tk2dTileMapData_SortMethod::BottomLeft;
+                }
+            }
+        }
     }
 
     // public static int GetTileFromRawTile(int rawTile)
@@ -473,7 +730,10 @@ impl BuilderUtil {
     //     return rawTile & 0xFFFFFF;
     // }
     pub fn get_tile_from_raw_tile(raw_tile: i32) -> i32 {
-        todo_port!("BuilderUtil.GetTileFromRawTile")
+        if raw_tile == -1 {
+            return -1;
+        }
+        raw_tile & 0xFFFFFF
     }
 
     // public static bool IsRawTileFlagSet(int rawTile, tk2dTileFlags flag)
@@ -485,7 +745,10 @@ impl BuilderUtil {
     //     return ((uint)rawTile & (uint)flag) != 0;
     // }
     pub fn is_raw_tile_flag_set(raw_tile: i32, flag: tk2dTileFlags) -> bool {
-        todo_port!("BuilderUtil.IsRawTileFlagSet")
+        if raw_tile == -1 {
+            return false;
+        }
+        ((raw_tile as u32) & (flag.0 as u32)) != 0
     }
 
     // public static void SetRawTileFlag(ref int rawTile, tk2dTileFlags flag, bool setValue)
@@ -496,7 +759,9 @@ impl BuilderUtil {
     //     }
     // }
     pub fn set_raw_tile_flag(raw_tile: &mut i32, flag: tk2dTileFlags, set_value: bool) {
-        todo_port!("BuilderUtil.SetRawTileFlag")
+        if *raw_tile != -1 {
+            *raw_tile = if !set_value { *raw_tile & !flag.0 } else { *raw_tile | flag.0 };
+        }
     }
 
     // public static void InvertRawTileFlag(ref int rawTile, tk2dTileFlags flag)
@@ -508,7 +773,10 @@ impl BuilderUtil {
     //     }
     // }
     pub fn invert_raw_tile_flag(raw_tile: &mut i32, flag: tk2dTileFlags) {
-        todo_port!("BuilderUtil.InvertRawTileFlag")
+        if *raw_tile != -1 {
+            let flag2 = ((*raw_tile as u32) & (flag.0 as u32)) == 0;
+            *raw_tile = if !flag2 { *raw_tile & !flag.0 } else { *raw_tile | flag.0 };
+        }
     }
 
     // public static Vector3 ApplySpriteVertexTileFlags(tk2dTileMap tileMap, tk2dSpriteDefinition spriteDef, Vector3 pos, bool flipH, bool flipV, bool rot90)
@@ -536,7 +804,28 @@ impl BuilderUtil {
     //     return pos;
     // }
     pub fn apply_sprite_vertex_tile_flags(tile_map: Option<Gc<tk2dTileMap>>, sprite_def: Option<Gc<tk2dSpriteDefinition>>, pos: Vec3, flip_h: bool, flip_v: bool, rot90: bool) -> Vec3 {
-        todo_port!("BuilderUtil.ApplySpriteVertexTileFlags")
+        let tile_map = tile_map.expect("NullReferenceException: tileMap");
+        let data = tile_map.data.clone().expect("NullReferenceException: tileMap.data");
+        let _ = sprite_def;
+        let mut pos = pos;
+        let num = data.tile_origin.x + 0.5 * data.tile_size.x;
+        let num2 = data.tile_origin.y + 0.5 * data.tile_size.y;
+        let mut num3 = pos.x - num;
+        let mut num4 = pos.y - num2;
+        if rot90 {
+            let num5 = num3;
+            num3 = num4;
+            num4 = 0.0 - num5;
+        }
+        if flip_h {
+            num3 *= -1.0;
+        }
+        if flip_v {
+            num4 *= -1.0;
+        }
+        pos.x = num + num3;
+        pos.y = num2 + num4;
+        pos
     }
 
     // public static Vector2 ApplySpriteVertexTileFlags(tk2dTileMap tileMap, tk2dSpriteDefinition spriteDef, Vector2 pos, bool flipH, bool flipV, bool rot90)
@@ -564,7 +853,28 @@ impl BuilderUtil {
     //     return pos;
     // }
     pub fn apply_sprite_vertex_tile_flags_1(tile_map: Option<Gc<tk2dTileMap>>, sprite_def: Option<Gc<tk2dSpriteDefinition>>, pos: Vec2, flip_h: bool, flip_v: bool, rot90: bool) -> Vec2 {
-        todo_port!("BuilderUtil.ApplySpriteVertexTileFlags")
+        let tile_map = tile_map.expect("NullReferenceException: tileMap");
+        let data = tile_map.data.clone().expect("NullReferenceException: tileMap.data");
+        let _ = sprite_def;
+        let mut pos = pos;
+        let num = data.tile_origin.x + 0.5 * data.tile_size.x;
+        let num2 = data.tile_origin.y + 0.5 * data.tile_size.y;
+        let mut num3 = pos.x - num;
+        let mut num4 = pos.y - num2;
+        if rot90 {
+            let num5 = num3;
+            num3 = num4;
+            num4 = 0.0 - num5;
+        }
+        if flip_h {
+            num3 *= -1.0;
+        }
+        if flip_v {
+            num4 *= -1.0;
+        }
+        pos.x = num + num3;
+        pos.y = num2 + num4;
+        pos
     }
 }
 

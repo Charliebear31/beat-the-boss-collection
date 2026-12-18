@@ -141,7 +141,7 @@ impl TestButtonsScript {
     // {
     // }
     pub fn update(self: &Gc<Self>) {
-        todo_port!("TestButtonsScript.Update")
+        let _ = self;
     }
 
     // private void SetUpButtons()

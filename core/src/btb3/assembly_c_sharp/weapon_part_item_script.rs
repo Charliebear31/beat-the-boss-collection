@@ -15,6 +15,14 @@ use crate::engine::audio::AudioClip;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q4 as q;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_EASING_TYPE;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::hud::HUD;
+use crate::btb3::assembly_c_sharp::tk2d_base_sprite::{tk2dBaseSprite, tk2dBaseSpriteVirtual};
+use crate::engine::{coroutine, Vec3};
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== WeaponPartItemScript
 /// C# MonoBehaviour `WeaponPartItemScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\WeaponPartItemScript.cs:4).

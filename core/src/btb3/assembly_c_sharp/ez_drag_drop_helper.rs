@@ -11,6 +11,12 @@ use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO;
 use crate::engine::Gc;
 use crate::engine::Vec3;
 use crate::engine::scene::GameObject;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::ez_drag_drop_event::EZDragDropEvent;
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_INPUT_EVENT;
+use crate::btb3::assembly_c_sharp::ui_manager::UIManager;
+use crate::btb3::assembly_c_sharp::animate_position::AnimatePosition;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_MODE;
 
 // ==================================================================== EZDragDropHelper
 /// C# class `EZDragDropHelper` (Assembly-CSharp\EZDragDropHelper.cs:4).
@@ -75,7 +81,7 @@ impl EZDragDropHelper {
     //     dragDrop_InternalDel = del;
     // }
     pub fn set_drag_drop_internal_delegate(self: &Gc<Self>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("EZDragDropHelper.SetDragDropInternalDelegate")
+        self.m().drag_drop_internal_del = del;
     }
 
     // public void AddDragDropInternalDelegate(DragDrop_InternalDelegate del)
@@ -99,7 +105,7 @@ impl EZDragDropHelper {
     //     return dragDrop_InternalDel;
     // }
     pub fn get_drag_drop_internal_delegate(self: &Gc<Self>) -> EZDragDropHelper_DragDrop_InternalDelegate {
-        todo_port!("EZDragDropHelper.GetDragDropInternalDelegate")
+        self.m().drag_drop_internal_del.clone()
     }
 
     // public void CancelFinished()
@@ -107,7 +113,7 @@ impl EZDragDropHelper {
     //     isCanceling = false;
     // }
     pub fn cancel_finished(self: &Gc<Self>) {
-        todo_port!("EZDragDropHelper.CancelFinished")
+        self.m().is_canceling = false;
     }
 
     // public void SetDragPosUpdater(UpdateDragPositionDelegate del)
@@ -115,7 +121,7 @@ impl EZDragDropHelper {
     //     dragPosUpdateDel = del;
     // }
     pub fn set_drag_pos_updater(self: &Gc<Self>, del: EZDragDropHelper_UpdateDragPositionDelegate) {
-        todo_port!("EZDragDropHelper.SetDragPosUpdater")
+        self.m().drag_pos_update_del = del;
     }
 
     // public void DragUpdatePosition(POINTER_INFO ptr)
@@ -126,7 +132,9 @@ impl EZDragDropHelper {
     //     }
     // }
     pub fn drag_update_position(self: &Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("EZDragDropHelper.DragUpdatePosition")
+        if let Some(d) = self.m().drag_pos_update_del.clone() {
+            d(ptr);
+        }
     }
 
     // public void DefaultDragUpdatePosition(POINTER_INFO ptr)
@@ -162,7 +170,25 @@ impl EZDragDropHelper {
     //     }
     // }
     pub fn cancel_drag(self: &Gc<Self>) {
-        todo_port!("EZDragDropHelper.CancelDrag")
+        if self.m().is_dragging {
+            let parms = EZDragDropParams::new(EZDragDropEvent::Cancelled, self.m().host.clone(), Default::default());
+            self.on_ez_drag_drop_internal(parms);
+            let s = self.m();
+            s.drop_target = None;
+            s.drop_handled = false;
+            s.is_dragging = false;
+            s.is_canceling = true;
+            if s.use_default_cancel_drag_anim {
+                self.do_default_cancel_drag();
+            }
+            let mut ptr: POINTER_INFO = Default::default();
+            ptr.evt = POINTER_INFO_INPUT_EVENT::RELEASE_OFF;
+            let host = self.m().host.clone().expect("NullReferenceException");
+            host.clone().on_input(ptr);
+            if UIManager::exists() {
+                UIManager::instance().expect("NullReferenceException").detarget(Some(host));
+            }
+        }
     }
 
     // public void DoDefaultCancelDrag()
@@ -170,7 +196,13 @@ impl EZDragDropHelper {
     //     AnimatePosition.Do(host.gameObject, EZAnimation.ANIM_MODE.To, dragOriginOffset, EZAnimation.GetInterpolator(host.CancelDragEasing), host.CancelDragDuration, 0f, null, FinishCancelDrag);
     // }
     pub fn do_default_cancel_drag(self: &Gc<Self>) {
-        todo_port!("EZDragDropHelper.DoDefaultCancelDrag")
+        let s = self.m();
+        let host = s.host.clone().expect("NullReferenceException");
+        let w = self.downgrade();
+        let finish: crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_CompletionDelegate = Some(std::rc::Rc::new(move |anim| {
+            if let Some(t) = w.upgrade() { t.finish_cancel_drag(anim) }
+        }));
+        AnimatePosition::do__1(host.clone().game_object(), EZAnimation_ANIM_MODE::To, s.drag_origin_offset, EZAnimation::get_interpolator(host.clone().cancel_drag_easing()), host.clone().cancel_drag_duration(), 0.0, None, finish);
     }
 
     // protected void FinishCancelDrag(EZAnimation anim)
@@ -183,7 +215,12 @@ impl EZDragDropHelper {
     //     }
     // }
     pub fn finish_cancel_drag(self: &Gc<Self>, anim: Option<Gc<dyn EZAnimationVirtual>>) {
-        todo_port!("EZDragDropHelper.FinishCancelDrag")
+        let s = self.m();
+        if let Some(host) = s.host.clone() {
+            host.clone().transform().expect("NullReferenceException").m().local_position = s.drag_origin;
+            s.is_canceling = false;
+            self.on_ez_drag_drop_internal(EZDragDropParams::new(EZDragDropEvent::CancelDone, Some(host), Default::default()));
+        }
     }
 
     // public void OnEZDragDrop_Internal(EZDragDropParams parms)
@@ -257,12 +294,12 @@ impl EZDragDropHelper {
     //     dragDropDelegate = del;
     // }
     pub fn set_drag_drop_delegate(self: &Gc<Self>, del: EZDragDropDelegate) {
-        todo_port!("EZDragDropHelper.SetDragDropDelegate")
+        self.m().drag_drop_delegate = del;
     }
 
     // => dragPlane
     pub fn drag_plane(self: &Gc<Self>) -> uc::Plane {
-        todo_port!("EZDragDropHelper.DragPlane.get")
+        self.m().drag_plane
     }
 
     // get
@@ -270,7 +307,7 @@ impl EZDragDropHelper {
     //     return useDefaultCancelDragAnim;
     // }
     pub fn use_default_cancel_drag_anim(self: &Gc<Self>) -> bool {
-        todo_port!("EZDragDropHelper.UseDefaultCancelDragAnim.get")
+        self.m().use_default_cancel_drag_anim
     }
 
     // set
@@ -278,7 +315,7 @@ impl EZDragDropHelper {
     //     useDefaultCancelDragAnim = value;
     // }
     pub fn set_use_default_cancel_drag_anim(self: &Gc<Self>, value: bool) {
-        todo_port!("EZDragDropHelper.UseDefaultCancelDragAnim.set")
+        self.m().use_default_cancel_drag_anim = value;
     }
 
     // get
@@ -286,7 +323,7 @@ impl EZDragDropHelper {
     //     return isDragging;
     // }
     pub fn is_dragging(self: &Gc<Self>) -> bool {
-        todo_port!("EZDragDropHelper.IsDragging.get")
+        self.m().is_dragging
     }
 
     // set
@@ -298,12 +335,15 @@ impl EZDragDropHelper {
     //     isDragging = value;
     // }
     pub fn set_is_dragging(self: &Gc<Self>, value: bool) {
-        todo_port!("EZDragDropHelper.IsDragging.set")
+        if self.m().is_dragging && !value {
+            self.cancel_drag();
+        }
+        self.m().is_dragging = value;
     }
 
     // => isCanceling
     pub fn is_canceling(self: &Gc<Self>) -> bool {
-        todo_port!("EZDragDropHelper.IsCanceling.get")
+        self.m().is_canceling
     }
 
     // get
@@ -311,7 +351,7 @@ impl EZDragDropHelper {
     //     return dropTarget;
     // }
     pub fn drop_target(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("EZDragDropHelper.DropTarget.get")
+        self.m().drop_target.clone()
     }
 
     // set
@@ -330,7 +370,17 @@ impl EZDragDropHelper {
     //     }
     // }
     pub fn set_drop_target(self: &Gc<Self>, value: Option<Gc<GameObject>>) {
-        todo_port!("EZDragDropHelper.DropTarget.set")
+        let s = self.m();
+        let host_go = s.host.clone().expect("NullReferenceException").game_object();
+        if !(value == host_go) && s.drop_target != value {
+            if !crate::btb2::compat_q7::go_null(&s.drop_target) {
+                self.on_ez_drag_drop_internal(EZDragDropParams::new(EZDragDropEvent::DragExit, s.host.clone(), Default::default()));
+            }
+            self.m().drop_target = value.clone();
+            if !crate::btb2::compat_q7::go_null(&value) {
+                self.on_ez_drag_drop_internal(EZDragDropParams::new(EZDragDropEvent::DragEnter, self.m().host.clone(), Default::default()));
+            }
+        }
     }
 
     // get
@@ -338,7 +388,7 @@ impl EZDragDropHelper {
     //     return dropHandled;
     // }
     pub fn drop_handled(self: &Gc<Self>) -> bool {
-        todo_port!("EZDragDropHelper.DropHandled.get")
+        self.m().drop_handled
     }
 
     // set
@@ -346,7 +396,7 @@ impl EZDragDropHelper {
     //     dropHandled = value;
     // }
     pub fn set_drop_handled(self: &Gc<Self>, value: bool) {
-        todo_port!("EZDragDropHelper.DropHandled.set")
+        self.m().drop_handled = value;
     }
 }
 

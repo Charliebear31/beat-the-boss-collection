@@ -21,6 +21,8 @@ use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_TRIGGER;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q3 as cq;
 
 // ==================================================================== RPGWeaponScript
 /// C# MonoBehaviour `RPGWeaponScript : GrenadeWeaponScript` (Assembly-CSharp\RPGWeaponScript.cs:3).

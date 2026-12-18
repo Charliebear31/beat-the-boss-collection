@@ -16,6 +16,18 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q3 as cq;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::objective_id::ObjectiveID;
+use crate::btb3::assembly_c_sharp::objective_state::ObjectiveState;
+use crate::btb3::assembly_c_sharp::tk2d_base_sprite::tk2dBaseSprite;
+use crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSprite;
+use crate::btb3::assembly_c_sharp::weapon_id::WeaponID;
+use crate::engine::{coroutine, random, Vec3};
+use crate::engine::umath3;
+use crate::engine::scene::CompSlot;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== ShardsWeaponScript
 /// C# MonoBehaviour `ShardsWeaponScript : WeaponScript` (Assembly-CSharp\ShardsWeaponScript.cs:4).
@@ -79,7 +91,12 @@ impl ShardsWeaponScript {
     //     }
     // }
     pub fn set_color(self: &Gc<Self>, i_color: Vec4) {
-        todo_port!("ShardsWeaponScript.setColor")
+        let this = self;
+        let go = this.weapon_script().base.game_object();
+        let component = cq::get_dyn(&go, tk2dSprite::dyn_from_slot);
+        if component.is_some() {
+            tk2dBaseSprite::set_color(component.as_ref().unwrap(), i_color);
+        }
     }
 
     // private IEnumerator DestroyIfTooFarFromBoss()

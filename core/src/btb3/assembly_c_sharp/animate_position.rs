@@ -13,6 +13,9 @@ use crate::engine::Gc;
 use crate::engine::Vec3;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q6::p10 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
 
 // ==================================================================== AnimatePosition
 /// C# class `AnimatePosition : EZAnimation` (Assembly-CSharp\AnimatePosition.cs:3).
@@ -79,7 +82,10 @@ impl AnimatePosition {
     //     }
     // }
     pub fn start_1(self: &Gc<Self>, sub: Option<Gc<GameObject>>, mode: EZAnimation_ANIM_MODE, dest: Vec3, interp: EZAnimation_Interpolator, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("AnimatePosition.Start")
+        if !compat::go_null(&sub) {
+            let lp = sub.as_ref().unwrap().transform.local_position;
+            self.start_2(sub, mode, lp, dest, interp, dur, delay, start_del, del);
+        }
     }
 
     // public void Start(GameObject sub, ANIM_MODE mode, Vector3 begin, Vector3 dest, Interpolator interp, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -143,7 +149,7 @@ impl EZAnimationVirtual for AnimatePosition {
     //     return subject;
     // }
     fn get_subject(self: Gc<Self>) -> uc::Object {
-        todo_port!("AnimatePosition.GetSubject")
+        compat::as_object(&self.subject)
     }
 
     // public override void _end()
@@ -156,7 +162,13 @@ impl EZAnimationVirtual for AnimatePosition {
     //     base._end();
     // }
     fn _end(self: Gc<Self>) {
-        todo_port!("AnimatePosition._end")
+        let s = self.m();
+        if let Some(t) = compat::live_trans(&s.sub_trans) {
+            t.m().local_position = s.end;
+            compat::broadcast_message(&t, "OnEZTranslated");
+        }
+        // base._end() = _stop()
+        EZAnimation::_stop(&self);
     }
 
     // protected override void LoopReset()
@@ -168,7 +180,11 @@ impl EZAnimationVirtual for AnimatePosition {
     //     }
     // }
     fn loop_reset(self: Gc<Self>) {
-        todo_port!("AnimatePosition.LoopReset")
+        let s = self.m();
+        if EZAnimation::mode(&self) == EZAnimation_ANIM_MODE::By && !s.base_class.restart_on_repeat {
+            s.start = s.end;
+            s.end = s.start + s.delta;
+        }
     }
 
     // protected override void WaitDone()
@@ -198,7 +214,17 @@ impl EZAnimationVirtual for AnimatePosition {
     //     subTrans.BroadcastMessage("OnEZTranslated", SendMessageOptions.DontRequireReceiver);
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("AnimatePosition.DoAnim")
+        let s = self.m();
+        let Some(t) = compat::live_trans(&s.sub_trans) else {
+            EZAnimation::_stop(&self);
+            return;
+        };
+        let b = &s.base_class;
+        s.temp.x = compat::interp(&b.interpolator, b.time_elapsed, s.start.x, s.delta.x, b.interval);
+        s.temp.y = compat::interp(&b.interpolator, b.time_elapsed, s.start.y, s.delta.y, b.interval);
+        s.temp.z = compat::interp(&b.interpolator, b.time_elapsed, s.start.z, s.delta.z, b.interval);
+        t.m().local_position = s.temp;
+        compat::broadcast_message(&t, "OnEZTranslated");
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)

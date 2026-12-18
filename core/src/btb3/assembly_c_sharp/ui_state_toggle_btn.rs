@@ -62,6 +62,9 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
 use crate::engine::ui::Rect;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q11::p9 as compat;
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_POINTER_TYPE;
 
 // ==================================================================== UIStateToggleBtn
 /// C# MonoBehaviour `UIStateToggleBtn : AutoSpriteControlBase` (Assembly-CSharp\UIStateToggleBtn.cs:4).
@@ -124,7 +127,8 @@ impl UIStateToggleBtn {
     //     return curStateIndex;
     // }
     pub fn toggle_state(self: &Gc<Self>) -> i32 {
-        todo_port!("UIStateToggleBtn.ToggleState")
+        self.set_toggle_state_1(self.cur_state_index + 1);
+        self.cur_state_index
     }
 
     // public virtual void SetToggleState(int s, bool suppressTransition)
@@ -178,7 +182,7 @@ impl UIStateToggleBtn {
     //     SetToggleState(s, suppressTransition: false);
     // }
     pub fn set_toggle_state_1(self: &Gc<Self>, s: i32) {
-        todo_port!("UIStateToggleBtn.SetToggleState")
+        self.set_toggle_state(s, false);
     }
 
     // public virtual void SetToggleState(string stateName, bool suppressTransition)
@@ -193,7 +197,12 @@ impl UIStateToggleBtn {
     //     }
     // }
     pub fn set_toggle_state_2(self: &Gc<Self>, state_name: &str, suppress_transition: bool) {
-        todo_port!("UIStateToggleBtn.SetToggleState")
+        for i in 0..self.states.len() {
+            if self.states[i].as_ref().unwrap().name == state_name {
+                self.set_toggle_state(i as i32, suppress_transition);
+                break;
+            }
+        }
     }
 
     // public virtual void SetToggleState(string stateName)
@@ -201,7 +210,7 @@ impl UIStateToggleBtn {
     //     SetToggleState(stateName, suppressTransition: false);
     // }
     pub fn set_toggle_state_3(self: &Gc<Self>, state_name: &str) {
-        todo_port!("UIStateToggleBtn.SetToggleState")
+        self.set_toggle_state_2(state_name, false);
     }
 
     // protected void SetLayerState(int s)
@@ -225,7 +234,20 @@ impl UIStateToggleBtn {
     //     }
     // }
     pub fn set_layer_state(self: &Gc<Self>, s: i32) {
-        todo_port!("UIStateToggleBtn.SetLayerState")
+        if s == self.layer_state {
+            return;
+        }
+        self.m().layer_state = s;
+        let w = self.states.len() + 3;
+        for i in 0..self.layers.len() {
+            let layer = self.layers[i].clone().unwrap();
+            if self.state_indices[i * w + self.layer_state as usize] != -1 {
+                layer.clone().hide(false);
+                layer.set_state(self.state_indices[i * w + self.layer_state as usize]);
+            } else {
+                layer.hide(true);
+            }
+        }
     }
 
     // protected void DisableMe()
@@ -247,7 +269,21 @@ impl UIStateToggleBtn {
     //     prevTransition = transitions[states.Length - 1].list[0];
     // }
     pub fn disable_me(self: &Gc<Self>) {
-        todo_port!("UIStateToggleBtn.DisableMe")
+        let last = self.states.len() as i32 - 1;
+        <Self as SpriteRootVirtual>::set_state(self.clone(), last);
+        AutoSpriteControlBase::use_state_label(self, last);
+        let w = self.states.len() + 3;
+        for i in 0..self.layers.len() {
+            if self.state_indices[i * w + last as usize] != -1 {
+                self.layers[i].clone().unwrap().set_state(self.state_indices[i * w + last as usize]);
+            }
+        }
+        if let Some(p) = self.prev_transition.clone() {
+            p.stop_safe();
+        }
+        let t = self.transitions[last as usize].as_ref().unwrap().list[0].clone().unwrap();
+        t.start();
+        self.m().prev_transition = Some(t);
     }
 
     // public static UIStateToggleBtn Create(string name, Vector3 pos)
@@ -257,7 +293,9 @@ impl UIStateToggleBtn {
     //     return (UIStateToggleBtn)gameObject.AddComponent(typeof(UIStateToggleBtn));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UIStateToggleBtn>> {
-        todo_port!("UIStateToggleBtn.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIStateToggleBtn::default()))
     }
 
     // public static UIStateToggleBtn Create(string name, Vector3 pos, Quaternion rotation)
@@ -268,17 +306,20 @@ impl UIStateToggleBtn {
     //     return (UIStateToggleBtn)gameObject.AddComponent(typeof(UIStateToggleBtn));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UIStateToggleBtn>> {
-        todo_port!("UIStateToggleBtn.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIStateToggleBtn::default()))
     }
 
     // => curStateIndex
     pub fn state_num(self: &Gc<Self>) -> i32 {
-        todo_port!("UIStateToggleBtn.StateNum.get")
+        self.cur_state_index
     }
 
     // => states[curStateIndex].name
     pub fn state_name(self: &Gc<Self>) -> String {
-        todo_port!("UIStateToggleBtn.StateName.get")
+        self.states[self.cur_state_index as usize].as_ref().unwrap().name.clone()
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -333,7 +374,7 @@ impl AutoSpriteControlBaseVirtual for UIStateToggleBtn {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("UIStateToggleBtn.controlIsEnabled.get")
+        self.base_class.m_control_is_enabled
     }
 
     // set
@@ -349,7 +390,12 @@ impl AutoSpriteControlBaseVirtual for UIStateToggleBtn {
     //     }
     // }
     fn set_control_is_enabled(self: Gc<Self>, value: bool) {
-        todo_port!("UIStateToggleBtn.controlIsEnabled.set")
+        self.m().base_class.m_control_is_enabled = value;
+        if !value {
+            self.disable_me();
+        } else {
+            self.set_toggle_state_1(self.cur_state_index);
+        }
     }
 
     // get
@@ -357,7 +403,7 @@ impl AutoSpriteControlBaseVirtual for UIStateToggleBtn {
     //     return transitions;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UIStateToggleBtn.Transitions.get")
+        self.transitions.clone()
     }
 
     // set
@@ -365,7 +411,7 @@ impl AutoSpriteControlBaseVirtual for UIStateToggleBtn {
     //     transitions = value;
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UIStateToggleBtn.Transitions.set")
+        self.m().transitions = value;
     }
 
     // get
@@ -401,7 +447,7 @@ impl AutoSpriteControlBaseVirtual for UIStateToggleBtn {
     //     return stateLabels[index];
     // }
     fn get_state_label(self: Gc<Self>, index: i32) -> String {
-        todo_port!("UIStateToggleBtn.GetStateLabel")
+        self.state_labels[index as usize].clone()
     }
 
     // public override void SetStateLabel(int index, string label)
@@ -413,7 +459,10 @@ impl AutoSpriteControlBaseVirtual for UIStateToggleBtn {
     //     }
     // }
     fn set_state_label(self: Gc<Self>, index: i32, label: &str) {
-        todo_port!("UIStateToggleBtn.SetStateLabel")
+        self.m().state_labels[index as usize] = label.to_string();
+        if index == self.cur_state_index {
+            AutoSpriteControlBase::use_state_label(&self, index);
+        }
     }
 
     // public override EZTransitionList GetTransitions(int index)
@@ -425,7 +474,10 @@ impl AutoSpriteControlBaseVirtual for UIStateToggleBtn {
     //     return transitions[index];
     // }
     fn get_transitions(self: Gc<Self>, index: i32) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UIStateToggleBtn.GetTransitions")
+        if index as i64 >= self.transitions.len() as i64 {
+            return None;
+        }
+        self.transitions[index as usize].clone()
     }
 
     // public override void OnInput(ref POINTER_INFO ptr)
@@ -581,7 +633,9 @@ impl AutoSpriteControlBaseVirtual for UIStateToggleBtn {
     //     return 14;
     // }
     fn draw_pre_state_select_gui(self: Gc<Self>, sel_state: i32, inspector: bool) -> i32 {
-        todo_port!("UIStateToggleBtn.DrawPreStateSelectGUI")
+        // PORT: editor-only inspector GUI (GUILayout state add/delete buttons); returns the same height.
+        let _ = (sel_state, inspector);
+        14
     }
 
     // public override int DrawPostStateSelectGUI(int selState)
@@ -601,7 +655,9 @@ impl AutoSpriteControlBaseVirtual for UIStateToggleBtn {
     //     return 28;
     // }
     fn draw_post_state_select_gui(self: Gc<Self>, sel_state: i32) -> i32 {
-        todo_port!("UIStateToggleBtn.DrawPostStateSelectGUI")
+        // PORT: editor-only inspector GUI (GUILayout state name field); returns the same height.
+        let _ = sel_state;
+        28
     }
 
     // public override void DrawPreTransitionUI(int selState, IGUIScriptSelector gui)
@@ -609,7 +665,11 @@ impl AutoSpriteControlBaseVirtual for UIStateToggleBtn {
     //     scriptWithMethodToInvoke = gui.DrawScriptSelection(scriptWithMethodToInvoke, ref methodToInvoke);
     // }
     fn draw_pre_transition_ui(self: Gc<Self>, sel_state: i32, gui: Option<Gc<dyn IGUIScriptSelector>>) {
-        todo_port!("UIStateToggleBtn.DrawPreTransitionUI")
+        let _ = sel_state;
+        let mut method = self.method_to_invoke.clone();
+        let script = gui.unwrap().draw_script_selection(self.script_with_method_to_invoke.clone(), &mut method);
+        self.m().method_to_invoke = method;
+        self.m().script_with_method_to_invoke = script;
     }
 }
 
@@ -623,7 +683,7 @@ impl AutoSpriteBaseVirtual for UIStateToggleBtn {
     //     return states;
     // }
     fn states(self: Gc<Self>) -> Vec<Option<Gc<TextureAnim>>> {
-        todo_port!("UIStateToggleBtn.States.get")
+        self.states.clone()
     }
 
     // set
@@ -631,7 +691,7 @@ impl AutoSpriteBaseVirtual for UIStateToggleBtn {
     //     states = value;
     // }
     fn set_states(self: Gc<Self>, value: Vec<Option<Gc<TextureAnim>>>) {
-        todo_port!("UIStateToggleBtn.States.set")
+        self.m().states = value;
     }
 
     // get
@@ -643,12 +703,17 @@ impl AutoSpriteBaseVirtual for UIStateToggleBtn {
     //     return null;
     // }
     fn default_frame(self: Gc<Self>) -> Option<Gc<CSpriteFrame>> {
-        todo_port!("UIStateToggleBtn.DefaultFrame.get")
+        let st = <Self as AutoSpriteBaseVirtual>::states(self.clone());
+        let d = st[self.default_state as usize].clone().unwrap();
+        if !d.sprite_frames.is_empty() {
+            return d.sprite_frames[0].clone();
+        }
+        None
     }
 
     // => States[defaultState]
     fn default_state(self: Gc<Self>) -> Option<Gc<TextureAnim>> {
-        todo_port!("UIStateToggleBtn.DefaultState.get")
+        <Self as AutoSpriteBaseVirtual>::states(self.clone())[self.default_state as usize].clone()
     }
 }
 
@@ -948,7 +1013,7 @@ impl SpriteRootVirtual for UIStateToggleBtn {
     //     Copy(s, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, s: Option<Gc<dyn SpriteRootVirtual>>) {
-        todo_port!("UIStateToggleBtn.Copy")
+        <Self as AutoSpriteControlBaseVirtual>::copy_3(self, s, ControlCopyFlags::All);
     }
 
     // protected override void OnEnable()
@@ -982,7 +1047,7 @@ impl SpriteRootVirtual for UIStateToggleBtn {
     //     return base.Clipped;
     // }
     fn clipped(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteControlBase.Clipped.get")
+        self.sprite_root().clipped
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1022,7 +1087,7 @@ impl SpriteRootVirtual for UIStateToggleBtn {
     //     return base.ClippingRect;
     // }
     fn clipping_rect(self: Gc<Self>) -> Rect3D {
-        todo_port!("AutoSpriteControlBase.ClippingRect.get")
+        self.sprite_root().clipping_rect
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1062,7 +1127,7 @@ impl SpriteRootVirtual for UIStateToggleBtn {
     //     return base.RenderCamera;
     // }
     fn render_camera(self: Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("AutoSpriteControlBase.RenderCamera.get")
+        self.sprite_root().render_camera.clone()
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 

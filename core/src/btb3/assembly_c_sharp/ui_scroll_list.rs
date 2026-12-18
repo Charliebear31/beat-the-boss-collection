@@ -37,6 +37,24 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_LATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::animate_position::AnimatePosition;
+use crate::btb3::assembly_c_sharp::ez_animation::{EZAnimation_ANIM_MODE, EZAnimation_CompletionDelegate, EZAnimation_CompletionDelegate_Fn, EZAnimation_Interpolator_Fn};
+use crate::btb3::assembly_c_sharp::ez_animator::EZAnimator;
+use crate::btb3::assembly_c_sharp::ez_input_delegate::EZInputDelegate_Fn;
+use crate::btb3::assembly_c_sharp::ez_value_changed_delegate::EZValueChangedDelegate_Fn;
+use crate::btb3::assembly_c_sharp::pointer_info::{POINTER_INFO_INPUT_EVENT, POINTER_INFO_POINTER_TYPE};
+use crate::btb3::assembly_c_sharp::sprite_root::{SpriteRoot, SpriteRootVirtual};
+use crate::btb3::assembly_c_sharp::ui_list_button::UIListButton;
+use crate::btb3::assembly_c_sharp::ui_list_item::UIListItem;
+use crate::btb3::assembly_c_sharp::ui_list_item_container::UIListItemContainer;
+use crate::btb3::assembly_c_sharp::ui_manager::UIManager;
+use crate::engine::scene;
+use crate::engine::time;
+use std::any::Any;
+use std::rc::Rc;
+use crate::btb3::compat_b2::*;
+use crate::engine::physics::ColliderShape;
 
 // ==================================================================== UIScrollList
 /// C# MonoBehaviour `UIScrollList : UnityEngine.MonoBehaviour` (Assembly-CSharp\UIScrollList.cs:6).
@@ -329,7 +347,9 @@ impl UIScrollList {
     //     RepositionItems();
     // }
     pub fn update_camera(self: &Gc<Self>) {
-        todo_port!("UIScrollList.UpdateCamera")
+        self.setup_camera_and_sizes();
+        self.calc_clipping_rect();
+        self.reposition_items();
     }
 
     // public void SetupCameraAndSizes()
@@ -381,7 +401,13 @@ impl UIScrollList {
     //     localUnitsPerPixel = Vector3.Distance(renderCamera.ScreenToWorldPoint(new Vector3(0f, 1f, distanceToPoint)), renderCamera.ScreenToWorldPoint(new Vector3(0f, 0f, distanceToPoint)));
     // }
     pub fn calc_screen_to_world_units(self: &Gc<Self>) {
-        todo_port!("UIScrollList.CalcScreenToWorldUnits")
+        let s = self.m();
+        let cam = s.render_camera.clone().expect("NullReferenceException: renderCamera");
+        let ct = cam.base.transform();
+        let distance_to_point = plane_get_distance_to_point(&plane_new(ct.forward(), ct.position()), s.base.transform().position());
+        s.local_units_per_pixel = cam
+            .screen_to_world_point(Vec3::new(0.0, 1.0, distance_to_point))
+            .distance(cam.screen_to_world_point(Vec3::new(0.0, 0.0, distance_to_point)));
     }
 
     // protected void CalcClippingRect()
@@ -397,7 +423,22 @@ impl UIScrollList {
     //     }
     // }
     pub fn calc_clipping_rect(self: &Gc<Self>) {
-        todo_port!("UIScrollList.CalcClippingRect")
+        let s = self.m();
+        let vx = s.viewable_area_actual.x;
+        let vy = s.viewable_area_actual.y;
+        s.client_clipping_rect.from_points(
+            Vec3::new((0.0 - vx) * 0.5, vy * 0.5, 0.0),
+            Vec3::new(vx * 0.5, vy * 0.5, 0.0),
+            Vec3::new((0.0 - vx) * 0.5, (0.0 - vy) * 0.5, 0.0),
+        );
+        s.client_clipping_rect.mult_fast(s.base.transform().local_to_world());
+        let mut i = 0;
+        while i < s.items.len() as i32 {
+            if let Some(t) = li(&s.items, i).text_obj() {
+                t.set_clipping_rect(s.client_clipping_rect);
+            }
+            i += 1;
+        }
     }
 
     // public void SliderMoved(IUIObject slider)
@@ -420,7 +461,12 @@ impl UIScrollList {
     //     }
     // }
     pub fn slider_input_del(self: &Gc<Self>, ptr: &mut POINTER_INFO) {
-        todo_port!("UIScrollList.SliderInputDel")
+        let s = self.m();
+        if s.snap
+            && (ptr.evt == POINTER_INFO_INPUT_EVENT::TAP || ptr.evt == POINTER_INFO_INPUT_EVENT::RELEASE || ptr.evt == POINTER_INFO_INPUT_EVENT::RELEASE_OFF)
+        {
+            self.calc_snap_item();
+        }
     }
 
     // protected void ScrollListTo_Internal(float pos)
@@ -458,7 +504,12 @@ impl UIScrollList {
     //     ScrollListTo_Internal(pos);
     // }
     pub fn scroll_list_to(self: &Gc<Self>, pos: f32) {
-        todo_port!("UIScrollList.ScrollListTo")
+        let s = self.m();
+        s.scroll_inertia = 0.0;
+        s.scroll_delta = 0.0;
+        s.is_scrolling = false;
+        s.auto_scrolling = false;
+        self.scroll_list_to_internal(pos);
     }
 
     // public void ScrollToItem(IUIListObject item, float scrollTime, EZAnimation.EASING_TYPE easing)
@@ -521,7 +572,10 @@ impl UIScrollList {
     //     }
     // }
     pub fn scroll_to_item_1(self: &Gc<Self>, index: i32, scroll_time: f32, easing: EZAnimation_EASING_TYPE) {
-        todo_port!("UIScrollList.ScrollToItem")
+        let s = self.m();
+        if index >= 0 && index < s.items.len() as i32 {
+            self.scroll_to_item(s.items[index as usize].clone(), scroll_time, easing);
+        }
     }
 
     // public void ScrollToItem(IUIListObject item, float scrollTime)
@@ -529,7 +583,8 @@ impl UIScrollList {
     //     ScrollToItem(item, scrollTime, snapEasing);
     // }
     pub fn scroll_to_item_2(self: &Gc<Self>, item: Option<Gc<dyn IUIListObject>>, scroll_time: f32) {
-        todo_port!("UIScrollList.ScrollToItem")
+        let easing = self.snap_easing;
+        self.scroll_to_item(item, scroll_time, easing);
     }
 
     // public void ScrollToItem(int index, float scrollTime)
@@ -537,7 +592,8 @@ impl UIScrollList {
     //     ScrollToItem(index, scrollTime, snapEasing);
     // }
     pub fn scroll_to_item_3(self: &Gc<Self>, index: i32, scroll_time: f32) {
-        todo_port!("UIScrollList.ScrollToItem")
+        let easing = self.snap_easing;
+        self.scroll_to_item_1(index, scroll_time, easing);
     }
 
     // public void SetViewableAreaPixelDimensions(Camera cam, int width, int height)
@@ -549,7 +605,16 @@ impl UIScrollList {
     //     RepositionItems();
     // }
     pub fn set_viewable_area_pixel_dimensions(self: &Gc<Self>, cam: Option<Gc<Camera>>, width: i32, height: i32) {
-        todo_port!("UIScrollList.SetViewableAreaPixelDimensions")
+        let s = self.m();
+        let cam = cam.expect("NullReferenceException: cam");
+        let ct = cam.base.transform();
+        let distance_to_point = plane_get_distance_to_point(&plane_new(ct.forward(), ct.position()), s.base.transform().position());
+        let num = cam
+            .screen_to_world_point(Vec3::new(0.0, 1.0, distance_to_point))
+            .distance(cam.screen_to_world_point(Vec3::new(0.0, 0.0, distance_to_point)));
+        s.viewable_area_actual = Vec2::new(width as f32 * num, height as f32 * num);
+        self.calc_clipping_rect();
+        self.reposition_items();
     }
 
     // public void InsertItem(IUIListObject item, int position)
@@ -763,7 +828,88 @@ impl UIScrollList {
     //     newItems.Clear();
     // }
     pub fn position_new_items(self: &Gc<Self>) {
-        todo_port!("UIScrollList.PositionNewItems")
+        let s = self.m();
+        let mut i_ui_list_object: Option<Gc<dyn IUIListObject>> = None;
+        let mut num = 0.0f32;
+        let vx = s.viewable_area_actual.x;
+        let vy = s.viewable_area_actual.y;
+        let mut i = 0;
+        while i < s.new_items.len() {
+            let ni = match s.new_items[i].clone() {
+                None => {
+                    i += 1;
+                    continue;
+                }
+                Some(n) => n,
+            };
+            let index = ni.index();
+            let o2 = li(&s.items, index);
+            o2.clone().find_outer_edges();
+            o2.clone().update_collider();
+            let mut x = 0.0f32;
+            let mut y = 0.0f32;
+            let mut flag = false;
+            let isa = s.item_spacing_actual;
+            let eesa = s.extra_end_spacing_actual;
+            if s.orientation == UIScrollList_ORIENTATION::HORIZONTAL {
+                if index > 0 {
+                    flag = true;
+                    let p = li(&s.items, index - 1);
+                    i_ui_list_object = Some(p.clone());
+                    x = if s.direction != UIScrollList_DIRECTION::TtoB_LtoR {
+                        lpos(&p).x - br(&p).x - isa + tl(&o2).x
+                    } else {
+                        lpos(&p).x + br(&p).x + isa - tl(&o2).x
+                    };
+                } else {
+                    if s.spacing_at_ends {
+                        flag = true;
+                    }
+                    x = if s.direction != UIScrollList_DIRECTION::TtoB_LtoR {
+                        vx * 0.5 - br(&o2).x - (if !s.spacing_at_ends { 0.0 } else { isa }) - eesa
+                    } else {
+                        vx * -0.5 - tl(&o2).x + (if !s.spacing_at_ends { 0.0 } else { isa }) + eesa
+                    };
+                }
+                match s.alignment {
+                    UIScrollList_ALIGNMENT::CENTER => y = 0.0,
+                    UIScrollList_ALIGNMENT::LEFT_TOP => y = vy * 0.5 - tl(&o2).y,
+                    UIScrollList_ALIGNMENT::RIGHT_BOTTOM => y = vy * -0.5 - br(&o2).y,
+                }
+                num += br(&o2).x - tl(&o2).x + (if !flag || i_ui_list_object.is_none() { 0.0 } else { isa });
+            } else {
+                if index > 0 {
+                    flag = true;
+                    let p = li(&s.items, index - 1);
+                    i_ui_list_object = Some(p.clone());
+                    y = if s.direction != UIScrollList_DIRECTION::TtoB_LtoR {
+                        lpos(&p).y - br(&p).y + isa + tl(&o2).y
+                    } else {
+                        lpos(&p).y + br(&p).y - isa - tl(&o2).y
+                    };
+                } else {
+                    if s.spacing_at_ends {
+                        flag = true;
+                    }
+                    y = if s.direction != UIScrollList_DIRECTION::TtoB_LtoR {
+                        vy * -0.5 - br(&o2).y + (if !s.spacing_at_ends { 0.0 } else { isa }) + eesa
+                    } else {
+                        vy * 0.5 - tl(&o2).y - (if !s.spacing_at_ends { 0.0 } else { isa }) - eesa
+                    };
+                }
+                match s.alignment {
+                    UIScrollList_ALIGNMENT::CENTER => x = 0.0,
+                    UIScrollList_ALIGNMENT::LEFT_TOP => x = vx * -0.5 - tl(&o2).x,
+                    UIScrollList_ALIGNMENT::RIGHT_BOTTOM => x = vx * 0.5 - br(&o2).x,
+                }
+                num += tl(&o2).y - br(&o2).y + (if !flag || i_ui_list_object.is_none() { 0.0 } else { isa });
+            }
+            set_lpos(&o2, Vec3::new(x, y, 0.0));
+            i += 1;
+        }
+        self.update_content_extents(num);
+        self.clip_items();
+        s.new_items.clear();
     }
 
     // public void AddItem(GameObject itemGO)
@@ -959,7 +1105,7 @@ impl UIScrollList {
     //     return 0f;
     // }
     pub fn get_y_centered(self: &Gc<Self>, item: Option<Gc<dyn IUIListObject>>) -> f32 {
-        todo_port!("UIScrollList.GetYCentered")
+        0.0
     }
 
     // protected float GetYAlignTop(IUIListObject item)
@@ -967,7 +1113,8 @@ impl UIScrollList {
     //     return viewableAreaActual.y * 0.5f - item.TopLeftEdge.y;
     // }
     pub fn get_y_align_top(self: &Gc<Self>, item: Option<Gc<dyn IUIListObject>>) -> f32 {
-        todo_port!("UIScrollList.GetYAlignTop")
+        let s = self.m();
+        s.viewable_area_actual.y * 0.5 - tl(item.as_ref().expect("NullReferenceException: item")).y
     }
 
     // protected float GetYAlignBottom(IUIListObject item)
@@ -975,7 +1122,8 @@ impl UIScrollList {
     //     return viewableAreaActual.y * -0.5f - item.BottomRightEdge.y;
     // }
     pub fn get_y_align_bottom(self: &Gc<Self>, item: Option<Gc<dyn IUIListObject>>) -> f32 {
-        todo_port!("UIScrollList.GetYAlignBottom")
+        let s = self.m();
+        s.viewable_area_actual.y * -0.5 - br(item.as_ref().expect("NullReferenceException: item")).y
     }
 
     // protected float GetXCentered(IUIListObject item)
@@ -983,7 +1131,7 @@ impl UIScrollList {
     //     return 0f;
     // }
     pub fn get_x_centered(self: &Gc<Self>, item: Option<Gc<dyn IUIListObject>>) -> f32 {
-        todo_port!("UIScrollList.GetXCentered")
+        0.0
     }
 
     // protected float GetXAlignLeft(IUIListObject item)
@@ -991,7 +1139,8 @@ impl UIScrollList {
     //     return viewableAreaActual.x * -0.5f - item.TopLeftEdge.x;
     // }
     pub fn get_x_align_left(self: &Gc<Self>, item: Option<Gc<dyn IUIListObject>>) -> f32 {
-        todo_port!("UIScrollList.GetXAlignLeft")
+        let s = self.m();
+        s.viewable_area_actual.x * -0.5 - tl(item.as_ref().expect("NullReferenceException: item")).x
     }
 
     // protected float GetXAlignRight(IUIListObject item)
@@ -999,7 +1148,8 @@ impl UIScrollList {
     //     return viewableAreaActual.x * 0.5f - item.BottomRightEdge.x;
     // }
     pub fn get_x_align_right(self: &Gc<Self>, item: Option<Gc<dyn IUIListObject>>) -> f32 {
-        todo_port!("UIScrollList.GetXAlignRight")
+        let s = self.m();
+        s.viewable_area_actual.x * 0.5 - br(item.as_ref().expect("NullReferenceException: item")).x
     }
 
     // public void PositionItems()
@@ -1034,7 +1184,31 @@ impl UIScrollList {
     //     doItemEasing = false;
     // }
     pub fn position_items(self: &Gc<Self>) {
-        todo_port!("UIScrollList.PositionItems")
+        let s = self.m();
+        if s.item_easers.len() > 0 {
+            let mut i = 0;
+            while i < s.item_easers.len() {
+                let e = s.item_easers[i].clone().expect("NullReferenceException: itemEasers[i]");
+                EZAnimation::set_completed_delegate(&e, None);
+                EZAnimation::end(&e);
+                i += 1;
+            }
+            s.item_easers.clear();
+            if s.block_input_while_easing {
+                UIManager::instance().expect("NullReferenceException: UIManager.instance").unlock_input();
+            }
+        }
+        if s.orientation == UIScrollList_ORIENTATION::HORIZONTAL {
+            self.position_horizontally(false);
+        } else {
+            self.position_vertically(false);
+        }
+        self.update_content_extents(0.0);
+        self.clip_items();
+        if s.item_easers.len() > 0 && s.block_input_while_easing {
+            UIManager::instance().expect("NullReferenceException: UIManager.instance").lock_input();
+        }
+        s.do_item_easing = false;
     }
 
     // public void RepositionItems()
@@ -1069,7 +1243,31 @@ impl UIScrollList {
     //     doItemEasing = false;
     // }
     pub fn reposition_items(self: &Gc<Self>) {
-        todo_port!("UIScrollList.RepositionItems")
+        let s = self.m();
+        if s.item_easers.len() > 0 {
+            let mut i = 0;
+            while i < s.item_easers.len() {
+                let e = s.item_easers[i].clone().expect("NullReferenceException: itemEasers[i]");
+                EZAnimation::set_completed_delegate(&e, None);
+                EZAnimation::end(&e);
+                i += 1;
+            }
+            s.item_easers.clear();
+            if s.block_input_while_easing {
+                UIManager::instance().expect("NullReferenceException: UIManager.instance").unlock_input();
+            }
+        }
+        if s.orientation == UIScrollList_ORIENTATION::HORIZONTAL {
+            self.position_horizontally(true);
+        } else {
+            self.position_vertically(true);
+        }
+        self.update_content_extents(0.0);
+        self.clip_items();
+        if s.item_easers.len() > 0 && s.block_input_while_easing {
+            UIManager::instance().expect("NullReferenceException: UIManager.instance").lock_input();
+        }
+        s.do_item_easing = false;
     }
 
     // protected void PositionHorizontally(bool updateExtents)
@@ -1255,7 +1453,13 @@ impl UIScrollList {
     //     }
     // }
     pub fn on_pos_easing_done(self: &Gc<Self>, anim: Option<Gc<dyn EZAnimationVirtual>>) {
-        todo_port!("UIScrollList.OnPosEasingDone")
+        let s = self.m();
+        if let Some(p) = s.item_easers.iter().position(|e| *e == anim) {
+            s.item_easers.remove(p);
+        }
+        if s.item_easers.len() == 0 && s.block_input_while_easing {
+            UIManager::instance().expect("NullReferenceException: UIManager.instance").unlock_input();
+        }
     }
 
     // protected void ClipItems()
@@ -1596,7 +1800,13 @@ impl UIScrollList {
     //     DidClick(item);
     // }
     pub fn did_select(self: &Gc<Self>, item: Option<Gc<dyn IUIListObject>>) {
-        todo_port!("UIScrollList.DidSelect")
+        let s = self.m();
+        if let Some(si) = s.selected_item.clone() {
+            si.set_selected(false);
+        }
+        s.selected_item = item.clone();
+        item.clone().expect("NullReferenceException: item").set_selected(true);
+        self.did_click(item.map(|i| i as Gc<dyn IUIObject>));
     }
 
     // public void DidClick(IUIObject item)
@@ -1612,7 +1822,16 @@ impl UIScrollList {
     //     }
     // }
     pub fn did_click(self: &Gc<Self>, item: Option<Gc<dyn IUIObject>>) {
-        todo_port!("UIScrollList.DidClick")
+        let s = self.m();
+        s.last_clicked_control = item;
+        if let Some(sc) = s.script_with_method_to_invoke.clone() {
+            if !sc.c.base().is_destroyed() {
+                mono_invoke(&sc, &s.method_to_invoke_on_select, 0.0);
+            }
+        }
+        if let Some(d) = s.change_delegate.clone() {
+            d(Some(self.clone() as Gc<dyn IUIObject>));
+        }
     }
 
     // public void ListDragged(POINTER_INFO ptr)
@@ -1663,7 +1882,45 @@ impl UIScrollList {
     //     isScrolling = true;
     // }
     pub fn list_dragged(self: &Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("UIScrollList.ListDragged")
+        let s = self.m();
+        if !s.touch_scroll || !self.control_is_enabled() {
+            return;
+        }
+        s.auto_scrolling = false;
+        let mut plane = uc::Plane::default();
+        if approximately(ptr.input_delta.length_squared(), 0.0) {
+            s.scroll_delta = 0.0;
+            return;
+        }
+        s.list_moved = true;
+        let mt = s.mover.clone().expect("NullReferenceException: mover").transform.clone();
+        plane_set_normal_and_position(&mut plane, mt.forward() * -1.0, mt.position());
+        let mut enter = 0.0f32;
+        plane_raycast(&plane, &ptr.ray, &mut enter);
+        let mut position = ptr.ray.origin + ptr.ray.direction * enter;
+        plane_raycast(&plane, &ptr.prev_ray, &mut enter);
+        let mut position2 = ptr.prev_ray.origin + ptr.prev_ray.direction * enter;
+        let tr = s.base.transform();
+        position = tr.inverse_transform_point(position);
+        position2 = tr.inverse_transform_point(position2);
+        let vector = position - position2;
+        if s.orientation == UIScrollList_ORIENTATION::HORIZONTAL {
+            s.scroll_delta = (0.0 - vector.x) / s.amt_of_play;
+        } else {
+            s.scroll_delta = vector.y / s.amt_of_play;
+        }
+        let num = s.scroll_pos + s.scroll_delta;
+        if num > 1.0 {
+            s.scroll_delta *= clamp01(1.0 - (num - 1.0) / s.scroll_max);
+        } else if num < 0.0 {
+            s.scroll_delta *= clamp01(1.0 + num / s.scroll_max);
+        }
+        if s.direction == UIScrollList_DIRECTION::BtoT_RtoL {
+            s.scroll_delta *= -1.0;
+        }
+        self.scroll_list_to_internal(s.scroll_pos + s.scroll_delta);
+        s.no_touch = false;
+        s.is_scrolling = true;
     }
 
     // public void ScrollWheel(float amt)
@@ -1675,7 +1932,12 @@ impl UIScrollList {
     //     ScrollListTo(Mathf.Clamp01(scrollPos - amt * scrollWheelFactor / amtOfPlay));
     // }
     pub fn scroll_wheel(self: &Gc<Self>, amt: f32) {
-        todo_port!("UIScrollList.ScrollWheel")
+        let s = self.m();
+        let mut amt = amt;
+        if s.direction == UIScrollList_DIRECTION::BtoT_RtoL {
+            amt *= -1.0;
+        }
+        self.scroll_list_to(clamp01(s.scroll_pos - amt * s.scroll_wheel_factor / s.amt_of_play));
     }
 
     // public void PointerReleased()
@@ -1693,7 +1955,16 @@ impl UIScrollList {
     //     listMoved = false;
     // }
     pub fn pointer_released(self: &Gc<Self>) {
-        todo_port!("UIScrollList.PointerReleased")
+        let s = self.m();
+        s.no_touch = true;
+        if s.scroll_inertia != 0.0 {
+            s.scroll_delta = s.scroll_inertia;
+        }
+        s.scroll_inertia = 0.0;
+        if s.snap && s.list_moved {
+            self.calc_snap_item();
+        }
+        s.list_moved = false;
     }
 
     // public void OnEnable()
@@ -1759,7 +2030,31 @@ impl UIScrollList {
     //     }
     // }
     pub fn set_selected_item(self: &Gc<Self>, index: i32) {
-        todo_port!("UIScrollList.SetSelectedItem")
+        let s = self.m();
+        let i_ui_list_object = s.selected_item.clone();
+        if index < 0 || index >= s.items.len() as i32 {
+            if let Some(si) = s.selected_item.clone() {
+                si.set_selected(false);
+            }
+            s.selected_item = None;
+            if i_ui_list_object != s.selected_item {
+                if let Some(d) = s.change_delegate.clone() {
+                    d(Some(self.clone() as Gc<dyn IUIObject>));
+                }
+            }
+            return;
+        }
+        let i_ui_list_object2 = s.items[index as usize].clone();
+        if let Some(si) = s.selected_item.clone() {
+            si.set_selected(false);
+        }
+        s.selected_item = i_ui_list_object2.clone();
+        i_ui_list_object2.expect("NullReferenceException: item").set_selected(true);
+        if i_ui_list_object != s.selected_item {
+            if let Some(d) = s.change_delegate.clone() {
+                d(Some(self.clone() as Gc<dyn IUIObject>));
+            }
+        }
     }
 
     // public IUIListObject GetItem(int index)
@@ -1771,7 +2066,11 @@ impl UIScrollList {
     //     return items[index];
     // }
     pub fn get_item(self: &Gc<Self>, index: i32) -> Option<Gc<dyn IUIListObject>> {
-        todo_port!("UIScrollList.GetItem")
+        let s = self.m();
+        if index < 0 || index >= s.items.len() as i32 {
+            return None;
+        }
+        s.items[index as usize].clone()
     }
 
     // public void RemoveItem(int index, bool destroy)
@@ -1779,7 +2078,7 @@ impl UIScrollList {
     //     RemoveItem(index, destroy, doEasing: false);
     // }
     pub fn remove_item(self: &Gc<Self>, index: i32, destroy: bool) {
-        todo_port!("UIScrollList.RemoveItem")
+        self.remove_item_1(index, destroy, false);
     }
 
     // public void RemoveItem(int index, bool destroy, bool doEasing)
@@ -1832,7 +2131,7 @@ impl UIScrollList {
     //     RemoveItem(item, destroy, doEasing: false);
     // }
     pub fn remove_item_2(self: &Gc<Self>, item: Option<Gc<dyn IUIListObject>>, destroy: bool) {
-        todo_port!("UIScrollList.RemoveItem")
+        self.remove_item_3(item, destroy, false);
     }
 
     // public void RemoveItem(IUIListObject item, bool destroy, bool doEasing)
@@ -1847,7 +2146,15 @@ impl UIScrollList {
     //     }
     // }
     pub fn remove_item_3(self: &Gc<Self>, item: Option<Gc<dyn IUIListObject>>, destroy: bool, do_easing: bool) {
-        todo_port!("UIScrollList.RemoveItem")
+        let s = self.m();
+        let mut i = 0;
+        while i < s.items.len() as i32 {
+            if s.items[i as usize] == item {
+                self.remove_item_1(i, destroy, do_easing);
+                break;
+            }
+            i += 1;
+        }
     }
 
     // public void ClearList(bool destroy)
@@ -2057,7 +2364,67 @@ impl UIScrollList {
     //     }
     // }
     pub fn late_update(self: &Gc<Self>) {
-        todo_port!("UIScrollList.LateUpdate")
+        let s = self.m();
+        if s.new_items.len() != 0 {
+            if s.items_inserted || s.do_item_easing {
+                self.reposition_items();
+            } else {
+                self.position_new_items();
+            }
+            s.items_inserted = false;
+            s.new_items.clear();
+        }
+        s.time_delta = time::realtime_since_startup() - s.last_time;
+        s.last_time = time::realtime_since_startup();
+        s.inertia_lerp_time += s.time_delta;
+        let tr = s.base.transform();
+        if !vec3_eq_unity(s.cached_pos, tr.position()) || !quat_eq_unity(s.cached_rot, tr.rotation()) || !vec3_eq_unity(s.cached_scale, tr.lossy_scale()) {
+            s.cached_pos = tr.position();
+            s.cached_rot = tr.rotation();
+            s.cached_scale = tr.lossy_scale();
+            self.calc_clipping_rect();
+            if s.clip_when_moving {
+                self.clip_items();
+            }
+        }
+        if s.item_easers.len() > 0 {
+            self.clip_items();
+        }
+        if !s.no_touch && s.inertia_lerp_time >= s.inertia_lerp_interval {
+            s.scroll_inertia = lerpf(s.scroll_inertia, s.scroll_delta, s.low_pass_filter_factor);
+            s.scroll_delta = 0.0;
+            s.inertia_lerp_time %= s.inertia_lerp_interval;
+        }
+        if s.is_scrolling && s.no_touch && !s.auto_scrolling {
+            s.scroll_delta -= s.scroll_delta * s.scroll_decel_coef;
+            if s.scroll_pos < 0.0 {
+                s.scroll_pos -= s.scroll_pos * 1.0 * (s.time_delta / 0.166);
+                s.scroll_delta *= clamp01(1.0 + s.scroll_pos / s.scroll_max);
+            } else if s.scroll_pos > 1.0 {
+                s.scroll_pos -= (s.scroll_pos - 1.0) * 1.0 * (s.time_delta / 0.166);
+                s.scroll_delta *= clamp01(1.0 - (s.scroll_pos - 1.0) / s.scroll_max);
+            }
+            if s.scroll_delta.abs() < 0.0001 {
+                s.scroll_delta = 0.0;
+                if s.scroll_pos > -0.0001 && s.scroll_pos < 0.0001 {
+                    s.scroll_pos = clamp01(s.scroll_pos);
+                }
+            }
+            self.scroll_list_to_internal(s.scroll_pos + s.scroll_delta);
+            if s.scroll_pos >= 0.0 && s.scroll_pos <= 1.001 && s.scroll_delta == 0.0 {
+                s.is_scrolling = false;
+            }
+        } else if s.auto_scrolling {
+            s.auto_scroll_time += s.time_delta;
+            if s.auto_scroll_time >= s.auto_scroll_duration {
+                s.auto_scrolling = false;
+                s.scroll_pos = s.auto_scroll_pos;
+            } else {
+                let f = s.auto_scroll_interpolator.clone().expect("NullReferenceException: autoScrollInterpolator");
+                s.scroll_pos = f(s.auto_scroll_time, s.auto_scroll_start, s.auto_scroll_delta, s.auto_scroll_duration);
+            }
+            self.scroll_list_to_internal(s.scroll_pos);
+        }
     }
 
     // protected void CalcSnapItem()
@@ -2171,7 +2538,94 @@ impl UIScrollList {
     //     ScrollToItem(iUIListObject, scrollTime);
     // }
     pub fn calc_snap_item(self: &Gc<Self>) {
-        todo_port!("UIScrollList.CalcSnapItem")
+        let s = self.m();
+        let mut num = 100000000.0f32;
+        let mut i_ui_list_object: Gc<dyn IUIListObject>;
+        let i_ui_list_object2: Gc<dyn IUIListObject>;
+        let mut num2: i32 = 1;
+        if s.items.len() < 1 {
+            return;
+        }
+        let num3: f32;
+        let mut scroll_time: f32;
+        if approximately(s.scroll_delta, 0.0) {
+            scroll_time = s.min_snap_duration;
+            num3 = s.scroll_pos;
+        } else {
+            num3 = s.scroll_pos + s.scroll_delta / s.scroll_decel_coef;
+            let num4 = s.scroll_delta.abs();
+            scroll_time = time::fixed_delta_time() * (s.scroll_stop_threshold_log - num4.log10()) / ((num4 - num4 * s.scroll_decel_coef) / num4).log10();
+            scroll_time = scroll_time.max(s.min_snap_duration);
+        }
+        let count = s.items.len() as i32;
+        if num3 >= 1.0 || num3 <= 0.0 {
+            if num3 <= 0.0 {
+                self.scroll_to_item_3(0, scroll_time);
+            } else {
+                self.scroll_to_item_3(count - 1, scroll_time);
+            }
+            return;
+        }
+        let mut num5 = clampf((count - 1) as f32 * num3, 0.0, (count - 1) as f32) as i32;
+        if s.orientation == UIScrollList_ORIENTATION::HORIZONTAL {
+            let num6 = if s.direction != UIScrollList_DIRECTION::TtoB_LtoR { 1.0 } else { -1.0 };
+            i_ui_list_object = li(&s.items, num5);
+            num = (num3 + num6 * lpos(&i_ui_list_object).x / s.amt_of_play).abs();
+            if num5 + num2 < count {
+                i_ui_list_object2 = li(&s.items, num5 + num2);
+                let num7 = (num3 + num6 * lpos(&i_ui_list_object2).x / s.amt_of_play).abs();
+                if num7 < num {
+                    num = num7;
+                    i_ui_list_object = i_ui_list_object2;
+                    num5 += num2;
+                } else {
+                    num2 = -1;
+                }
+            } else {
+                num2 = -1;
+            }
+            let mut i = num5 + num2;
+            while i > -1 && i < count {
+                let num7 = (num3 + num6 * lpos(&li(&s.items, i)).x / s.amt_of_play).abs();
+                if num7 < num {
+                    num = num7;
+                    i_ui_list_object = li(&s.items, i);
+                    i += num2;
+                    continue;
+                }
+                break;
+            }
+            self.scroll_to_item_2(Some(i_ui_list_object), scroll_time);
+            return;
+        }
+        let num8 = if s.direction != UIScrollList_DIRECTION::TtoB_LtoR { -1.0 } else { 1.0 };
+        i_ui_list_object = li(&s.items, num5);
+        num = (num3 + num8 * lpos(&i_ui_list_object).y / s.amt_of_play).abs();
+        if num5 + num2 < count {
+            i_ui_list_object2 = li(&s.items, num5 + num2);
+            let num7 = (num3 + num8 * lpos(&i_ui_list_object2).y / s.amt_of_play).abs();
+            if num7 < num {
+                num = num7;
+                i_ui_list_object = i_ui_list_object2;
+                num5 += num2;
+            } else {
+                num2 = -1;
+            }
+        } else {
+            num2 = -1;
+        }
+        let mut j = num5 + num2;
+        while j > -1 && j < count {
+            let num7 = (num3 + num8 * lpos(&li(&s.items, j)).y / s.amt_of_play).abs();
+            if num7 < num {
+                num = num7;
+                i_ui_list_object = li(&s.items, j);
+                j += num2;
+                continue;
+            }
+            break;
+        }
+        self.scroll_to_item_2(Some(i_ui_list_object), scroll_time);
     }
 
     // protected void AddItemsToContainer()
@@ -2185,7 +2639,14 @@ impl UIScrollList {
     //     }
     // }
     pub fn add_items_to_container(self: &Gc<Self>) {
-        todo_port!("UIScrollList.AddItemsToContainer")
+        let s = self.m();
+        if let Some(c) = s.container.clone() {
+            let mut i = 0;
+            while i < s.items.len() as i32 {
+                c.clone().add_child(Some(lgo(&li(&s.items, i))));
+                i += 1;
+            }
+        }
     }
 
     // protected void RemoveItemsFromContainer()
@@ -2199,7 +2660,14 @@ impl UIScrollList {
     //     }
     // }
     pub fn remove_items_from_container(self: &Gc<Self>) {
-        todo_port!("UIScrollList.RemoveItemsFromContainer")
+        let s = self.m();
+        if let Some(c) = s.container.clone() {
+            let mut i = 0;
+            while i < s.items.len() as i32 {
+                c.clone().remove_child(Some(lgo(&li(&s.items, i))));
+                i += 1;
+            }
+        }
     }
 
     // public IUIObject GetControl(ref POINTER_INFO ptr)
@@ -2207,7 +2675,8 @@ impl UIScrollList {
     //     return this;
     // }
     pub fn get_control(self: &Gc<Self>, ptr: &mut POINTER_INFO) -> Option<Gc<dyn IUIObject>> {
-        todo_port!("UIScrollList.GetControl")
+        let _ = ptr;
+        Some(self.clone() as Gc<dyn IUIObject>)
     }
 
     // public bool RequestContainership(IUIContainer cont)
@@ -2230,7 +2699,23 @@ impl UIScrollList {
     //     return false;
     // }
     pub fn request_containership(self: &Gc<Self>, cont: Option<Gc<dyn IUIContainer>>) -> bool {
-        todo_port!("UIScrollList.RequestContainership")
+        let s = self.m();
+        let mut parent = s.base.transform().parent();
+        let transform = IUIObject::transform(cont.clone().expect("NullReferenceException: cont")).expect("NullReferenceException: cont.transform");
+        while let Some(p) = parent.clone() {
+            if Gc::ptr_eq(&p, &transform) {
+                s.container = cont;
+                return true;
+            }
+            // PORT: GetComponent("IUIContainer") looks a component up by class name; no class is named
+            // IUIContainer (it is an interface), so Unity returns null here and this test never fires.
+            let by_name: Option<CompSlot> = None;
+            if by_name.is_some() {
+                return false;
+            }
+            parent = p.parent();
+        }
+        false
     }
 
     // public bool GotFocus()
@@ -2238,7 +2723,7 @@ impl UIScrollList {
     //     return false;
     // }
     pub fn got_focus(self: &Gc<Self>) -> bool {
-        todo_port!("UIScrollList.GotFocus")
+        false
     }
 
     // public void SetInputDelegate(EZInputDelegate del)
@@ -2246,7 +2731,7 @@ impl UIScrollList {
     //     inputDelegate = del;
     // }
     pub fn set_input_delegate(self: &Gc<Self>, del: EZInputDelegate) {
-        todo_port!("UIScrollList.SetInputDelegate")
+        self.m().input_delegate = del;
     }
 
     // public void AddInputDelegate(EZInputDelegate del)
@@ -2270,7 +2755,7 @@ impl UIScrollList {
     //     changeDelegate = del;
     // }
     pub fn set_value_changed_delegate(self: &Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("UIScrollList.SetValueChangedDelegate")
+        self.m().change_delegate = del;
     }
 
     // public void AddValueChangedDelegate(EZValueChangedDelegate del)
@@ -2309,14 +2794,13 @@ impl UIScrollList {
     // {
     // }
     pub fn drag_update_position(self: &Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("UIScrollList.DragUpdatePosition")
+        let _ = ptr;
     }
 
     // public void CancelDrag()
     // {
     // }
     pub fn cancel_drag(self: &Gc<Self>) {
-        todo_port!("UIScrollList.CancelDrag")
     }
 
     // public void OnEZDragDrop_Internal(EZDragDropParams parms)
@@ -2327,7 +2811,10 @@ impl UIScrollList {
     //     }
     // }
     pub fn on_ez_drag_drop_internal(self: &Gc<Self>, parms: EZDragDropParams) {
-        todo_port!("UIScrollList.OnEZDragDrop_Internal")
+        let s = self.m();
+        if let Some(d) = s.drag_drop_delegate.clone() {
+            d(parms);
+        }
     }
 
     // public void AddDragDropDelegate(EZDragDropDelegate del)
@@ -2351,28 +2838,28 @@ impl UIScrollList {
     //     dragDropDelegate = del;
     // }
     pub fn set_drag_drop_delegate(self: &Gc<Self>, del: EZDragDropDelegate) {
-        todo_port!("UIScrollList.SetDragDropDelegate")
+        self.m().drag_drop_delegate = del;
     }
 
     // public void SetDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn set_drag_drop_internal_delegate(self: &Gc<Self>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIScrollList.SetDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public void AddDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn add_drag_drop_internal_delegate(self: &Gc<Self>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIScrollList.AddDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public void RemoveDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn remove_drag_drop_internal_delegate(self: &Gc<Self>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIScrollList.RemoveDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public EZDragDropHelper.DragDrop_InternalDelegate GetDragDropInternalDelegate()
@@ -2380,7 +2867,7 @@ impl UIScrollList {
     //     return null;
     // }
     pub fn get_drag_drop_internal_delegate(self: &Gc<Self>) -> EZDragDropHelper_DragDrop_InternalDelegate {
-        todo_port!("UIScrollList.GetDragDropInternalDelegate")
+        None
     }
 
     // private void OnDrawGizmosSelected()
@@ -2397,7 +2884,7 @@ impl UIScrollList {
     //     Gizmos.DrawLine(vector4, vector);
     // }
     pub fn on_draw_gizmos_selected(self: &Gc<Self>) {
-        todo_port!("UIScrollList.OnDrawGizmosSelected")
+        // PORT: editor-only (Unity calls OnDrawGizmosSelected only in the Scene view); the player never runs it.
     }
 
     // public static UIScrollList Create(string name, Vector3 pos)
@@ -2407,7 +2894,9 @@ impl UIScrollList {
     //     return (UIScrollList)gameObject.AddComponent(typeof(UIScrollList));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UIScrollList>> {
-        todo_port!("UIScrollList.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(scene::add_component(&game_object, UIScrollList::default()))
     }
 
     // public static UIScrollList Create(string name, Vector3 pos, Quaternion rotation)
@@ -2418,7 +2907,10 @@ impl UIScrollList {
     //     return (UIScrollList)gameObject.AddComponent(typeof(UIScrollList));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UIScrollList>> {
-        todo_port!("UIScrollList.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(scene::add_component(&game_object, UIScrollList::default()))
     }
 
     // public void DrawPreTransitionUI(int selState, IGUIScriptSelector gui)
@@ -2426,7 +2918,11 @@ impl UIScrollList {
     //     scriptWithMethodToInvoke = gui.DrawScriptSelection(scriptWithMethodToInvoke, ref methodToInvokeOnSelect);
     // }
     pub fn draw_pre_transition_ui(self: &Gc<Self>, sel_state: i32, gui: Option<Gc<dyn IGUIScriptSelector>>) {
-        todo_port!("UIScrollList.DrawPreTransitionUI")
+        let _ = sel_state;
+        let s = self.m();
+        s.script_with_method_to_invoke = gui
+            .expect("NullReferenceException: gui")
+            .draw_script_selection(s.script_with_method_to_invoke.clone(), &mut s.method_to_invoke_on_select);
     }
 
     // GameObject IUIObject.get_gameObject()
@@ -2434,7 +2930,7 @@ impl UIScrollList {
     //     return base.gameObject;
     // }
     pub fn get_game_object(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("UIScrollList.IUIObject.get_gameObject")
+        Some(self.base.game_object())
     }
 
     // Transform IUIObject.get_transform()
@@ -2442,7 +2938,7 @@ impl UIScrollList {
     //     return base.transform;
     // }
     pub fn get_transform(self: &Gc<Self>) -> Option<Gc<Transform>> {
-        todo_port!("UIScrollList.IUIObject.get_transform")
+        Some(self.base.transform())
     }
 
     // string IUIObject.get_name()
@@ -2450,7 +2946,7 @@ impl UIScrollList {
     //     return base.name;
     // }
     pub fn get_name(self: &Gc<Self>) -> String {
-        todo_port!("UIScrollList.IUIObject.get_name")
+        self.base.game_object().name.clone()
     }
 
     // get
@@ -2458,7 +2954,7 @@ impl UIScrollList {
     //     return scrollPos;
     // }
     pub fn scroll_position(self: &Gc<Self>) -> f32 {
-        todo_port!("UIScrollList.ScrollPosition.get")
+        self.scroll_pos
     }
 
     // set
@@ -2466,22 +2962,22 @@ impl UIScrollList {
     //     ScrollListTo(value);
     // }
     pub fn set_scroll_position(self: &Gc<Self>, value: f32) {
-        todo_port!("UIScrollList.ScrollPosition.set")
+        self.scroll_list_to(value);
     }
 
     // => snappedItem
     pub fn snapped_item(self: &Gc<Self>) -> Option<Gc<dyn IUIListObject>> {
-        todo_port!("UIScrollList.SnappedItem.get")
+        self.snapped_item.clone()
     }
 
     // => contentExtents
     pub fn content_extents(self: &Gc<Self>) -> f32 {
-        todo_port!("UIScrollList.ContentExtents.get")
+        self.content_extents
     }
 
     // => amtOfPlay
     pub fn unviewable_area(self: &Gc<Self>) -> f32 {
-        todo_port!("UIScrollList.UnviewableArea.get")
+        self.amt_of_play
     }
 
     // get
@@ -2489,7 +2985,7 @@ impl UIScrollList {
     //     return selectedItem;
     // }
     pub fn selected_item(self: &Gc<Self>) -> Option<Gc<dyn IUIListObject>> {
-        todo_port!("UIScrollList.SelectedItem.get")
+        self.selected_item.clone()
     }
 
     // set
@@ -2512,17 +3008,32 @@ impl UIScrollList {
     //     }
     // }
     pub fn set_selected_item_1(self: &Gc<Self>, value: Option<Gc<dyn IUIListObject>>) {
-        todo_port!("UIScrollList.SelectedItem.set")
+        let s = self.m();
+        let i_ui_list_object = s.selected_item.clone();
+        if let Some(si) = s.selected_item.clone() {
+            si.set_selected(false);
+        }
+        if value.is_none() {
+            s.selected_item = None;
+            return;
+        }
+        s.selected_item = value;
+        s.selected_item.clone().unwrap().set_selected(true);
+        if i_ui_list_object != s.selected_item {
+            if let Some(d) = s.change_delegate.clone() {
+                d(Some(self.clone() as Gc<dyn IUIObject>));
+            }
+        }
     }
 
     // => lastClickedControl
     pub fn last_clicked_control(self: &Gc<Self>) -> Option<Gc<dyn IUIObject>> {
-        todo_port!("UIScrollList.LastClickedControl.get")
+        self.last_clicked_control.clone()
     }
 
     // => items.Count
     pub fn count(self: &Gc<Self>) -> i32 {
-        todo_port!("UIScrollList.Count.get")
+        self.items.len() as i32
     }
 
     // get
@@ -2530,7 +3041,7 @@ impl UIScrollList {
     //     return m_controlIsEnabled;
     // }
     pub fn control_is_enabled(self: &Gc<Self>) -> bool {
-        todo_port!("UIScrollList.controlIsEnabled.get")
+        self.m_control_is_enabled
     }
 
     // set
@@ -2542,7 +3053,13 @@ impl UIScrollList {
     //     }
     // }
     pub fn set_control_is_enabled(self: &Gc<Self>, value: bool) {
-        todo_port!("UIScrollList.controlIsEnabled.set")
+        let s = self.m();
+        s.m_control_is_enabled = value;
+        let mut i = 0;
+        while i < s.items.len() as i32 {
+            IUIObject::set_control_is_enabled(li(&s.items, i), value);
+            i += 1;
+        }
     }
 
     // get
@@ -2550,7 +3067,9 @@ impl UIScrollList {
     //     return DetargetOnDisable;
     // }
     pub fn detarget_on_disable(self: &Gc<Self>) -> bool {
-        todo_port!("UIScrollList.DetargetOnDisable.get")
+        // PORT: the C# getter returns DetargetOnDisable (itself): infinite recursion, a StackOverflowException
+        // in Mono. Nothing in the game reads it; raised here as that exception.
+        panic!("StackOverflowException: UIScrollList.DetargetOnDisable.get")
     }
 
     // set
@@ -2558,7 +3077,9 @@ impl UIScrollList {
     //     DetargetOnDisable = value;
     // }
     pub fn set_detarget_on_disable(self: &Gc<Self>, value: bool) {
-        todo_port!("UIScrollList.DetargetOnDisable.set")
+        // PORT: the C# setter assigns DetargetOnDisable (itself): infinite recursion, a StackOverflowException.
+        let _ = value;
+        panic!("StackOverflowException: UIScrollList.DetargetOnDisable.set")
     }
 
     // get
@@ -2566,7 +3087,7 @@ impl UIScrollList {
     //     return container;
     // }
     pub fn container(self: &Gc<Self>) -> Option<Gc<dyn IUIContainer>> {
-        todo_port!("UIScrollList.Container.get")
+        self.container.clone()
     }
 
     // set
@@ -2586,7 +3107,16 @@ impl UIScrollList {
     //     }
     // }
     pub fn set_container(self: &Gc<Self>, value: Option<Gc<dyn IUIContainer>>) {
-        todo_port!("UIScrollList.Container.set")
+        let s = self.m();
+        if value != s.container {
+            if s.container.is_some() {
+                self.remove_items_from_container();
+            }
+            s.container = value;
+            self.add_items_to_container();
+        } else {
+            s.container = value;
+        }
     }
 
     // get
@@ -2594,14 +3124,14 @@ impl UIScrollList {
     //     return null;
     // }
     pub fn data(self: &Gc<Self>) -> uc::Object {
-        todo_port!("UIScrollList.Data.get")
+        None
     }
 
     // set
     // {
     // }
     pub fn set_data(self: &Gc<Self>, value: uc::Object) {
-        todo_port!("UIScrollList.Data.set")
+        let _ = value;
     }
 
     // get
@@ -2609,14 +3139,14 @@ impl UIScrollList {
     //     return false;
     // }
     pub fn is_draggable(self: &Gc<Self>) -> bool {
-        todo_port!("UIScrollList.IsDraggable.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_is_draggable(self: &Gc<Self>, value: bool) {
-        todo_port!("UIScrollList.IsDraggable.set")
+        let _ = value;
     }
 
     // get
@@ -2624,14 +3154,14 @@ impl UIScrollList {
     //     return -1;
     // }
     pub fn drop_mask(self: &Gc<Self>) -> i32 {
-        todo_port!("UIScrollList.DropMask.get")
+        -1
     }
 
     // set
     // {
     // }
     pub fn set_drop_mask(self: &Gc<Self>, value: i32) {
-        todo_port!("UIScrollList.DropMask.set")
+        let _ = value;
     }
 
     // get
@@ -2639,14 +3169,14 @@ impl UIScrollList {
     //     return 0f;
     // }
     pub fn drag_offset(self: &Gc<Self>) -> f32 {
-        todo_port!("UIScrollList.DragOffset.get")
+        0.0
     }
 
     // set
     // {
     // }
     pub fn set_drag_offset(self: &Gc<Self>, value: f32) {
-        todo_port!("UIScrollList.DragOffset.set")
+        let _ = value;
     }
 
     // get
@@ -2654,14 +3184,14 @@ impl UIScrollList {
     //     return EZAnimation.EASING_TYPE.Default;
     // }
     pub fn cancel_drag_easing(self: &Gc<Self>) -> EZAnimation_EASING_TYPE {
-        todo_port!("UIScrollList.CancelDragEasing.get")
+        EZAnimation_EASING_TYPE::Default
     }
 
     // set
     // {
     // }
     pub fn set_cancel_drag_easing(self: &Gc<Self>, value: EZAnimation_EASING_TYPE) {
-        todo_port!("UIScrollList.CancelDragEasing.set")
+        let _ = value;
     }
 
     // get
@@ -2669,14 +3199,14 @@ impl UIScrollList {
     //     return 0f;
     // }
     pub fn cancel_drag_duration(self: &Gc<Self>) -> f32 {
-        todo_port!("UIScrollList.CancelDragDuration.get")
+        0.0
     }
 
     // set
     // {
     // }
     pub fn set_cancel_drag_duration(self: &Gc<Self>, value: f32) {
-        todo_port!("UIScrollList.CancelDragDuration.set")
+        let _ = value;
     }
 
     // get
@@ -2684,14 +3214,14 @@ impl UIScrollList {
     //     return false;
     // }
     pub fn is_dragging(self: &Gc<Self>) -> bool {
-        todo_port!("UIScrollList.IsDragging.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_is_dragging(self: &Gc<Self>, value: bool) {
-        todo_port!("UIScrollList.IsDragging.set")
+        let _ = value;
     }
 
     // get
@@ -2699,14 +3229,14 @@ impl UIScrollList {
     //     return null;
     // }
     pub fn drop_target(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("UIScrollList.DropTarget.get")
+        None
     }
 
     // set
     // {
     // }
     pub fn set_drop_target(self: &Gc<Self>, value: Option<Gc<GameObject>>) {
-        todo_port!("UIScrollList.DropTarget.set")
+        let _ = value;
     }
 
     // get
@@ -2714,14 +3244,14 @@ impl UIScrollList {
     //     return false;
     // }
     pub fn drop_handled(self: &Gc<Self>) -> bool {
-        todo_port!("UIScrollList.DropHandled.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_drop_handled(self: &Gc<Self>, value: bool) {
-        todo_port!("UIScrollList.DropHandled.set")
+        let _ = value;
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.
@@ -2948,3 +3478,93 @@ pub type UIScrollList_SnapCoordProc_Fn = std::rc::Rc<dyn Fn(f32) -> bool>;
 pub type UIScrollList_ItemSnappedDelegate = Option<std::rc::Rc<dyn Fn(Option<Gc<dyn IUIListObject>>)>>;
 pub type UIScrollList_ItemSnappedDelegate_Fn = std::rc::Rc<dyn Fn(Option<Gc<dyn IUIListObject>>)>;
 
+// PORT: helpers carried over with the reused BTB1/BTB2 bodies.
+/// `items[i]` (a null entry would throw NullReferenceException in C#).
+fn li(v: &[Option<Gc<dyn IUIListObject>>], i: i32) -> Gc<dyn IUIListObject> {
+    v[i as usize].clone().expect("NullReferenceException: list item")
+}
+
+/// `item.transform`
+fn ltr(o: &Gc<dyn IUIListObject>) -> Gc<Transform> { IUIObject::transform(o.clone()).expect("NullReferenceException: item.transform") }
+
+/// `item.gameObject`
+fn lgo(o: &Gc<dyn IUIListObject>) -> Gc<GameObject> { IUIObject::game_object(o.clone()).expect("NullReferenceException: item.gameObject") }
+
+/// `item.transform.localPosition`
+fn lpos(o: &Gc<dyn IUIListObject>) -> Vec3 { ltr(o).local_position }
+
+/// `item.transform.localPosition = v`
+fn set_lpos(o: &Gc<dyn IUIListObject>, v: Vec3) { ltr(o).m().local_position = v; }
+
+/// `item.TopLeftEdge`
+fn tl(o: &Gc<dyn IUIListObject>) -> Vec2 { o.clone().top_left_edge() }
+
+/// `item.BottomRightEdge`
+fn br(o: &Gc<dyn IUIListObject>) -> Vec2 { o.clone().bottom_right_edge() }
+
+/// `if (!item.gameObject.activeInHierarchy) item.gameObject.SetActive(true);`
+fn activate(o: &Gc<dyn IUIListObject>) {
+    let go = lgo(o);
+    if !go.active_in_hierarchy() {
+        scene::set_active(&go, true);
+    }
+}
+
+/// Unity `go != null` (a destroyed object compares equal to null).
+fn go_alive(g: &Option<Gc<GameObject>>) -> bool { g.as_ref().map(|g| !g.destroyed).unwrap_or(false) }
+
+/// Unity `camera != null`
+fn cam_alive(c: &Option<Gc<Camera>>) -> bool { c.as_ref().map(|c| !c.base.is_destroyed()).unwrap_or(false) }
+
+/// Unity `slider != null`
+fn slider_alive(c: &Option<Gc<UISlider>>) -> bool { c.as_ref().map(|c| !sr(c).base.is_destroyed()).unwrap_or(false) }
+
+/// `((BoxCollider)collider).center = v`
+fn set_box_center(c: &Gc<Collider>, v: Vec3) {
+    if let ColliderShape::Box { center, .. } = &mut c.m().shape {
+        *center = v;
+    }
+}
+
+/// `(IUIListObject)go.GetComponent(typeof(IUIListObject))`: the first live component that implements the
+/// interface (UIListItem, UIListButton, UIListItemContainer are its only implementations).
+fn go_list_object(go: &Gc<GameObject>) -> Option<Gc<dyn IUIListObject>> {
+    for s in go.comps.iter() {
+        if s.c.base().is_destroyed() {
+            continue;
+        }
+        if let Some(g) = Gc::<UIListItem>::from_any(&s.any) {
+            return Some(g);
+        }
+        if let Some(g) = Gc::<UIListButton>::from_any(&s.any) {
+            return Some(g);
+        }
+        if let Some(g) = Gc::<UIListItemContainer>::from_any(&s.any) {
+            return Some(g);
+        }
+    }
+    None
+}
+
+/// `go.GetComponentsInChildren(typeof(SpriteRoot))` (active objects only, depth first, like Unity 4).
+fn sprite_roots_in_children(go: &Gc<GameObject>) -> Vec<Gc<dyn SpriteRootVirtual>> {
+    fn walk(g: &Gc<GameObject>, out: &mut Vec<Gc<dyn SpriteRootVirtual>>) {
+        if !g.active_in_hierarchy() {
+            return;
+        }
+        for s in g.comps.iter() {
+            if s.c.base().is_destroyed() {
+                continue;
+            }
+            if let Some(r) = SpriteRoot::dyn_from_slot(s) {
+                out.push(r);
+            }
+        }
+        for ch in g.transform.children.iter() {
+            walk(&ch.game_object(), out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(go, &mut out);
+    out
+}

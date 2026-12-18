@@ -68,7 +68,12 @@ impl Rect3D {
     //     m_width = (m_height = float.NaN);
     // }
     pub fn from_points(&mut self, tl: Vec3, tr: Vec3, bl: Vec3) {
-        todo_port!("Rect3D.FromPoints")
+        self.m_tl = tl;
+        self.m_tr = tr;
+        self.m_bl = bl;
+        self.m_br = tr + (bl - tl);
+        self.m_height = f32::NAN;
+        self.m_width = self.m_height;
     }
 
     // public Rect GetRect()
@@ -76,7 +81,9 @@ impl Rect3D {
     //     return Rect.MinMaxRect(m_bl.x, m_bl.y, m_tr.x, m_tl.y);
     // }
     pub fn get_rect(&mut self) -> Rect {
-        todo_port!("Rect3D.GetRect")
+        // Rect.MinMaxRect(xmin, ymin, xmax, ymax)
+        let (xmin, ymin, xmax, ymax) = (self.m_bl.x, self.m_bl.y, self.m_tr.x, self.m_tl.y);
+        Rect::new(xmin, ymin, xmax - xmin, ymax - ymin)
     }
 
     // public void FromRect(Rect r)
@@ -84,7 +91,7 @@ impl Rect3D {
     //     FromPoints(new Vector3(r.xMin, r.yMax, 0f), new Vector3(r.xMax, r.yMax, 0f), new Vector3(r.xMin, r.yMin, 0f));
     // }
     pub fn from_rect(&mut self, r: Rect) {
-        todo_port!("Rect3D.FromRect")
+        self.from_points(Vec3::new(r.x_min(), r.y_max(), 0.0), Vec3::new(r.x_max(), r.y_max(), 0.0), Vec3::new(r.x_min(), r.y_min(), 0.0));
     }
 
     // public void MultFast(Matrix4x4 matrix)
@@ -96,7 +103,12 @@ impl Rect3D {
     //     m_width = (m_height = float.NaN);
     // }
     pub fn mult_fast(&mut self, matrix: Mat4) {
-        todo_port!("Rect3D.MultFast")
+        self.m_tl = multiply_point3x4(&matrix, self.m_tl);
+        self.m_tr = multiply_point3x4(&matrix, self.m_tr);
+        self.m_bl = multiply_point3x4(&matrix, self.m_bl);
+        self.m_br = multiply_point3x4(&matrix, self.m_br);
+        self.m_height = f32::NAN;
+        self.m_width = self.m_height;
     }
 
     // public static Rect3D MultFast(Rect3D rect, Matrix4x4 matrix)
@@ -117,22 +129,22 @@ impl Rect3D {
 
     // => m_tl
     pub fn top_left(&mut self) -> Vec3 {
-        todo_port!("Rect3D.topLeft.get")
+        self.m_tl
     }
 
     // => m_tr
     pub fn top_right(&mut self) -> Vec3 {
-        todo_port!("Rect3D.topRight.get")
+        self.m_tr
     }
 
     // => m_bl
     pub fn bottom_left(&mut self) -> Vec3 {
-        todo_port!("Rect3D.bottomLeft.get")
+        self.m_bl
     }
 
     // => m_br
     pub fn bottom_right(&mut self) -> Vec3 {
-        todo_port!("Rect3D.bottomRight.get")
+        self.m_br
     }
 
     // get
@@ -144,7 +156,10 @@ impl Rect3D {
     //     return m_width;
     // }
     pub fn width(&mut self) -> f32 {
-        todo_port!("Rect3D.width.get")
+        if self.m_width.is_nan() {
+            self.m_width = self.m_tr.distance(self.m_tl);
+        }
+        self.m_width
     }
 
     // get
@@ -156,7 +171,15 @@ impl Rect3D {
     //     return m_height;
     // }
     pub fn height(&mut self) -> f32 {
-        todo_port!("Rect3D.height.get")
+        if self.m_height.is_nan() {
+            self.m_height = self.m_tl.distance(self.m_bl);
+        }
+        self.m_height
     }
 }
 
+// PORT: helpers carried over with the reused BTB1/BTB2 bodies.
+/// Unity `Matrix4x4.MultiplyPoint3x4`: rows 0..2 of the matrix times (p, 1).
+fn multiply_point3x4(m: &Mat4, p: Vec3) -> Vec3 {
+    (*m * p.extend(1.0)).truncate()
+}

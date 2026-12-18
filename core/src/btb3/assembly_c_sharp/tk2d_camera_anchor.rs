@@ -56,7 +56,7 @@ impl tk2dCameraAnchor {
     //     UpdateTransform();
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dCameraAnchor.Start")
+        self.update_transform();
     }
 
     // private void UpdateTransform()
@@ -134,7 +134,62 @@ impl tk2dCameraAnchor {
     //     }
     // }
     pub fn update_transform(self: &Gc<Self>) {
-        todo_port!("tk2dCameraAnchor.UpdateTransform")
+        use crate::btb2::compat_q19::alive;
+        use crate::engine::Vec3;
+        if !alive(&self.anchor_camera()) {
+            return;
+        }
+        let mut num = 1.0f32;
+        let my_transform = self.my_transform().expect("NullReferenceException: myTransform");
+        let local_position = my_transform.local_position;
+        let atk = self.anchor_tk2d_camera();
+        let tk2d_camera2 = if !alive(&atk)
+            || atk.as_ref().unwrap().camera_settings().expect("NullReferenceException: CameraSettings").projection
+                == crate::btb3::assembly_c_sharp::tk2d_camera_settings::tk2dCameraSettings_ProjectionType::Perspective
+        {
+            None
+        } else {
+            atk
+        };
+        let mut rect = crate::engine::ui::Rect::default();
+        if let Some(c2) = tk2d_camera2.clone().filter(|c| !c.base.is_destroyed()) {
+            rect = if !self.anchor_to_native_bounds { c2.screen_extents() } else { c2.native_screen_extents() };
+            num = c2.get_size_at_distance(1.0);
+        } else {
+            let cam = self.anchor_camera().unwrap();
+            rect = crate::engine::ui::Rect { x: 0.0, y: 0.0, width: cam.pixel_width() as f32, height: cam.pixel_height() as f32 };
+        }
+        let y_min = rect.y_min();
+        let y_max = rect.y_max();
+        let y = (y_min + y_max) * 0.5;
+        let x_min = rect.x_min();
+        let x_max = rect.x_max();
+        let x = (x_min + x_max) * 0.5;
+        let vector = match self.anchor_point() {
+            tk2dBaseSprite_Anchor::UpperLeft => Vec3::new(x_min, y_max, local_position.z),
+            tk2dBaseSprite_Anchor::UpperCenter => Vec3::new(x, y_max, local_position.z),
+            tk2dBaseSprite_Anchor::UpperRight => Vec3::new(x_max, y_max, local_position.z),
+            tk2dBaseSprite_Anchor::MiddleLeft => Vec3::new(x_min, y, local_position.z),
+            tk2dBaseSprite_Anchor::MiddleCenter => Vec3::new(x, y, local_position.z),
+            tk2dBaseSprite_Anchor::MiddleRight => Vec3::new(x_max, y, local_position.z),
+            tk2dBaseSprite_Anchor::LowerLeft => Vec3::new(x_min, y_min, local_position.z),
+            tk2dBaseSprite_Anchor::LowerCenter => Vec3::new(x, y_min, local_position.z),
+            tk2dBaseSprite_Anchor::LowerRight => Vec3::new(x_max, y_min, local_position.z),
+            #[allow(unreachable_patterns)]
+            _ => Vec3::ZERO,
+        };
+        let vector2 = vector + Vec3::new(num * self.offset.x, num * self.offset.y, 0.0);
+        if !alive(&tk2d_camera2) {
+            let vector3 = self.anchor_camera().unwrap().screen_to_world_point(vector2);
+            if !crate::btb2::compat_q19::v3_eq(my_transform.position(), vector3) {
+                my_transform.m().set_position(vector3);
+            }
+        } else {
+            let local_position2 = my_transform.local_position;
+            if !crate::btb2::compat_q19::v3_eq(local_position2, vector2) {
+                my_transform.m().local_position = vector2;
+            }
+        }
     }
 
     // public void ForceUpdateTransform()
@@ -142,7 +197,7 @@ impl tk2dCameraAnchor {
     //     UpdateTransform();
     // }
     pub fn force_update_transform(self: &Gc<Self>) {
-        todo_port!("tk2dCameraAnchor.ForceUpdateTransform")
+        self.update_transform();
     }
 
     // private void LateUpdate()
@@ -150,7 +205,7 @@ impl tk2dCameraAnchor {
     //     UpdateTransform();
     // }
     pub fn late_update(self: &Gc<Self>) {
-        todo_port!("tk2dCameraAnchor.LateUpdate")
+        self.update_transform();
     }
 
     // get
@@ -174,7 +229,18 @@ impl tk2dCameraAnchor {
     //     return _anchorPoint;
     // }
     pub fn anchor_point(self: &Gc<Self>) -> tk2dBaseSprite_Anchor {
-        todo_port!("tk2dCameraAnchor.AnchorPoint.get")
+        let s = self.m();
+        if s.anchor != -1 {
+            if s.anchor >= 0 && s.anchor <= 2 {
+                s._anchor_point = tk2dBaseSprite_Anchor::from_i32(s.anchor + 6);
+            } else if s.anchor >= 6 && s.anchor <= 8 {
+                s._anchor_point = tk2dBaseSprite_Anchor::from_i32(s.anchor - 6);
+            } else {
+                s._anchor_point = tk2dBaseSprite_Anchor::from_i32(s.anchor);
+            }
+            s.anchor = -1;
+        }
+        s._anchor_point
     }
 
     // set
@@ -182,7 +248,7 @@ impl tk2dCameraAnchor {
     //     _anchorPoint = value;
     // }
     pub fn set_anchor_point(self: &Gc<Self>, value: tk2dBaseSprite_Anchor) {
-        todo_port!("tk2dCameraAnchor.AnchorPoint.set")
+        self.m()._anchor_point = value;
     }
 
     // get
@@ -190,7 +256,7 @@ impl tk2dCameraAnchor {
     //     return offset;
     // }
     pub fn anchor_offset_pixels(self: &Gc<Self>) -> Vec2 {
-        todo_port!("tk2dCameraAnchor.AnchorOffsetPixels.get")
+        self.offset
     }
 
     // set
@@ -198,7 +264,7 @@ impl tk2dCameraAnchor {
     //     offset = value;
     // }
     pub fn set_anchor_offset_pixels(self: &Gc<Self>, value: Vec2) {
-        todo_port!("tk2dCameraAnchor.AnchorOffsetPixels.set")
+        self.m().offset = value;
     }
 
     // get
@@ -206,7 +272,7 @@ impl tk2dCameraAnchor {
     //     return anchorToNativeBounds;
     // }
     pub fn anchor_to_native_bounds(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dCameraAnchor.AnchorToNativeBounds.get")
+        self.anchor_to_native_bounds
     }
 
     // set
@@ -214,7 +280,7 @@ impl tk2dCameraAnchor {
     //     anchorToNativeBounds = value;
     // }
     pub fn set_anchor_to_native_bounds(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dCameraAnchor.AnchorToNativeBounds.set")
+        self.m().anchor_to_native_bounds = value;
     }
 
     // get
@@ -236,7 +302,9 @@ impl tk2dCameraAnchor {
     //     _anchorCameraCached = null;
     // }
     pub fn set_anchor_camera(self: &Gc<Self>, value: Option<Gc<Camera>>) {
-        todo_port!("tk2dCameraAnchor.AnchorCamera.set")
+        let s = self.m();
+        s._anchor_camera = value;
+        s._anchor_camera_cached = None;
     }
 
     // get
@@ -249,7 +317,17 @@ impl tk2dCameraAnchor {
     //     return _anchorTk2dCamera;
     // }
     pub fn anchor_tk2d_camera(self: &Gc<Self>) -> Option<Gc<tk2dCamera>> {
-        todo_port!("tk2dCameraAnchor.AnchorTk2dCamera.get")
+        let s = self.m();
+        let same = match (&s._anchor_camera_cached, &s._anchor_camera) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Gc::ptr_eq(a, b),
+            _ => false,
+        };
+        if !same {
+            s._anchor_tk2d_camera = s._anchor_camera.as_ref().expect("NullReferenceException: _anchorCamera").base.game_object().get_component::<tk2dCamera>();
+            s._anchor_camera_cached = s._anchor_camera.clone();
+        }
+        s._anchor_tk2d_camera.clone()
     }
 
     // get
@@ -261,7 +339,11 @@ impl tk2dCameraAnchor {
     //     return _myTransform;
     // }
     pub fn my_transform(self: &Gc<Self>) -> Option<Gc<Transform>> {
-        todo_port!("tk2dCameraAnchor.myTransform.get")
+        let s = self.m();
+        if !crate::btb2::compat_q19::transform_alive(&s._my_transform) {
+            s._my_transform = Some(s.base.transform());
+        }
+        s._my_transform.clone()
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

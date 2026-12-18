@@ -9,6 +9,8 @@ use crate::btb3::assembly_c_sharp::sprite_text::SpriteText_Anchor_Pos;
 use crate::engine::Gc;
 use crate::engine::Vec4;
 use crate::engine::render::Camera;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q8 as compat;
 
 // ==================================================================== SpriteTextMirror
 /// C# class `SpriteTextMirror` (Assembly-CSharp\SpriteTextMirror.cs:3).

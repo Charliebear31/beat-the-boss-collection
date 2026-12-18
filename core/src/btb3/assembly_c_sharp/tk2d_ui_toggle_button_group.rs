@@ -49,7 +49,7 @@ impl tk2dUIToggleButtonGroup {
     //     Setup();
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dUIToggleButtonGroup.Awake")
+        self.setup();
     }
 
     // protected void Setup()
@@ -67,7 +67,19 @@ impl tk2dUIToggleButtonGroup {
     //     SetToggleButtonUsingSelectedIndex();
     // }
     pub fn setup(self: &Gc<Self>) {
-        todo_port!("tk2dUIToggleButtonGroup.Setup")
+        let array = self.toggle_btns.clone();
+        for tk2d_ui_toggle_button2 in array.iter() {
+            if let Some(b) = tk2d_ui_toggle_button2 {
+                if b.tk2d_ui_base_item_control().base.is_destroyed() {
+                    continue;
+                }
+                tk2dUIToggleButton::set_is_in_toggle_group(b, true);
+                tk2dUIToggleButton::set_is_on(b, false);
+                let me = self.clone();
+                crate::btb2::compat_q21::event_add(&mut b.m().tk2d_ui_toggle_button_mut().on_toggle, self.addr(), "ButtonToggle", std::rc::Rc::new(move |t: Option<Gc<dyn tk2dUIToggleButtonVirtual>>| me.button_toggle(t)));
+            }
+        }
+        self.set_toggle_button_using_selected_index();
     }
 
     // public void AddNewToggleButtons(tk2dUIToggleButton[] newToggleBtns)
@@ -77,7 +89,9 @@ impl tk2dUIToggleButtonGroup {
     //     Setup();
     // }
     pub fn add_new_toggle_buttons(self: &Gc<Self>, new_toggle_btns: &mut Vec<Option<Gc<dyn tk2dUIToggleButtonVirtual>>>) {
-        todo_port!("tk2dUIToggleButtonGroup.AddNewToggleButtons")
+        self.clear_existing_toggle_btns();
+        self.m().toggle_btns = new_toggle_btns.clone();
+        self.setup();
     }
 
     // private void ClearExistingToggleBtns()
@@ -94,7 +108,15 @@ impl tk2dUIToggleButtonGroup {
     //     }
     // }
     pub fn clear_existing_toggle_btns(self: &Gc<Self>) {
-        todo_port!("tk2dUIToggleButtonGroup.ClearExistingToggleBtns")
+        if self.toggle_btns.len() > 0 {
+            let array = self.toggle_btns.clone();
+            for tk2d_ui_toggle_button2 in array.iter() {
+                let b = tk2d_ui_toggle_button2.as_ref().expect("NullReferenceException: toggleBtn");
+                tk2dUIToggleButton::set_is_in_toggle_group(b, false);
+                crate::btb2::compat_q21::event_remove(&mut b.m().tk2d_ui_toggle_button_mut().on_toggle, self.addr(), "ButtonToggle");
+                tk2dUIToggleButton::set_is_on(b, false);
+            }
+        }
     }
 
     // private void SetToggleButtonUsingSelectedIndex()
@@ -113,7 +135,15 @@ impl tk2dUIToggleButtonGroup {
     //     }
     // }
     pub fn set_toggle_button_using_selected_index(self: &Gc<Self>) {
-        todo_port!("tk2dUIToggleButtonGroup.SetToggleButtonUsingSelectedIndex")
+        let mut tk2d_ui_toggle_button2: Option<Gc<dyn tk2dUIToggleButtonVirtual>> = None;
+        if self.selected_index >= 0 && self.selected_index < self.toggle_btns.len() as i32 {
+            tk2d_ui_toggle_button2 = self.toggle_btns[self.selected_index as usize].clone();
+            tk2dUIToggleButton::set_is_on(tk2d_ui_toggle_button2.as_ref().expect("NullReferenceException: toggleBtn"), true);
+        } else {
+            tk2d_ui_toggle_button2 = None;
+            self.m().selected_index = -1;
+            self.button_toggle(tk2d_ui_toggle_button2);
+        }
     }
 
     // private void ButtonToggle(tk2dUIToggleButton toggleButton)
@@ -145,7 +175,26 @@ impl tk2dUIToggleButtonGroup {
     //     }
     // }
     pub fn button_toggle(self: &Gc<Self>, toggle_button: Option<Gc<dyn tk2dUIToggleButtonVirtual>>) {
-        todo_port!("tk2dUIToggleButtonGroup.ButtonToggle")
+        if toggle_button.as_ref().map(|b| !b.tk2d_ui_base_item_control().base.is_destroyed()).unwrap_or(false) && !tk2dUIToggleButton::is_on(toggle_button.as_ref().unwrap()) {
+            return;
+        }
+        let array = self.toggle_btns.clone();
+        for tk2d_ui_toggle_button2 in array.iter() {
+            if !crate::btb2::compat_q21::same(tk2d_ui_toggle_button2, &toggle_button) {
+                tk2dUIToggleButton::set_is_on(tk2d_ui_toggle_button2.as_ref().expect("NullReferenceException: toggleBtn"), false);
+            }
+        }
+        if !crate::btb2::compat_q21::same(&toggle_button, &self.selected_toggle_button) {
+            self.m().selected_toggle_button = toggle_button;
+            self.set_selected_index_from_selected_toggle_button();
+            let handlers = self.on_change.clone();
+            for h in handlers.iter() {
+                h(Some(self.clone()));
+            }
+            if crate::btb2::compat_q21::go_alive(&self.send_message_target) && self.send_message_on_change_method_name.len() > 0 {
+                crate::engine::messages::send_message(self.send_message_target.as_ref().unwrap(), &self.send_message_on_change_method_name.clone(), Some(self.clone().into_any()), crate::engine::messages::SendMessageOptions::RequireReceiver);
+            }
+        }
     }
 
     // private void SetSelectedIndexFromSelectedToggleButton()
@@ -162,12 +211,19 @@ impl tk2dUIToggleButtonGroup {
     //     }
     // }
     pub fn set_selected_index_from_selected_toggle_button(self: &Gc<Self>) {
-        todo_port!("tk2dUIToggleButtonGroup.SetSelectedIndexFromSelectedToggleButton")
+        self.m().selected_index = -1;
+        for i in 0..self.toggle_btns.len() {
+            let tk2d_ui_toggle_button2 = self.toggle_btns[i].clone();
+            if crate::btb2::compat_q21::same(&tk2d_ui_toggle_button2, &self.selected_toggle_button) {
+                self.m().selected_index = i as i32;
+                break;
+            }
+        }
     }
 
     // => toggleBtns
     pub fn toggle_btns(self: &Gc<Self>) -> Vec<Option<Gc<dyn tk2dUIToggleButtonVirtual>>> {
-        todo_port!("tk2dUIToggleButtonGroup.ToggleBtns.get")
+        self.toggle_btns.clone()
     }
 
     // get
@@ -175,7 +231,7 @@ impl tk2dUIToggleButtonGroup {
     //     return selectedIndex;
     // }
     pub fn selected_index(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dUIToggleButtonGroup.SelectedIndex.get")
+        self.selected_index
     }
 
     // set
@@ -187,7 +243,10 @@ impl tk2dUIToggleButtonGroup {
     //     }
     // }
     pub fn set_selected_index(self: &Gc<Self>, value: i32) {
-        todo_port!("tk2dUIToggleButtonGroup.SelectedIndex.set")
+        if self.selected_index != value {
+            self.m().selected_index = value;
+            self.set_toggle_button_using_selected_index();
+        }
     }
 
     // get
@@ -195,7 +254,7 @@ impl tk2dUIToggleButtonGroup {
     //     return selectedToggleButton;
     // }
     pub fn selected_toggle_button(self: &Gc<Self>) -> Option<Gc<dyn tk2dUIToggleButtonVirtual>> {
-        todo_port!("tk2dUIToggleButtonGroup.SelectedToggleButton.get")
+        self.selected_toggle_button.clone()
     }
 
     // set
@@ -203,7 +262,7 @@ impl tk2dUIToggleButtonGroup {
     //     ButtonToggle(value);
     // }
     pub fn set_selected_toggle_button(self: &Gc<Self>, value: Option<Gc<dyn tk2dUIToggleButtonVirtual>>) {
-        todo_port!("tk2dUIToggleButtonGroup.SelectedToggleButton.set")
+        self.button_toggle(value);
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

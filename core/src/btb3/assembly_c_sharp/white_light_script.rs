@@ -14,6 +14,9 @@ use crate::engine::scene::Component;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::stage_id::StageID;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== WhiteLightScript
 /// C# MonoBehaviour `WhiteLightScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\WhiteLightScript.cs:3).
@@ -80,7 +83,14 @@ impl WhiteLightScript {
     //     return ialpha;
     // }
     pub fn clamp_alpha(self: &Gc<Self>, ialpha: f32) -> f32 {
-        todo_port!("WhiteLightScript.clampAlpha")
+        let _ = self;
+        if ialpha < 0.0 {
+            return 0.0;
+        }
+        if ialpha > 1.0 {
+            return 1.0;
+        }
+        ialpha
     }
 
     // public void SetPositionFront()
@@ -88,7 +98,7 @@ impl WhiteLightScript {
     //     startZ = -2f;
     // }
     pub fn set_position_front(self: &Gc<Self>) {
-        todo_port!("WhiteLightScript.SetPositionFront")
+        self.m().start_z = -2.0;
     }
 
     // public void SetPositionBack()
@@ -96,7 +106,7 @@ impl WhiteLightScript {
     //     startZ = -0.475f;
     // }
     pub fn set_position_back(self: &Gc<Self>) {
-        todo_port!("WhiteLightScript.SetPositionBack")
+        self.m().start_z = -0.475;
     }
 
     // public void SetPosition(float iStartZ)
@@ -112,7 +122,7 @@ impl WhiteLightScript {
     //     SetAlpha(ialpha, Color.white);
     // }
     pub fn set_alpha(self: &Gc<Self>, ialpha: f32) {
-        todo_port!("WhiteLightScript.SetAlpha")
+        self.set_alpha_3(ialpha, Vec4::ONE);
     }
 
     // public void SetAlpha(float ialpha, float ianimTime)
@@ -120,7 +130,7 @@ impl WhiteLightScript {
     //     SetAlpha(ialpha, ianimTime, Color.white);
     // }
     pub fn set_alpha_1(self: &Gc<Self>, ialpha: f32, ianim_time: f32) {
-        todo_port!("WhiteLightScript.SetAlpha")
+        self.set_alpha_4(ialpha, ianim_time, Vec4::ONE);
     }
 
     // public void SetAlpha(float ialpha, float ianimTime, float idelay)
@@ -128,7 +138,7 @@ impl WhiteLightScript {
     //     SetAlpha(ialpha, ianimTime, idelay, Color.white);
     // }
     pub fn set_alpha_2(self: &Gc<Self>, ialpha: f32, ianim_time: f32, idelay: f32) {
-        todo_port!("WhiteLightScript.SetAlpha")
+        self.set_alpha_5(ialpha, ianim_time, idelay, Vec4::ONE);
     }
 
     // public void SetAlpha(float ialpha, Color iColor)

@@ -126,7 +126,7 @@ impl GunWeaponManager {
     //     return startPos + (endPos - startPos) * (currentTime / endTime);
     // }
     pub fn animate<__T: GunWeaponManagerVirtual + ?Sized>(this: &Gc<__T>, start_pos: Vec3, end_pos: Vec3, current_time: f32, end_time: f32) -> Vec3 {
-        todo_port!("GunWeaponManager.Animate")
+        start_pos + (end_pos - start_pos) * (current_time / end_time)
     }
 
     // public GameObject PopBulletShell(Vector3 launcherPosition)

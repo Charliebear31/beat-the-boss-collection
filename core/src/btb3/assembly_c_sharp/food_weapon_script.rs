@@ -24,6 +24,9 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+use crate::btb3::compat_b2::*;
+use crate::btb3::compat_b2::prelude::*;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
 
 // ==================================================================== FoodWeaponScript
 /// C# MonoBehaviour `FoodWeaponScript : WeaponScript` (Assembly-CSharp\FoodWeaponScript.cs:4).

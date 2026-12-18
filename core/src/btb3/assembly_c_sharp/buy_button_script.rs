@@ -11,6 +11,10 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q13 as cq;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::engine::{coroutine, Vec3};
 
 // ==================================================================== BuyButtonScript
 /// C# MonoBehaviour `BuyButtonScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\BuyButtonScript.cs:4).
@@ -47,7 +51,8 @@ impl BuyButtonScript {
     //     StartCoroutine(startAction());
     // }
     pub fn start_animation(self: &Gc<Self>) {
-        todo_port!("BuyButtonScript.startAnimation")
+        coroutine::start_coroutine(&self.base, BuyButtonScript::start_trail(self.clone()));
+        coroutine::start_coroutine(&self.base, BuyButtonScript::start_action(self.clone()));
     }
 
     // private IEnumerator startAction()
@@ -63,7 +68,8 @@ impl BuyButtonScript {
     //     }
     // }
     pub async fn start_action(this: Gc<Self>) {
-        todo_port!("BuyButtonScript.startAction")
+        coroutine::start_coroutine(&this.base, BuyButtonScript::start_trail(this.clone()));
+        coroutine::start_coroutine(&this.base, BuyButtonScript::start_action(this.clone()));
     }
 
     // private IEnumerator startTrail()
@@ -105,7 +111,8 @@ impl BuyButtonScript {
     //     yield return null;
     // }
     pub async fn start_trail(this: Gc<Self>) {
-        todo_port!("BuyButtonScript.startTrail")
+        coroutine::start_coroutine(&this.base, BuyButtonScript::start_trail(this.clone()));
+        coroutine::start_coroutine(&this.base, BuyButtonScript::start_action(this.clone()));
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

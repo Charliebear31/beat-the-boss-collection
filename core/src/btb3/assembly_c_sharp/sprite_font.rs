@@ -2,6 +2,7 @@
 //! replace each `todo_port!` with the line-by-line port of the C# block above it (PORTING.md).
 
 use crate::btb3::unity_compat as uc;
+use crate::btb3::compat_q7 as compat;
 use crate::btb3::assembly_c_sharp::sprite_char::SpriteChar;
 use crate::engine::Gc;
 use crate::engine::Vec2;
@@ -89,7 +90,43 @@ impl SpriteFont {
     //     CharacterSpacing = characterSpacing;
     // }
     pub fn load(self: &Gc<Self>, def: Option<Gc<uc::TextAsset>>) {
-        todo_port!("SpriteFont.Load")
+        let s = self.m();
+        let def = match def {
+            None => return,
+            Some(d) => d,
+        };
+        let mut num = 0;
+        s.font_def = Some(def.clone());
+        let mut array = compat::split_chars(&def.text(), &['\n']);
+        let me = self.clone();
+        let mut pos = self.parse_section("info", &mut array, Some(std::rc::Rc::new(move |l: String| me.header_parser(&l))), 0);
+        let me = self.clone();
+        pos = self.parse_section("common", &mut array, Some(std::rc::Rc::new(move |l: String| me.common_parser(&l))), pos);
+        let me = self.clone();
+        pos = self.parse_section("chars count", &mut array, Some(std::rc::Rc::new(move |l: String| me.char_count_parser(&l))), pos);
+        s.bleed_comp_uv = Vec2::new(0.0 / s.tex_width as f32, 0.0 / s.tex_height as f32);
+        s.bleed_comp_uv_max = s.bleed_comp_uv * -2.0;
+        while (pos as usize) < array.len() && (num as usize) < s.chars.len() && {
+            let line = array[pos as usize].clone();
+            pos += 1;
+            self.char_parser(&line, num)
+        } {
+            num += 1;
+        }
+        pos -= 1;
+        let me = self.clone();
+        pos = self.parse_section("kernings count", &mut array, Some(std::rc::Rc::new(move |l: String| me.kerning_count_parser(&l))), pos);
+        num = 0;
+        while (pos as usize) < array.len() && num < s.kernings_count {
+            let line = array[pos as usize].clone();
+            pos += 1;
+            if self.kerning_parser(&line) {
+                num += 1;
+            }
+        }
+        let character_spacing = s.char_spacing;
+        s.char_spacing = 0.0;
+        self.set_character_spacing(character_spacing);
     }
 
     // private int ParseSection(string tag, string[] lines, ParserDel parser, int pos)
@@ -107,7 +144,17 @@ impl SpriteFont {
     //     return pos;
     // }
     pub fn parse_section(self: &Gc<Self>, tag: &str, lines: &mut Vec<String>, parser: SpriteFont_ParserDel, pos: i32) -> i32 {
-        todo_port!("SpriteFont.ParseSection")
+        let mut pos = pos;
+        while (pos as usize) < lines.len() {
+            let text = compat::trim(&lines[pos as usize]);
+            if text.chars().count() >= 1 && text.starts_with(tag) {
+                (parser.as_ref().expect("NullReferenceException: parser"))(text);
+                pos += 1;
+                return pos;
+            }
+            pos += 1;
+        }
+        pos
     }
 
     // private int FindField(string label, string[] fields, int pos, bool logError)
@@ -128,7 +175,18 @@ impl SpriteFont {
     //     return -1;
     // }
     pub fn find_field(self: &Gc<Self>, label: &str, fields: &mut Vec<String>, pos: i32, log_error: bool) -> i32 {
-        todo_port!("SpriteFont.FindField")
+        let mut pos = pos;
+        while (pos as usize) < fields.len() {
+            if label == compat::trim(&fields[pos as usize]) {
+                return pos;
+            }
+            pos += 1;
+        }
+        if log_error {
+            crate::error!("Missing \"{}\" field in font definition file \"{}\". Please check the file or re-create it.", label, self.font_def.as_ref().expect("NullReferenceException: fontDef").name);
+            return pos;
+        }
+        -1
     }
 
     // private int FindField(string label, string[] fields, int pos)
@@ -136,7 +194,7 @@ impl SpriteFont {
     //     return FindField(label, fields, pos, logError: true);
     // }
     pub fn find_field_1(self: &Gc<Self>, label: &str, fields: &mut Vec<String>, pos: i32) -> i32 {
-        todo_port!("SpriteFont.FindField")
+        self.find_field(label, fields, pos, true)
     }
 
     // private int FindFieldOptional(string label, string[] fields, int pos)
@@ -144,7 +202,7 @@ impl SpriteFont {
     //     return FindField(label, fields, pos, logError: false);
     // }
     pub fn find_field_optional(self: &Gc<Self>, label: &str, fields: &mut Vec<String>, pos: i32) -> i32 {
-        todo_port!("SpriteFont.FindFieldOptional")
+        self.find_field(label, fields, pos, false)
     }
 
     // private void HeaderParser(string line)
@@ -161,7 +219,16 @@ impl SpriteFont {
     //     }
     // }
     pub fn header_parser(self: &Gc<Self>, line: &str) {
-        todo_port!("SpriteFont.HeaderParser")
+        let s = self.m();
+        let mut array = compat::split_chars(line, &[' ', '=']);
+        let mut num = self.find_field_1("face", &mut array, 1);
+        s.face = compat::trim_char(&array[(num + 1) as usize], '"');
+        num = self.find_field_1("size", &mut array, num);
+        s.px_size = compat::int_parse(&array[(num + 1) as usize]).wrapping_abs();
+        num = self.find_field_optional("charSpacing", &mut array, num);
+        if num != -1 {
+            s.char_spacing = compat::float_parse(&array[(num + 1) as usize]).abs();
+        }
     }
 
     // private void CommonParser(string line)
@@ -182,7 +249,20 @@ impl SpriteFont {
     //     }
     // }
     pub fn common_parser(self: &Gc<Self>, line: &str) {
-        todo_port!("SpriteFont.CommonParser")
+        let s = self.m();
+        let mut array = compat::split_chars(line, &[' ', '=']);
+        let mut num = self.find_field_1("lineHeight", &mut array, 1);
+        s.line_height = compat::int_parse(&array[(num + 1) as usize]);
+        num = self.find_field_1("base", &mut array, num);
+        s.base_height = compat::int_parse(&array[(num + 1) as usize]);
+        num = self.find_field_1("scaleW", &mut array, num);
+        s.tex_width = compat::int_parse(&array[(num + 1) as usize]);
+        num = self.find_field_1("scaleH", &mut array, num);
+        s.tex_height = compat::int_parse(&array[(num + 1) as usize]);
+        num = self.find_field_1("pages", &mut array, num);
+        if compat::int_parse(&array[(num + 1) as usize]) > 1 {
+            crate::error!("Multiple pages/textures detected for font \"{}\". only one font atlas is supported.", s.face);
+        }
     }
 
     // private void CharCountParser(string line)
@@ -198,7 +278,13 @@ impl SpriteFont {
     //     }
     // }
     pub fn char_count_parser(self: &Gc<Self>, line: &str) {
-        todo_port!("SpriteFont.CharCountParser")
+        let s = self.m();
+        let array = compat::split_chars(line, &['=']);
+        if array.len() < 2 {
+            crate::error!("Malformed \"chars count\" line in font definition file \"{}\". Please check the file or re-create it.", s.font_def.as_ref().expect("NullReferenceException: fontDef").name);
+        } else {
+            s.chars = vec![None; (compat::int_parse(&array[1]) + 1) as usize];
+        }
     }
 
     // private bool CharParser(string line, int charNum)
@@ -233,7 +319,35 @@ impl SpriteFont {
     //     return true;
     // }
     pub fn char_parser(self: &Gc<Self>, line: &str, char_num: i32) -> bool {
-        todo_port!("SpriteFont.CharParser")
+        let s = self.m();
+        if !line.starts_with("char") {
+            return false;
+        }
+        let mut array = compat::split_chars(line, &[' ', '=']);
+        let mut num = self.find_field_1("id", &mut array, 1);
+        let ch = Gc::new(SpriteChar::default());
+        s.chars[char_num as usize] = Some(ch.clone());
+        ch.m().id = compat::int_parse(&array[(num + 1) as usize]);
+        num = self.find_field_1("x", &mut array, num);
+        let num2 = compat::float_parse(&array[(num + 1) as usize]) / s.tex_width as f32;
+        num = self.find_field_1("y", &mut array, num);
+        let num3 = 1.0 - compat::float_parse(&array[(num + 1) as usize]) / s.tex_height as f32;
+        num = self.find_field_1("width", &mut array, num);
+        let num4 = compat::float_parse(&array[(num + 1) as usize]) / s.tex_width as f32;
+        num = self.find_field_1("height", &mut array, num);
+        let num5 = compat::float_parse(&array[(num + 1) as usize]) / s.tex_height as f32;
+        num = self.find_field_1("xoffset", &mut array, num);
+        ch.m().x_offset = compat::float_parse(&array[(num + 1) as usize]);
+        num = self.find_field_1("yoffset", &mut array, num);
+        ch.m().y_offset = 0.0 - compat::float_parse(&array[(num + 1) as usize]);
+        num = self.find_field_1("xadvance", &mut array, num);
+        ch.m().x_advance = compat::int_parse(&array[(num + 1) as usize]) as f32;
+        ch.m().u_vs.x = num2 + s.bleed_comp_uv.x;
+        ch.m().u_vs.y = num3 - num5 + s.bleed_comp_uv.y;
+        compat::rect_set_x_max(&mut ch.m().u_vs, num2 + num4 + s.bleed_comp_uv_max.x);
+        compat::rect_set_y_max(&mut ch.m().u_vs, num3 + s.bleed_comp_uv_max.y);
+        s.char_map.add(compat::to_char(ch.id) as i32, char_num);
+        true
     }
 
     // private void KerningCountParser(string line)
@@ -242,7 +356,8 @@ impl SpriteFont {
     //     kerningsCount = int.Parse(array[1]);
     // }
     pub fn kerning_count_parser(self: &Gc<Self>, line: &str) {
-        todo_port!("SpriteFont.KerningCountParser")
+        let array = compat::split_chars(line, &['=']);
+        self.m().kernings_count = compat::int_parse(&array[1]);
     }
 
     // private bool KerningParser(string line)
@@ -273,7 +388,29 @@ impl SpriteFont {
     //     return true;
     // }
     pub fn kerning_parser(self: &Gc<Self>, line: &str) -> bool {
-        todo_port!("SpriteFont.KerningParser")
+        if !line.starts_with("kerning") {
+            return false;
+        }
+        let mut array = compat::split_chars(line, &[' ', '=']);
+        let mut num = self.find_field_1("first", &mut array, 1);
+        let value = compat::int_parse(&array[(num + 1) as usize]);
+        num = self.find_field_1("second", &mut array, num);
+        let value2 = compat::int_parse(&array[(num + 1) as usize]);
+        num = self.find_field_1("amount", &mut array, num);
+        let num2 = compat::int_parse(&array[(num + 1) as usize]);
+        let sprite_char = self.get_sprite_char(compat::to_char(value2));
+        let sprite_char = match sprite_char {
+            None => return true,
+            Some(c) => c,
+        };
+        // kernings == null: a SpriteChar's Dictionaries are created empty; the C# makes them on the first kerning.
+        if sprite_char.kernings.is_empty() {
+            sprite_char.m().kernings = uc::Dictionary::new();
+            sprite_char.m().orig_kernings = uc::Dictionary::new();
+        }
+        sprite_char.m().kernings.add(compat::to_char(value) as i32, num2 as f32);
+        sprite_char.m().orig_kernings.add(compat::to_char(value) as i32, num2 as f32);
+        true
     }
 
     // public SpriteChar GetSpriteChar(char ch)
@@ -285,7 +422,11 @@ impl SpriteFont {
     //     return chars[value];
     // }
     pub fn get_sprite_char(self: &Gc<Self>, ch: char) -> Option<Gc<SpriteChar>> {
-        todo_port!("SpriteFont.GetSpriteChar")
+        let value = match self.char_map.get(&(ch as i32)) {
+            None => return None,
+            Some(v) => *v,
+        };
+        self.chars[value as usize].clone()
     }
 
     // public bool ContainsCharacter(char ch)
@@ -293,7 +434,7 @@ impl SpriteFont {
     //     return charMap.ContainsKey(ch);
     // }
     pub fn contains_character(self: &Gc<Self>, ch: char) -> bool {
-        todo_port!("SpriteFont.ContainsCharacter")
+        self.char_map.contains_key(&(ch as i32))
     }
 
     // public float GetWidth(string str)
@@ -301,7 +442,7 @@ impl SpriteFont {
     //     return GetWidth(str, 1f);
     // }
     pub fn get_width(self: &Gc<Self>, str: &str) -> f32 {
-        todo_port!("SpriteFont.GetWidth")
+        self.get_width_1(str, 1.0)
     }
 
     // public float GetWidth(string str, float spacingCoef)
@@ -327,7 +468,22 @@ impl SpriteFont {
     //     return num;
     // }
     pub fn get_width_1(self: &Gc<Self>, str: &str, spacing_coef: f32) -> f32 {
-        todo_port!("SpriteFont.GetWidth")
+        let str: Vec<char> = str.chars().collect();
+        let mut num = 0.0f32;
+        if str.len() < 1 {
+            return 0.0;
+        }
+        let mut sprite_char = self.get_sprite_char(str[0]);
+        if let Some(c) = &sprite_char {
+            num = c.u_vs.width * self.tex_width as f32;
+        }
+        for i in 1..str.len() {
+            sprite_char = self.get_sprite_char(str[i]);
+            if let Some(c) = &sprite_char {
+                num += (c.x_advance + c.get_kerning(str[i - 1] as i32)) * spacing_coef;
+            }
+        }
+        num
     }
 
     // public float GetWidth(string str, int start, int end)
@@ -335,7 +491,7 @@ impl SpriteFont {
     //     return GetWidth(str, start, end, 1f);
     // }
     pub fn get_width_2(self: &Gc<Self>, str: &str, start: i32, end: i32) -> f32 {
-        todo_port!("SpriteFont.GetWidth")
+        self.get_width_3(str, start, end, 1.0)
     }
 
     // public float GetWidth(string str, int start, int end, float spacingCoef)
@@ -362,7 +518,25 @@ impl SpriteFont {
     //     return num;
     // }
     pub fn get_width_3(self: &Gc<Self>, str: &str, start: i32, end: i32, spacing_coef: f32) -> f32 {
-        todo_port!("SpriteFont.GetWidth")
+        let str: Vec<char> = str.chars().collect();
+        let mut num = 0.0f32;
+        if start >= str.len() as i32 || end < start {
+            return 0.0;
+        }
+        let end = compat::clamp_i(end, 0, str.len() as i32 - 1);
+        let mut sprite_char = self.get_sprite_char(str[start as usize]);
+        if let Some(c) = &sprite_char {
+            num = c.u_vs.width * self.tex_width as f32;
+        }
+        let mut i = start + 1;
+        while i <= end {
+            sprite_char = self.get_sprite_char(str[i as usize]);
+            if let Some(c) = &sprite_char {
+                num += (c.x_advance + c.get_kerning(str[(i - 1) as usize] as i32)) * spacing_coef;
+            }
+            i += 1;
+        }
+        num
     }
 
     // public float GetWidth(StringBuilder sb, int start, int end)
@@ -370,7 +544,7 @@ impl SpriteFont {
     //     return GetWidth(sb, start, end, 1f);
     // }
     pub fn get_width_4(self: &Gc<Self>, sb: Option<Gc<uc::StringBuilder>>, start: i32, end: i32) -> f32 {
-        todo_port!("SpriteFont.GetWidth")
+        self.get_width_5(sb, start, end, 1.0)
     }
 
     // public float GetWidth(StringBuilder sb, int start, int end, float spacingCoef)
@@ -397,7 +571,25 @@ impl SpriteFont {
     //     return num;
     // }
     pub fn get_width_5(self: &Gc<Self>, sb: Option<Gc<uc::StringBuilder>>, start: i32, end: i32, spacing_coef: f32) -> f32 {
-        todo_port!("SpriteFont.GetWidth")
+        let str: Vec<char> = compat::sb_chars(sb.as_ref().expect("NullReferenceException: sb"));
+        let mut num = 0.0f32;
+        if start >= str.len() as i32 || end < start {
+            return 0.0;
+        }
+        let end = compat::clamp_i(end, 0, str.len() as i32 - 1);
+        let mut sprite_char = self.get_sprite_char(str[start as usize]);
+        if let Some(c) = &sprite_char {
+            num = c.u_vs.width * self.tex_width as f32;
+        }
+        let mut i = start + 1;
+        while i <= end {
+            sprite_char = self.get_sprite_char(str[i as usize]);
+            if let Some(c) = &sprite_char {
+                num += (c.x_advance + c.get_kerning(str[(i - 1) as usize] as i32)) * spacing_coef;
+            }
+            i += 1;
+        }
+        num
     }
 
     // public float GetWidth(char prevChar, char c)
@@ -410,7 +602,11 @@ impl SpriteFont {
     //     return spriteChar.xAdvance + spriteChar.GetKerning(prevChar);
     // }
     pub fn get_width_6(self: &Gc<Self>, prev_char: char, c: char) -> f32 {
-        todo_port!("SpriteFont.GetWidth")
+        let sprite_char = match self.get_sprite_char(c) {
+            None => return 0.0,
+            Some(sc) => sc,
+        };
+        sprite_char.x_advance + sprite_char.get_kerning(prev_char as i32)
     }
 
     // public float GetAdvance(char c)
@@ -418,7 +614,7 @@ impl SpriteFont {
     //     return GetSpriteChar(c)?.xAdvance ?? 0f;
     // }
     pub fn get_advance(self: &Gc<Self>, c: char) -> f32 {
-        todo_port!("SpriteFont.GetAdvance")
+        self.get_sprite_char(c).map(|sc| sc.x_advance).unwrap_or(0.0)
     }
 
     // public string RemoveUnsupportedCharacters(string str)
@@ -438,7 +634,15 @@ impl SpriteFont {
     //     return stringBuilder.ToString();
     // }
     pub fn remove_unsupported_characters(self: &Gc<Self>, str: &str) -> String {
-        todo_port!("SpriteFont.RemoveUnsupportedCharacters")
+        // str == null: a &str is never null.
+        let str: Vec<char> = str.chars().collect();
+        let mut string_builder = String::new();
+        for i in 0..str.len() {
+            if self.char_map.contains_key(&(str[i] as i32)) || str[i] == '\n' || str[i] == '\t' || str[i] == '#' || str[i] == '[' || str[i] == ']' || str[i] == '(' || str[i] == ')' || str[i] == ',' {
+                string_builder.push(str[i]);
+            }
+        }
+        string_builder
     }
 
     // get
@@ -446,7 +650,7 @@ impl SpriteFont {
     //     return lineHeight;
     // }
     pub fn line_height(self: &Gc<Self>) -> i32 {
-        todo_port!("SpriteFont.LineHeight.get")
+        self.line_height
     }
 
     // set
@@ -454,17 +658,17 @@ impl SpriteFont {
     //     lineHeight = value;
     // }
     pub fn set_line_height(self: &Gc<Self>, value: i32) {
-        todo_port!("SpriteFont.LineHeight.set")
+        self.m().line_height = value;
     }
 
     // => baseHeight
     pub fn base_height(self: &Gc<Self>) -> i32 {
-        todo_port!("SpriteFont.BaseHeight.get")
+        self.base_height
     }
 
     // => pxSize
     pub fn pixel_size(self: &Gc<Self>) -> i32 {
-        todo_port!("SpriteFont.PixelSize.get")
+        self.px_size
     }
 
     // get
@@ -472,7 +676,7 @@ impl SpriteFont {
     //     return charSpacing;
     // }
     pub fn character_spacing(self: &Gc<Self>) -> f32 {
-        todo_port!("SpriteFont.CharacterSpacing.get")
+        self.char_spacing
     }
 
     // set
@@ -501,7 +705,21 @@ impl SpriteFont {
     //     }
     // }
     pub fn set_character_spacing(self: &Gc<Self>, value: f32) {
-        todo_port!("SpriteFont.CharacterSpacing.set")
+        let s = self.m();
+        let num = s.char_spacing;
+        s.char_spacing = value;
+        // chars == null: an empty Vec (no font loaded).
+        if num == s.char_spacing || s.chars.is_empty() {
+            return;
+        }
+        for i in 0..s.chars.len() {
+            let ch = match s.chars[i].clone() {
+                None => continue,
+                Some(c) => c,
+            };
+            ch.m().x_advance *= s.char_spacing;
+            // BTB3: the kerning loop body is empty in this version (kernings are left as they are).
+        }
     }
 }
 

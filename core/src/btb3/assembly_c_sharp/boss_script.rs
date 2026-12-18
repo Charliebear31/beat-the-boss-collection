@@ -29,6 +29,12 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::engine::scene::CompSlot;
+use crate::engine::coroutine::{next_frame, wait_seconds};
+use crate::engine::physics::{Collider, ConfigurableJoint, ConfigurableJointMotion, FixedJoint, ForceMode, Rigidbody, SpringJoint};
+use crate::engine::{random, scene, time};
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== BossScript
 /// C# MonoBehaviour `BossScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\BossScript.cs:6).
@@ -342,7 +348,8 @@ impl BossScript {
     //     UpdateBossState(Time.deltaTime);
     // }
     pub fn update(self: &Gc<Self>) {
-        todo_port!("BossScript.Update")
+        let this = self;
+        BossScript::update_boss_state(this, time::delta_time());
     }
 
     // private IEnumerator SlowUpdate(float iDelta)
@@ -429,7 +436,6 @@ impl BossScript {
     // {
     // }
     pub fn set_boss_back_to_original_position(self: &Gc<Self>) {
-        todo_port!("BossScript.SetBossBackToOriginalPosition")
     }
 
     // protected void UpdateBossState(float iDelta)
@@ -878,7 +884,7 @@ impl BossScript {
     //     canBossStand = canStand;
     // }
     pub fn set_boss_standable(can_stand: bool) {
-        todo_port!("BossScript.SetBossStandable")
+        BossScript::set_can_boss_stand(can_stand);
     }
 
     // public void AttachToBoss(GameObject gameObject, GameObject bodyPart)
@@ -929,7 +935,8 @@ impl BossScript {
     //     AttackBoss(iDamageAmount, iCoinPerHit, iWoundID, iWeaponID, iBodyPart, iDropCoinsOnGround, iCanSetExpression: true);
     // }
     pub fn attack_boss(self: &Gc<Self>, i_damage_amount: f32, i_coin_per_hit: f32, i_wound_id: WoundID, i_weapon_id: WeaponID, i_body_part: Option<Gc<dyn BodyPartVirtual>>, i_drop_coins_on_ground: f32) {
-        todo_port!("BossScript.AttackBoss")
+        let this = self;
+        BossScript::attack_boss_2(this, i_damage_amount, i_coin_per_hit, i_wound_id, i_weapon_id, i_body_part, i_drop_coins_on_ground, true);
     }
 
     // public void AttackBoss(float iDamageAmount, float iCoinPerHit, WoundID iWoundID, WeaponID iWeaponID, BodyPart iBodyPart, bool iCanSetExpression)
@@ -937,7 +944,8 @@ impl BossScript {
     //     AttackBoss(iDamageAmount, iCoinPerHit, iWoundID, iWeaponID, iBodyPart, 0f, iCanSetExpression);
     // }
     pub fn attack_boss_1(self: &Gc<Self>, i_damage_amount: f32, i_coin_per_hit: f32, i_wound_id: WoundID, i_weapon_id: WeaponID, i_body_part: Option<Gc<dyn BodyPartVirtual>>, i_can_set_expression: bool) {
-        todo_port!("BossScript.AttackBoss")
+        let this = self;
+        BossScript::attack_boss_2(this, i_damage_amount, i_coin_per_hit, i_wound_id, i_weapon_id, i_body_part, 0.0, i_can_set_expression);
     }
 
     // public void AttackBoss(float iDamageAmount, float iCoinPerHit, WoundID iWoundID, WeaponID iWeaponID, BodyPart iBodyPart, float iDropCoinsOnGround, bool iCanSetExpression)
@@ -992,7 +1000,8 @@ impl BossScript {
     //     AttackBoss(iDamageAmount, iCoinPerHit, iWoundID, iWeaponID, iBodyPart, 0f);
     // }
     pub fn attack_boss_3(self: &Gc<Self>, i_damage_amount: f32, i_coin_per_hit: f32, i_wound_id: WoundID, i_weapon_id: WeaponID, i_body_part: Option<Gc<dyn BodyPartVirtual>>) {
-        todo_port!("BossScript.AttackBoss")
+        let this = self;
+        BossScript::attack_boss(this, i_damage_amount, i_coin_per_hit, i_wound_id, i_weapon_id, i_body_part, 0.0);
     }
 
     // public bool IsBossDead()
@@ -1086,7 +1095,8 @@ impl BossScript {
     //     KillBoss(iPrintWeaponBalanceStatsIfTestMode: true);
     // }
     pub fn kill_boss(self: &Gc<Self>) {
-        todo_port!("BossScript.KillBoss")
+        let this = self;
+        this.clone().kill_boss_1(true);
     }
 
     // public void SetToDead()
@@ -1317,7 +1327,10 @@ impl BossScript {
     //     PlayReviveAction();
     // }
     pub fn revive_boss(self: &Gc<Self>) {
-        todo_port!("BossScript.ReviveBoss")
+        let this = self;
+        BossScript::heal_boss_1(this);
+        this.clone().wake_up_boss(true);
+        BossScript::play_revive_action(this);
     }
 
     // public void ApplyWound(float iDamageAmount, WoundID iWoundID, WeaponID iWeaponID, BodyPart iBodyPart, bool iCanSetExpression)
@@ -1325,7 +1338,8 @@ impl BossScript {
     //     ApplyWound(iDamageAmount, iWoundID, iWeaponID, iBodyPart, iCanSetExpression, iDoRecursive: true);
     // }
     pub fn apply_wound(self: &Gc<Self>, i_damage_amount: f32, i_wound_id: WoundID, i_weapon_id: WeaponID, i_body_part: Option<Gc<dyn BodyPartVirtual>>, i_can_set_expression: bool) {
-        todo_port!("BossScript.ApplyWound")
+        let this = self;
+        BossScript::apply_wound_1(this, i_damage_amount, i_wound_id, i_weapon_id, i_body_part, i_can_set_expression, true);
     }
 
     // public void ApplyWound(float iDamageAmount, WoundID iWoundID, WeaponID iWeaponID, BodyPart iBodyPart, bool iCanSetExpression, bool iDoRecursive)
@@ -1535,7 +1549,8 @@ impl BossScript {
     //     PlayRandomOuch(iCanSetExpression: true);
     // }
     pub fn play_random_ouch(self: &Gc<Self>) {
-        todo_port!("BossScript.PlayRandomOuch")
+        let this = self;
+        BossScript::play_random_ouch_1(this, true);
     }
 
     // private void PlayRandomOuch(bool iCanSetExpression)
@@ -1732,7 +1747,6 @@ impl BossScript {
     // {
     // }
     pub fn hide_text(self: &Gc<Self>) {
-        todo_port!("BossScript.HideText")
     }
 
     // private void InitSound()
@@ -1824,7 +1838,9 @@ impl BossScript {
     //     PlaySound(iSound);
     // }
     pub fn set_boss_expression_with_sound(self: &Gc<Self>, i_expression: BossExpression, i_sound: BossSound, i_dur: f32) {
-        todo_port!("BossScript.SetBossExpressionWithSound")
+        let this = self;
+        this.clone().set_boss_expression_2(i_expression, true, i_dur);
+        BossScript::play_sound(this, i_sound);
     }
 
     // public void SetBossExpressionWithSound(BossExpression iExpression, BossSound iSound, float iDur, bool iForced)
@@ -1833,7 +1849,9 @@ impl BossScript {
     //     PlaySound(iSound);
     // }
     pub fn set_boss_expression_with_sound_1(self: &Gc<Self>, i_expression: BossExpression, i_sound: BossSound, i_dur: f32, i_forced: bool) {
-        todo_port!("BossScript.SetBossExpressionWithSound")
+        let this = self;
+        this.clone().set_boss_expression_2(i_expression, i_forced, i_dur);
+        BossScript::play_sound(this, i_sound);
     }
 
     // public void SetBossExpressionWithSound(BossExpression iExpression, BossSound iSound)
@@ -1841,7 +1859,9 @@ impl BossScript {
     //     SetBossExpressionWithSound(iExpression, iSound, GetOneSound(iSound).length);
     // }
     pub fn set_boss_expression_with_sound_2(self: &Gc<Self>, i_expression: BossExpression, i_sound: BossSound) {
-        todo_port!("BossScript.SetBossExpressionWithSound")
+        let this = self;
+        let len = BossScript::get_one_sound(this, i_sound).expect("GetOneSound(iSound) is null").length();
+        BossScript::set_boss_expression_with_sound(this, i_expression, i_sound, len);
     }
 
     // public void SetBossExpressionWithText(BossExpression iExpression, string iBossText, float iDur)
@@ -1850,7 +1870,9 @@ impl BossScript {
     //     ShowText(iBossText);
     // }
     pub fn set_boss_expression_with_text(self: &Gc<Self>, i_expression: BossExpression, i_boss_text: &str, i_dur: f32) {
-        todo_port!("BossScript.SetBossExpressionWithText")
+        let this = self;
+        this.clone().set_boss_expression_2(i_expression, true, i_dur);
+        BossScript::show_text(this, i_boss_text);
     }
 
     // public void SetBossExpressionWithText(BossExpression iExpression, BossTextID iBossText, float iDur)
@@ -1859,7 +1881,9 @@ impl BossScript {
     //     SetBossExpressionWithText(iExpression, bossTextString, iDur);
     // }
     pub fn set_boss_expression_with_text_1(self: &Gc<Self>, i_expression: BossExpression, i_boss_text: BossTextID, i_dur: f32) {
-        todo_port!("BossScript.SetBossExpressionWithText")
+        let this = self;
+        let boss_text_string = BossScript::get_boss_text_string(this, i_boss_text);
+        BossScript::set_boss_expression_with_text(this, i_expression, &boss_text_string, i_dur);
     }
 
     // public void SetBossExpressionWithTextAndSound(BossExpression iExpression, string iBossText, BossSound iSound, float iDur)
@@ -1869,7 +1893,10 @@ impl BossScript {
     //     PlaySound(iSound);
     // }
     pub fn set_boss_expression_with_text_and_sound(self: &Gc<Self>, i_expression: BossExpression, i_boss_text: &str, i_sound: BossSound, i_dur: f32) {
-        todo_port!("BossScript.SetBossExpressionWithTextAndSound")
+        let this = self;
+        this.clone().set_boss_expression_2(i_expression, true, i_dur);
+        BossScript::show_text(this, i_boss_text);
+        BossScript::play_sound(this, i_sound);
     }
 
     // public void SetBossExpressionWithTextAndSound(BossExpression iExpression, BossTextID iBossText, BossSound iSound, float iDur)
@@ -1878,7 +1905,9 @@ impl BossScript {
     //     SetBossExpressionWithTextAndSound(iExpression, bossTextString, iSound, iDur);
     // }
     pub fn set_boss_expression_with_text_and_sound_1(self: &Gc<Self>, i_expression: BossExpression, i_boss_text: BossTextID, i_sound: BossSound, i_dur: f32) {
-        todo_port!("BossScript.SetBossExpressionWithTextAndSound")
+        let this = self;
+        let boss_text_string = BossScript::get_boss_text_string(this, i_boss_text);
+        BossScript::set_boss_expression_with_text_and_sound(this, i_expression, &boss_text_string, i_sound, i_dur);
     }
 
     // public void SetBossExpression(BossExpression iExpression, bool iForceExpressionChange)
@@ -1886,7 +1915,8 @@ impl BossScript {
     //     SetBossExpression(iExpression, iForceExpressionChange, -1f);
     // }
     pub fn set_boss_expression(self: &Gc<Self>, i_expression: BossExpression, i_force_expression_change: bool) {
-        todo_port!("BossScript.SetBossExpression")
+        let this = self;
+        this.clone().set_boss_expression_2(i_expression, i_force_expression_change, -1.0);
     }
 
     // public void SetBossExpression(BossExpression iExpression)
@@ -1894,7 +1924,8 @@ impl BossScript {
     //     SetBossExpression(iExpression, iForceExpressionChange: false, -1f);
     // }
     pub fn set_boss_expression_1(self: &Gc<Self>, i_expression: BossExpression) {
-        todo_port!("BossScript.SetBossExpression")
+        let this = self;
+        this.clone().set_boss_expression_2(i_expression, false, -1.0);
     }
 
     // public void SetBossExpression(BossExpression iExpression, bool iForceExpressionChange, float iResumeOriginalTime)
@@ -2921,7 +2952,8 @@ impl BossScript {
     //     PlayHandFlappingAction(5);
     // }
     pub fn play_hand_flapping_action(self: &Gc<Self>) {
-        todo_port!("BossScript.PlayHandFlappingAction")
+        let this = self;
+        BossScript::play_hand_flapping_action_1(this, 5);
     }
 
     // public void PlayHandFlappingAction(int iNumberFlaps)
@@ -3465,7 +3497,8 @@ impl BossScript {
     //     SeverBossLimb(bodyType, doEvenIfDead: false);
     // }
     pub fn sever_boss_limb(self: &Gc<Self>, body_type: BodyPartType) {
-        todo_port!("BossScript.SeverBossLimb")
+        let this = self;
+        BossScript::sever_boss_limb_1(this, body_type, false);
     }
 
     // public void SeverBossLimb(BodyPartType bodyType, bool doEvenIfDead)
@@ -3473,7 +3506,8 @@ impl BossScript {
     //     SeverBossLimb(bodyType, Vector3.zero, isRelativeForce: false, doEvenIfDead);
     // }
     pub fn sever_boss_limb_1(self: &Gc<Self>, body_type: BodyPartType, do_even_if_dead: bool) {
-        todo_port!("BossScript.SeverBossLimb")
+        let this = self;
+        BossScript::sever_boss_limb_7(this, body_type, Vec3::ZERO, false, do_even_if_dead);
     }
 
     // public void SeverBossLimb(GameObject limbGO)
@@ -3481,7 +3515,8 @@ impl BossScript {
     //     SeverBossLimb(limbGO, doEvenIfDead: false);
     // }
     pub fn sever_boss_limb_2(self: &Gc<Self>, limb_go: Option<Gc<GameObject>>) {
-        todo_port!("BossScript.SeverBossLimb")
+        let this = self;
+        BossScript::sever_boss_limb_3(this, limb_go, false);
     }
 
     // public void SeverBossLimb(GameObject limbGO, bool doEvenIfDead)
@@ -3489,7 +3524,8 @@ impl BossScript {
     //     SeverBossLimb(limbGO, Vector3.zero, isRelativeForce: false, doEvenIfDead);
     // }
     pub fn sever_boss_limb_3(self: &Gc<Self>, limb_go: Option<Gc<GameObject>>, do_even_if_dead: bool) {
-        todo_port!("BossScript.SeverBossLimb")
+        let this = self;
+        BossScript::sever_boss_limb_5(this, limb_go, Vec3::ZERO, false, do_even_if_dead);
     }
 
     // public void SeverBossLimb(GameObject limbGO, Vector3 iForce, bool isRelativeForce)
@@ -3497,7 +3533,8 @@ impl BossScript {
     //     SeverBossLimb(limbGO, iForce, isRelativeForce, doEvenIfDead: false);
     // }
     pub fn sever_boss_limb_4(self: &Gc<Self>, limb_go: Option<Gc<GameObject>>, i_force: Vec3, is_relative_force: bool) {
-        todo_port!("BossScript.SeverBossLimb")
+        let this = self;
+        BossScript::sever_boss_limb_5(this, limb_go, i_force, is_relative_force, false);
     }
 
     // public void SeverBossLimb(GameObject limbGO, Vector3 iForce, bool isRelativeForce, bool doEvenIfDead)
@@ -3537,7 +3574,8 @@ impl BossScript {
     //     SeverBossLimb(bodyType, iForce, isRelativeForce, doEvenIfDead: false);
     // }
     pub fn sever_boss_limb_6(self: &Gc<Self>, body_type: BodyPartType, i_force: Vec3, is_relative_force: bool) {
-        todo_port!("BossScript.SeverBossLimb")
+        let this = self;
+        BossScript::sever_boss_limb_7(this, body_type, i_force, is_relative_force, false);
     }
 
     // public void SeverBossLimb(BodyPartType bodyType, Vector3 iForce, bool isRelativeForce, bool doEvenIfDead)

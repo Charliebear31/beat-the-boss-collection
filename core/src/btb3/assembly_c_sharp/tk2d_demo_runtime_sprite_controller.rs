@@ -16,6 +16,11 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSprite;
+use crate::engine::Vec2;
+use crate::engine::Vec3;
+use crate::engine::ui::Rect;
 
 // ==================================================================== tk2dDemoRuntimeSpriteController
 /// C# MonoBehaviour `tk2dDemoRuntimeSpriteController : UnityEngine.MonoBehaviour` (Assembly-CSharp\tk2dDemoRuntimeSpriteController.cs:3).
@@ -54,14 +59,15 @@ impl tk2dDemoRuntimeSpriteController {
     //     }
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dDemoRuntimeSpriteController.Start")
+        if crate::btb2::compat_q19::go_alive(&self.destroy_on_start) {
+            crate::engine::scene::destroy(self.destroy_on_start.as_ref().unwrap());
+        }
     }
 
     // private void Update()
     // {
     // }
     pub fn update(self: &Gc<Self>) {
-        todo_port!("tk2dDemoRuntimeSpriteController.Update")
     }
 
     // private void DestroyData()
@@ -76,7 +82,14 @@ impl tk2dDemoRuntimeSpriteController {
     //     }
     // }
     pub fn destroy_data(self: &Gc<Self>) {
-        todo_port!("tk2dDemoRuntimeSpriteController.DestroyData")
+        if tk2dBaseSprite::alive_dyn(&self.sprite_instance) {
+            let go = self.sprite_instance.as_ref().unwrap().tk2d_base_sprite().base.game_object();
+            crate::engine::scene::destroy(&go);
+        }
+        if crate::btb2::compat_q19::alive(&self.sprite_collection_instance) {
+            let go = self.sprite_collection_instance.as_ref().unwrap().base.game_object();
+            crate::engine::scene::destroy(&go);
+        }
     }
 
     // private void DoDemoTexturePacker(tk2dSpriteCollectionSize spriteCollectionSize)
@@ -175,7 +188,20 @@ impl tk2dDemoRuntimeSpriteController {
     //     GUILayout.EndHorizontal();
     // }
     pub fn on_gui(self: &Gc<Self>) {
-        todo_port!("tk2dDemoRuntimeSpriteController.OnGUI")
+        // PORT: IMGUI demo GUI (the class is in no BTB2 scene/prefab); layout calls draw nothing (ENGINE-GAP,
+        // compat_q19::gui_layout).
+        use crate::btb2::compat_q19::gui_layout as gl;
+        let sprite_collection_size = tk2dSpriteCollectionSize::explicit(5.0, 640.0);
+        gl::begin_horizontal();
+        gl::begin_vertical_style("box");
+        gl::label("Runtime Sprite Collection");
+        self.do_demo_runtime_sprite_collection(sprite_collection_size.clone());
+        gl::end_vertical();
+        gl::begin_vertical_style("box");
+        gl::label("Texture Packer Import");
+        self.do_demo_texture_packer(sprite_collection_size);
+        gl::end_vertical();
+        gl::end_horizontal();
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

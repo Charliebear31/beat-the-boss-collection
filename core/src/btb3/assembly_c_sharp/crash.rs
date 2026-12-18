@@ -11,6 +11,11 @@ use crate::engine::Gc;
 use crate::engine::Vec3;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::engine::random;
+use crate::btb2::compat_q6::p10 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_MODE;
 
 // ==================================================================== Crash
 /// C# class `Crash : EZAnimation` (Assembly-CSharp\Crash.cs:3).
@@ -70,7 +75,10 @@ impl Crash {
     //     }
     // }
     pub fn start_1(self: &Gc<Self>, sub: Option<Gc<GameObject>>, mag: Vec3, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("Crash.Start")
+        if !compat::go_null(&sub) {
+            let lp = sub.as_ref().unwrap().transform.local_position;
+            self.start_2(sub, lp, mag, dur, delay, start_del, del);
+        }
     }
 
     // public void Start(GameObject sub, Vector3 begin, Vector3 mag, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -116,7 +124,7 @@ impl EZAnimationVirtual for Crash {
     //     return subject;
     // }
     fn get_subject(self: Gc<Self>) -> uc::Object {
-        todo_port!("Crash.GetSubject")
+        compat::as_object(&self.subject)
     }
 
     // public override void _end()
@@ -129,7 +137,13 @@ impl EZAnimationVirtual for Crash {
     //     base._end();
     // }
     fn _end(self: Gc<Self>) {
-        todo_port!("Crash._end")
+        let s = self.m();
+        if let Some(t) = compat::live_trans(&s.sub_trans) {
+            t.m().local_position = s.start;
+            compat::broadcast_message(&t, "OnEZTranslated");
+        }
+        // base._end() = _stop()
+        EZAnimation::_stop(&self);
     }
 
     // protected override void WaitDone()
@@ -141,7 +155,11 @@ impl EZAnimationVirtual for Crash {
     //     }
     // }
     fn wait_done(self: Gc<Self>) {
-        todo_port!("Crash.WaitDone")
+        let s = self.m();
+        // base.WaitDone(): empty
+        if let Some(t) = compat::live_trans(&s.sub_trans) {
+            s.start = t.local_position;
+        }
     }
 
     // protected override void DoAnim()
@@ -162,7 +180,20 @@ impl EZAnimationVirtual for Crash {
     //     subTrans.BroadcastMessage("OnEZTranslated", SendMessageOptions.DontRequireReceiver);
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("Crash.DoAnim")
+        let s = self.m();
+        let Some(t) = compat::live_trans(&s.sub_trans) else {
+            EZAnimation::_stop(&self);
+            return;
+        };
+        s.factor = s.base_class.time_elapsed / s.base_class.interval;
+        s.temp_mag.x = s.magnitude.x - s.factor * s.magnitude.x;
+        s.temp_mag.y = s.magnitude.y - s.factor * s.magnitude.y;
+        s.temp_mag.z = s.magnitude.z - s.factor * s.magnitude.z;
+        s.temp.x = s.start.x + random::range_f32(0.0 - s.temp_mag.x, s.temp_mag.x);
+        s.temp.y = s.start.y + random::range_f32(0.0 - s.temp_mag.y, s.temp_mag.y);
+        s.temp.z = s.start.z + random::range_f32(0.0 - s.temp_mag.z, s.temp_mag.z);
+        t.m().local_position = s.temp;
+        compat::broadcast_message(&t, "OnEZTranslated");
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)

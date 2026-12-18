@@ -2,6 +2,9 @@
 //! replace each `todo_port!` with the line-by-line port of the C# block above it (PORTING.md).
 
 use crate::btb3::unity_compat as uc;
+use crate::btb3::compat_q8 as compat;
+use crate::btb3::assembly_c_sharp::auto_sprite_control_base::AutoSpriteControlBaseVirtual;
+use crate::btb3::assembly_c_sharp::control_base::ControlBaseVirtual;
 use crate::btb3::assembly_c_sharp::gh_sprite_text::GHSpriteText;
 use crate::btb3::assembly_c_sharp::i_control::IControl;
 use crate::btb3::assembly_c_sharp::iui_text::IUIText;
@@ -49,7 +52,9 @@ impl UITextBase {
     //     return uITextBase;
     // }
     pub fn create(control: Option<Gc<dyn IControl>>) -> Option<Gc<dyn UITextBaseVirtual>> {
-        todo_port!("UITextBase.Create")
+        let ui_text_base = SpriteText::create_instance(control.clone()).expect("NullReferenceException: SpriteText.CreateInstance");
+        UITextBaseVirtual::set_parent(ui_text_base.clone(), control);
+        Some(ui_text_base as Gc<dyn UITextBaseVirtual>)
     }
 
     // Transform IUIText.get_transform()
@@ -57,7 +62,7 @@ impl UITextBase {
     //     return base.transform;
     // }
     pub fn get_transform<__T: UITextBaseVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<Transform>> {
-        todo_port!("UITextBase.IUIText.get_transform")
+        Some(this.ui_text_base().base.transform())
     }
 
     // GameObject IUIText.get_gameObject()
@@ -65,7 +70,7 @@ impl UITextBase {
     //     return base.gameObject;
     // }
     pub fn get_game_object<__T: UITextBaseVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<GameObject>> {
-        todo_port!("UITextBase.IUIText.get_gameObject")
+        Some(this.ui_text_base().base.game_object())
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.
@@ -107,7 +112,7 @@ pub trait UITextBaseVirtual: std::any::Any {
     //     return persistent;
     // }
     fn persistent(self: Gc<Self>) -> bool {
-        todo_port!("UITextBase.Persistent.get")
+        self.ui_text_base().persistent
     }
 
     // set
@@ -119,7 +124,10 @@ pub trait UITextBaseVirtual: std::any::Any {
     //     }
     // }
     fn set_persistent(self: Gc<Self>, value: bool) {
-        todo_port!("UITextBase.Persistent.set")
+        if value {
+            crate::engine::assets::dont_destroy_on_load(&self.ui_text_base().base.game_object());
+            self.m().ui_text_base_mut().persistent = value;
+        }
     }
 
     // get
@@ -127,7 +135,7 @@ pub trait UITextBaseVirtual: std::any::Any {
     //     return parentControl;
     // }
     fn parent(self: Gc<Self>) -> Option<Gc<dyn IControl>> {
-        todo_port!("UITextBase.Parent.get")
+        self.ui_text_base().parent_control.clone()
     }
 
     // set
@@ -135,7 +143,7 @@ pub trait UITextBaseVirtual: std::any::Any {
     //     parentControl = value;
     // }
     fn set_parent(self: Gc<Self>, value: Option<Gc<dyn IControl>>) {
-        todo_port!("UITextBase.Parent.set")
+        self.m().ui_text_base_mut().parent_control = value;
     }
 
     // C# abstract: public abstract Color Color { get; set; }
@@ -278,7 +286,20 @@ pub trait UITextBaseVirtual: std::any::Any {
     //     }
     // }
     fn on_change(self: Gc<Self>) {
-        todo_port!("UITextBase.OnChange")
+        let parent = match self.ui_text_base().parent_control.clone() {
+            None => return,
+            Some(p) => p,
+        };
+        if let Some(ascb) = compat::control_as_auto_sprite_control_base(&parent) {
+            if ascb.auto_sprite_control_base().include_text_in_auto_collider {
+                AutoSpriteControlBaseVirtual::update_collider(ascb.clone());
+            }
+            AutoSpriteControlBaseVirtual::find_outer_edges(ascb);
+        } else if let Some(cb) = compat::control_as_control_base(&parent) {
+            if cb.control_base().include_text_in_auto_collider {
+                ControlBaseVirtual::update_collider(cb);
+            }
+        }
     }
 
     // C# abstract: public abstract void UpdateCamera();

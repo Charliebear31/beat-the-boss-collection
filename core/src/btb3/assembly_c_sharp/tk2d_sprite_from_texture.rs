@@ -48,7 +48,7 @@ impl tk2dSpriteFromTexture {
     //     Create(spriteCollectionSize, texture, anchor);
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dSpriteFromTexture.Awake")
+        self.create(self.sprite_collection_size.clone(), self.texture.clone(), self.anchor);
     }
 
     // private void OnDestroy()
@@ -98,7 +98,7 @@ impl tk2dSpriteFromTexture {
     //     DestroyInternal();
     // }
     pub fn clear(self: &Gc<Self>) {
-        todo_port!("tk2dSpriteFromTexture.Clear")
+        self.destroy_internal();
     }
 
     // public void ForceBuild()
@@ -107,7 +107,8 @@ impl tk2dSpriteFromTexture {
     //     Create(spriteCollectionSize, texture, anchor);
     // }
     pub fn force_build(self: &Gc<Self>) {
-        todo_port!("tk2dSpriteFromTexture.ForceBuild")
+        self.destroy_internal();
+        self.create(self.sprite_collection_size.clone(), self.texture.clone(), self.anchor);
     }
 
     // private void DestroyInternal()
@@ -123,7 +124,17 @@ impl tk2dSpriteFromTexture {
     //     }
     // }
     pub fn destroy_internal(self: &Gc<Self>) {
-        todo_port!("tk2dSpriteFromTexture.DestroyInternal")
+        if crate::btb2::compat_q19::alive(&self.sprite_collection) {
+            let sc = self.sprite_collection.clone().unwrap();
+            if let Some(Some(def0)) = sc.sprite_definitions.get(0) {
+                if def0.material.is_some() {
+                    // PORT: DestroyImmediate(material): materials are refcounted; dropping the reference frees it.
+                    def0.m().material = None;
+                }
+            }
+            crate::engine::scene::destroy_now(&sc.base.game_object());
+            self.m().sprite_collection = None;
+        }
     }
 
     // get
@@ -140,12 +151,22 @@ impl tk2dSpriteFromTexture {
     //     return _sprite;
     // }
     pub fn sprite(self: &Gc<Self>) -> Option<Gc<dyn tk2dBaseSpriteVirtual>> {
-        todo_port!("tk2dSpriteFromTexture.Sprite.get")
+        if !tk2dBaseSprite::alive_dyn(&self._sprite) {
+            let go = self.base.game_object();
+            self.m()._sprite = tk2dBaseSprite::get_on(&go);
+            if !tk2dBaseSprite::alive_dyn(&self._sprite) {
+                crate::btb2::compat_q19::log("tk2dSpriteFromTexture - Missing sprite object. Creating.");
+                crate::btb2::compat_q19::require_mesh_components(&go);
+                let spr = crate::btb2::compat_q19::add_component_default::<crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSprite>(&go);
+                self.m()._sprite = Some(spr);
+            }
+        }
+        self._sprite.clone()
     }
 
     // => spriteCollection != null
     pub fn has_sprite_collection(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dSpriteFromTexture.HasSpriteCollection.get")
+        crate::btb2::compat_q19::alive(&self.sprite_collection)
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

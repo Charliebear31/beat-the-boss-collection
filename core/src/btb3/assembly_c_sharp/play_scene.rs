@@ -31,6 +31,29 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q18 as q;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::objective_id::ObjectiveID;
+use crate::btb3::assembly_c_sharp::objective_state::ObjectiveState;
+use crate::btb3::assembly_c_sharp::play_scene_controller::PlaySceneController;
+use crate::btb3::assembly_c_sharp::player_info::PlayerInfo;
+use crate::btb3::assembly_c_sharp::screen_ratio::ScreenRatio;
+use crate::btb3::assembly_c_sharp::stage_object_script::{StageObjectScript, StageObjectScriptVirtual};
+use crate::btb3::assembly_c_sharp::touch_type::TouchType;
+use crate::btb3::assembly_c_sharp::weapon_script::WeaponScript;
+use crate::engine::coroutine;
+use crate::engine::Vec4;
+use std::rc::Rc;
+use crate::btb3::assembly_c_sharp::hud::HUD;
+use crate::engine::render::Texture;
+use crate::engine::scene::MSG_UPDATE;
+use crate::btb3::compat_b2::*;
+
+
+
 
 // ==================================================================== PlayScene
 /// C# MonoBehaviour `PlayScene : UnityEngine.MonoBehaviour` (Assembly-CSharp\PlayScene.cs:5).
@@ -106,7 +129,8 @@ impl Default for PlaySceneStatics {
             max_drop_items: 50,
             current_drop_item_index: 0,
             // PORT: init new StageDropItemScript[MAX_DROP_ITEMS]
-            all_drop_items: Default::default(),
+            // PORT: C# `new StageDropItemScript[MAX_DROP_ITEMS] (MAX_DROP_ITEMS = 50)` (skelgen dropped the non-literal size).
+            all_drop_items: vec![None; 50],
         }
     }
 }
@@ -138,7 +162,14 @@ impl PlayScene {
     //     StartCoroutine("RevertTime", num);
     // }
     pub fn alter_time(self: &Gc<Self>, multiplier: f32, duration: f32) {
-        todo_port!("PlayScene.AlterTime")
+        if self.is_in_slow_motion {
+            q::stop_named(&self.base, "RevertTime");
+        }
+        self.m().is_in_slow_motion = true;
+        crate::engine::time::set_time_scale(multiplier);
+        crate::engine::time::set_fixed_delta_time(0.02 * crate::engine::time::time_scale());
+        let num = duration * crate::engine::time::time_scale();
+        q::start_named(&self.base, "RevertTime", PlayScene::revert_time(self.clone(), num));
     }
 
     // public void AlterTime(float multiplier, float duration, AudioClip soundStart, AudioClip soundEnd)
@@ -146,7 +177,7 @@ impl PlayScene {
     //     AlterTime(multiplier, duration);
     // }
     pub fn alter_time_1(self: &Gc<Self>, multiplier: f32, duration: f32, sound_start: Option<Gc<AudioClip>>, sound_end: Option<Gc<AudioClip>>) {
-        todo_port!("PlayScene.AlterTime")
+        self.alter_time(multiplier, duration);
     }
 
     // private IEnumerator RevertTime(float iInterval)
@@ -165,7 +196,7 @@ impl PlayScene {
     //     mainCamera.GetComponent<CameraScript>().ZoomToTransform(iSize, iDur, iTransform);
     // }
     pub fn zoom_camera_to_transform(self: &Gc<Self>, i_size: f32, i_dur: f32, i_transform: Option<Gc<Transform>>) {
-        todo_port!("PlayScene.ZoomCameraToTransform")
+        cam(&self.main_camera).base.game_object().get_component::<CameraScript>().expect("NullReferenceException: CameraScript").zoom_to_transform(i_size, i_dur, i_transform);
     }
 
     // protected void Awake()
@@ -225,7 +256,9 @@ impl PlayScene {
     //     bossHandler.ResetBosses(iIsRecoverHP: false);
     // }
     pub fn reset_play_scene(self: &Gc<Self>) {
-        todo_port!("PlayScene.ResetPlayScene")
+        self.weapon_manager_handler.clone().expect("NullReferenceException: weaponManagerHandler").reset_weapons();
+        self.stage_handler.clone().expect("NullReferenceException: stageHandler").reset_stage();
+        self.boss_handler.clone().expect("NullReferenceException: bossHandler").reset_bosses(false);
     }
 
     // public float GetWeaponMultitouchNerfAmount()
@@ -257,7 +290,7 @@ impl PlayScene {
     //     stageHandler.LoadDefaultStage();
     // }
     pub fn load_default_stage(self: &Gc<Self>) {
-        todo_port!("PlayScene.LoadDefaultStage")
+        self.stage_handler.clone().expect("NullReferenceException: stageHandler").load_default_stage();
     }
 
     // public void UnloadPlayScene()
@@ -267,7 +300,9 @@ impl PlayScene {
     //     stageHandler.RemoveCurrentStage();
     // }
     pub fn unload_play_scene(self: &Gc<Self>) {
-        todo_port!("PlayScene.UnloadPlayScene")
+        self.weapon_manager_handler.clone().expect("NullReferenceException: weaponManagerHandler").reset_weapons();
+        self.boss_handler.clone().expect("NullReferenceException: bossHandler").make_boss_kinematic();
+        self.stage_handler.clone().expect("NullReferenceException: stageHandler").remove_current_stage();
     }
 
     // public void ResetBoss(bool iIsRecoverHP)
@@ -275,7 +310,7 @@ impl PlayScene {
     //     bossHandler.ResetBosses(iIsRecoverHP);
     // }
     pub fn reset_boss(self: &Gc<Self>, i_is_recover_hp: bool) {
-        todo_port!("PlayScene.ResetBoss")
+        self.boss_handler.clone().expect("NullReferenceException: bossHandler").reset_bosses(i_is_recover_hp);
     }
 
     // public void ResetBossFromBeingTooFar()
@@ -283,7 +318,7 @@ impl PlayScene {
     //     bossHandler.ResetBosses(iIsRecoverHP: false);
     // }
     pub fn reset_boss_from_being_too_far(self: &Gc<Self>) {
-        todo_port!("PlayScene.ResetBossFromBeingTooFar")
+        self.boss_handler.clone().expect("NullReferenceException: bossHandler").reset_bosses(false);
     }
 
     // public void DropCoinsOnGround(float iCoins)
@@ -291,7 +326,7 @@ impl PlayScene {
     //     DropCoinsOnGround(iCoins, Vector3.zero);
     // }
     pub fn drop_coins_on_ground(self: &Gc<Self>, i_coins: f32) {
-        todo_port!("PlayScene.DropCoinsOnGround")
+        self.drop_coins_on_ground_1(i_coins, Vec3::ZERO);
     }
 
     // public void DropCoinsOnGround(float iCoins, Vector3 iPosition)
@@ -303,7 +338,10 @@ impl PlayScene {
     //     }
     // }
     pub fn drop_coins_on_ground_1(self: &Gc<Self>, i_coins: f32, i_position: Vec3) {
-        todo_port!("PlayScene.DropCoinsOnGround")
+        let num = crate::engine::clr::f32_to_i32(i_coins);
+        if num >= 1 {
+            coroutine::start_coroutine(&self.base, PlayScene::drop_reward_on_ground_enum(self.clone(), self.game_coin_prefab.clone(), num, i_position));
+        }
     }
 
     // public void DropDiamondsOnGround(float iDiamonds)
@@ -315,7 +353,10 @@ impl PlayScene {
     //     }
     // }
     pub fn drop_diamonds_on_ground(self: &Gc<Self>, i_diamonds: f32) {
-        todo_port!("PlayScene.DropDiamondsOnGround")
+        let num = crate::engine::clr::f32_to_i32(i_diamonds);
+        if num >= 1 {
+            coroutine::start_coroutine(&self.base, PlayScene::drop_reward_on_ground_enum(self.clone(), self.game_diamond_prefab.clone(), num, Vec3::ZERO));
+        }
     }
 
     // public void DropHeartsOnGround(int iHearts)
@@ -326,7 +367,9 @@ impl PlayScene {
     //     }
     // }
     pub fn drop_hearts_on_ground(self: &Gc<Self>, i_hearts: i32) {
-        todo_port!("PlayScene.DropHeartsOnGround")
+        if i_hearts >= 1 {
+            coroutine::start_coroutine(&self.base, PlayScene::drop_reward_on_ground_enum(self.clone(), self.game_heart_prefab.clone(), i_hearts, Vec3::ZERO));
+        }
     }
 
     // public void DropXPOnGround(int iXP)
@@ -337,7 +380,9 @@ impl PlayScene {
     //     }
     // }
     pub fn drop_xp_on_ground(self: &Gc<Self>, i_xp: i32) {
-        todo_port!("PlayScene.DropXPOnGround")
+        if i_xp >= 1 {
+            coroutine::start_coroutine(&self.base, PlayScene::drop_reward_on_ground_enum(self.clone(), self.game_xp_prefab.clone(), i_xp, Vec3::ZERO));
+        }
     }
 
     // public void DropRandomWeaponPart(int iCount)
@@ -425,7 +470,7 @@ impl PlayScene {
     //     return bossHandler.GetCurrentBoss();
     // }
     pub fn get_current_boss(self: &Gc<Self>) -> Option<Gc<BossScript>> {
-        todo_port!("PlayScene.GetCurrentBoss")
+        self.boss_handler.clone().expect("NullReferenceException: bossHandler").get_current_boss()
     }
 
     // public BossScript GetBoss()
@@ -433,7 +478,7 @@ impl PlayScene {
     //     return bossHandler.GetBoss();
     // }
     pub fn get_boss(self: &Gc<Self>) -> Option<Gc<BossScript>> {
-        todo_port!("PlayScene.GetBoss")
+        self.boss_handler.clone().expect("NullReferenceException: bossHandler").get_boss()
     }
 
     // public BossScript SpawnBoss(Vector3 iSpawnPos)
@@ -479,7 +524,7 @@ impl PlayScene {
     //     bossHandler.RemoveBoss(iBossScript);
     // }
     pub fn remove_boss(self: &Gc<Self>, i_boss_script: Option<Gc<BossScript>>) {
-        todo_port!("PlayScene.RemoveBoss")
+        self.boss_handler.clone().expect("NullReferenceException: bossHandler").remove_boss(i_boss_script);
     }
 
     // public void RemoveBoss(BossScript iBossScript, bool destroyBoss)
@@ -487,7 +532,7 @@ impl PlayScene {
     //     bossHandler.RemoveBoss(iBossScript, destroyBoss);
     // }
     pub fn remove_boss_1(self: &Gc<Self>, i_boss_script: Option<Gc<BossScript>>, destroy_boss: bool) {
-        todo_port!("PlayScene.RemoveBoss")
+        self.boss_handler.clone().expect("NullReferenceException: bossHandler").remove_boss_1(i_boss_script, destroy_boss);
     }
 
     // public void ReviveBoss()
@@ -495,7 +540,7 @@ impl PlayScene {
     //     bossHandler.ReviveBoss();
     // }
     pub fn revive_boss(self: &Gc<Self>) {
-        todo_port!("PlayScene.ReviveBoss")
+        self.boss_handler.clone().expect("NullReferenceException: bossHandler").revive_boss();
     }
 
     // public Transform GetBossHeadTransform()
@@ -583,7 +628,7 @@ impl PlayScene {
     //     return weaponManagerHandler.GetCurrentWeaponID();
     // }
     pub fn get_current_weapon_id(self: &Gc<Self>) -> WeaponID {
-        todo_port!("PlayScene.GetCurrentWeaponID")
+        self.weapon_manager_handler.clone().expect("NullReferenceException: weaponManagerHandler").get_current_weapon_id()
     }
 
     // public void ResetWeapons()
@@ -591,7 +636,7 @@ impl PlayScene {
     //     weaponManagerHandler.ResetWeapons();
     // }
     pub fn reset_weapons(self: &Gc<Self>) {
-        todo_port!("PlayScene.ResetWeapons")
+        self.weapon_manager_handler.clone().expect("NullReferenceException: weaponManagerHandler").reset_weapons();
     }
 
     // public void DeselectWeapon(WeaponID iWeaponID)
@@ -599,7 +644,7 @@ impl PlayScene {
     //     weaponManagerHandler.DeselectWeapon(iWeaponID);
     // }
     pub fn deselect_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) {
-        todo_port!("PlayScene.DeselectWeapon")
+        self.weapon_manager_handler.clone().expect("NullReferenceException: weaponManagerHandler").deselect_weapon(i_weapon_id);
     }
 
     // public void SelectWeapon(WeaponID iWeaponID)
@@ -607,14 +652,14 @@ impl PlayScene {
     //     weaponManagerHandler.SelectWeapon(iWeaponID);
     // }
     pub fn select_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) {
-        todo_port!("PlayScene.SelectWeapon")
+        self.weapon_manager_handler.clone().expect("NullReferenceException: weaponManagerHandler").select_weapon(i_weapon_id);
     }
 
     // public void CreateWeapon(WeaponID iWeaponID)
     // {
     // }
     pub fn create_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) {
-        todo_port!("PlayScene.CreateWeapon")
+
     }
 
     // public void RemovePermanentWeapon(WeaponID iWeaponID)
@@ -622,7 +667,7 @@ impl PlayScene {
     //     weaponManagerHandler.RemovePermanentWeapon(iWeaponID);
     // }
     pub fn remove_permanent_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) {
-        todo_port!("PlayScene.RemovePermanentWeapon")
+        self.weapon_manager_handler.clone().expect("NullReferenceException: weaponManagerHandler").remove_permanent_weapon(i_weapon_id);
     }
 
     // public void SwapPreviousWeapon()
@@ -630,7 +675,7 @@ impl PlayScene {
     //     weaponManagerHandler.SwapPreviousWeapon();
     // }
     pub fn swap_previous_weapon(self: &Gc<Self>) {
-        todo_port!("PlayScene.SwapPreviousWeapon")
+        self.weapon_manager_handler.clone().expect("NullReferenceException: weaponManagerHandler").swap_previous_weapon();
     }
 
     // public StageID GetCurrentStageID()
@@ -638,7 +683,7 @@ impl PlayScene {
     //     return stageHandler.GetCurrentStageID();
     // }
     pub fn get_current_stage_id(self: &Gc<Self>) -> StageID {
-        todo_port!("PlayScene.GetCurrentStageID")
+        self.stage_handler.clone().expect("NullReferenceException: stageHandler").get_current_stage_id()
     }
 
     // public StageScript GetCurrentStage()
@@ -646,7 +691,7 @@ impl PlayScene {
     //     return stageHandler.GetCurrentStage();
     // }
     pub fn get_current_stage(self: &Gc<Self>) -> Option<Gc<dyn StageScriptVirtual>> {
-        todo_port!("PlayScene.GetCurrentStage")
+        self.stage_handler.clone().expect("NullReferenceException: stageHandler").get_current_stage()
     }
 
     // public void SelectStage(StageID iStageID)
@@ -676,7 +721,7 @@ impl PlayScene {
     //     return GetCurrentStage().floorY;
     // }
     pub fn get_stage_floor_y(self: &Gc<Self>) -> f32 {
-        todo_port!("PlayScene.getStageFloorY")
+        StageScript::floor_y(&self.get_current_stage().expect("NullReferenceException: GetCurrentStage"))
     }
 
     // public float getStageRoofY()
@@ -684,7 +729,7 @@ impl PlayScene {
     //     return GetCurrentStage().roofY;
     // }
     pub fn get_stage_roof_y(self: &Gc<Self>) -> f32 {
-        todo_port!("PlayScene.getStageRoofY")
+        StageScript::roof_y(&self.get_current_stage().expect("NullReferenceException: GetCurrentStage"))
     }
 
     // public bool IsBackWall(Vector3 iPos)
@@ -692,7 +737,7 @@ impl PlayScene {
     //     return stageHandler.IsBackWall(iPos);
     // }
     pub fn is_back_wall(self: &Gc<Self>, i_pos: Vec3) -> bool {
-        todo_port!("PlayScene.IsBackWall")
+        self.stage_handler.clone().expect("NullReferenceException: stageHandler").is_back_wall(i_pos)
     }
 
     // public void TouchBegan(int iTouchIndex, Vector3 iCurrentPos)
@@ -793,7 +838,7 @@ impl PlayScene {
     //     return weaponManagerHandler.IsPlaySceneDraggingDisabled();
     // }
     pub fn is_play_scene_dragging_disabled(self: &Gc<Self>) -> bool {
-        todo_port!("PlayScene.IsPlaySceneDraggingDisabled")
+        self.weapon_manager_handler.clone().expect("NullReferenceException: weaponManagerHandler").is_play_scene_dragging_disabled()
     }
 
     // private bool IsObjectDraggable(GameObject iObject)
@@ -811,7 +856,17 @@ impl PlayScene {
     //     return result;
     // }
     pub fn is_object_draggable(self: &Gc<Self>, i_object: Option<Gc<GameObject>>) -> bool {
-        todo_port!("PlayScene.IsObjectDraggable")
+        if q::go_null(&i_object) {
+            return false;
+        }
+        let mut result = false;
+        let draggable_object = i_object.unwrap().get_component::<DraggableObject>();
+        if let Some(d) = draggable_object {
+            if d.is_draggable {
+                result = true;
+            }
+        }
+        result
     }
 
     // public bool IsTouchOnHUD(int iTouchIndex)
@@ -824,7 +879,11 @@ impl PlayScene {
     //     return false;
     // }
     pub fn is_touch_on_hud(self: &Gc<Self>, i_touch_index: i32) -> bool {
-        todo_port!("PlayScene.IsTouchOnHUD")
+        let game_object = self.all_touched_go[i_touch_index as usize].clone();
+        if !q::go_null(&game_object) && game_object.unwrap().layer == 8 {
+            return true;
+        }
+        false
     }
 
     // public GameObject PickGameObject(Vector2 screenPos)
@@ -872,7 +931,9 @@ impl PlayScene {
     //     return ray.GetPoint(distance);
     // }
     pub fn get_world_pos(self: &Gc<Self>, screen_pos: Vec2) -> Vec3 {
-        todo_port!("PlayScene.GetWorldPos")
+        let (origin, direction) = cam(&self.main_camera).screen_point_to_ray(v2to3(screen_pos));
+        let distance = (0.0 - origin.z) / direction.z;
+        origin + direction * distance
     }
 
     // public Vector3 GetWeaponPositionByClick(Vector3 iClickPosition)
@@ -882,7 +943,9 @@ impl PlayScene {
     //     return result;
     // }
     pub fn get_weapon_position_by_click(self: &Gc<Self>, i_click_position: Vec3) -> Vec3 {
-        todo_port!("PlayScene.GetWeaponPositionByClick")
+        let mut result = cam(&self.main_camera).screen_to_world_point(Vec3::new(i_click_position.x, i_click_position.y, 0.0));
+        result.z = -0.48;
+        result
     }
 
     // protected void RemoveTouchedGO(int iIndex)
@@ -897,7 +960,13 @@ impl PlayScene {
     //     }
     // }
     pub fn remove_touched_go(self: &Gc<Self>, i_index: i32) {
-        todo_port!("PlayScene.RemoveTouchedGO")
+        self.m().all_touched_go[i_index as usize] = None;
+        for i in (i_index + 1)..(PlaySceneController::max_fingers() + 1) {
+            let i = i as usize;
+            if !q::go_null(&self.all_touched_go[i]) {
+                self.m().all_touched_go[i - 1] = self.all_touched_go[i].clone();
+            }
+        }
     }
 
     // private IEnumerator DecrementPSCount()
@@ -945,12 +1014,15 @@ impl PlayScene {
     //     }
     // }
     pub fn update_xp_handler(self: &Gc<Self>, i_xp: f32, old_rank: &str, i_has_leveled_up: bool, i_has_new_rank: bool) {
-        todo_port!("PlayScene.UpdateXPHandler")
+        if i_has_leveled_up {
+        }
+        if !i_has_new_rank {
+        }
     }
 
     // => sharedInstance
     pub fn instance() -> Option<Gc<PlayScene>> {
-        todo_port!("PlayScene.instance.get")
+        PlayScene::shared_instance()
     }
 
     pub fn white_light_controller(self: &Gc<Self>) -> Option<Gc<WhiteLightScript>> {
@@ -1021,3 +1093,7 @@ impl LoadFields for PlayScene {
     fn load_fields(self: &Gc<Self>, f: &Value, cx: &LoadCtx) { Self::load_serialized(self.m(), f, cx) }
 }
 
+
+fn cam(c: &Option<Gc<Camera>>) -> Gc<Camera> { c.clone().expect("NullReferenceException: Camera") }
+
+fn v2to3(v: Vec2) -> Vec3 { Vec3::new(v.x, v.y, 0.0) }

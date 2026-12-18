@@ -21,6 +21,13 @@ use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_FIXED;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q3 as cq;
+use crate::btb3::assembly_c_sharp::body_part::BodyPartVirtual;
+use crate::btb3::assembly_c_sharp::body_part_type::BodyPartType;
+use crate::btb3::assembly_c_sharp::boss_script::BossScript;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::engine::{random, Quat};
 
 // ==================================================================== RocketWeaponScript
 /// C# MonoBehaviour `RocketWeaponScript : ArrowWeaponScript` (Assembly-CSharp\RocketWeaponScript.cs:3).

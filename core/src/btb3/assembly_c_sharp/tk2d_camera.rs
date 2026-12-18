@@ -16,6 +16,8 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
 use crate::engine::ui::Rect;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::tk2d_camera_settings::{tk2dCameraSettings_OrthographicOrigin, tk2dCameraSettings_OrthographicType, tk2dCameraSettings_ProjectionType};
 
 // ==================================================================== tk2dCamera
 /// C# MonoBehaviour `tk2dCamera : UnityEngine.MonoBehaviour` (Assembly-CSharp\tk2dCamera.cs:6).
@@ -111,7 +113,16 @@ impl tk2dCamera {
     //     return null;
     // }
     pub fn camera_for_layer(layer: i32) -> Option<Gc<tk2dCamera>> {
-        todo_port!("tk2dCamera.CameraForLayer")
+        let num: u32 = 1u32 << layer;
+        let all = Self::all_cameras();
+        let count = all.len();
+        for i in 0..count {
+            let tk2d_camera2 = all[i].clone().expect("NullReferenceException: allCameras[i]");
+            if (tk2d_camera2.unity_camera().expect("NullReferenceException: UnityCamera").culling_mask & num) == num {
+                return Some(tk2d_camera2);
+            }
+        }
+        None
     }
 
     // private void Awake()
@@ -129,7 +140,18 @@ impl tk2dCamera {
     //     }
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dCamera.Awake")
+        self.upgrade();
+        if !Self::all_cameras().iter().any(|c| c.as_ref().map(|c| Gc::ptr_eq(c, self)).unwrap_or(false)) {
+            Self::statics().m().all_cameras.push(Some(self.clone()));
+        }
+        let settings_root = self.settings_root().expect("NullReferenceException: SettingsRoot");
+        let tk2d_camera_settings2 = settings_root.camera_settings().expect("NullReferenceException: CameraSettings");
+        if tk2d_camera_settings2.projection == tk2dCameraSettings_ProjectionType::Perspective {
+            // ENGINE-GAP: Camera.transparencySortMode is not in the engine (it sorts transparent objects by
+            // distance, Unity's Default mode for a perspective camera).
+            let _ = tk2d_camera_settings2.transparency_sort_mode;
+            let _ = self.unity_camera();
+        }
     }
 
     // private void OnEnable()
@@ -164,7 +186,11 @@ impl tk2dCamera {
     //     }
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("tk2dCamera.OnDestroy")
+        let st = Self::statics();
+        let num = st.all_cameras.iter().position(|c| c.as_ref().map(|c| Gc::ptr_eq(c, self)).unwrap_or(false));
+        if let Some(num) = num {
+            st.m().all_cameras.remove(num);
+        }
     }
 
     // private void OnPreCull()
@@ -173,7 +199,8 @@ impl tk2dCamera {
     //     UpdateCameraMatrix();
     // }
     pub fn on_pre_cull(self: &Gc<Self>) {
-        todo_port!("tk2dCamera.OnPreCull")
+        crate::btb3::assembly_c_sharp::tk2d_update_manager::tk2dUpdateManager::flush_queues();
+        self.update_camera_matrix();
     }
 
     // public float GetSizeAtDistance(float distance)
@@ -194,7 +221,18 @@ impl tk2dCamera {
     //     }
     // }
     pub fn get_size_at_distance(self: &Gc<Self>, distance: f32) -> f32 {
-        todo_port!("tk2dCamera.GetSizeAtDistance")
+        let tk2d_camera_settings2 = self.settings_root().expect("NullReferenceException: SettingsRoot").camera_settings().expect("NullReferenceException: CameraSettings");
+        match tk2d_camera_settings2.projection {
+            tk2dCameraSettings_ProjectionType::Orthographic => {
+                if tk2d_camera_settings2.orthographic_type == tk2dCameraSettings_OrthographicType::PixelsPerMeter {
+                    return 1.0 / tk2d_camera_settings2.orthographic_pixels_per_meter;
+                }
+                2.0 * tk2d_camera_settings2.orthographic_size / self.settings_root().unwrap().native_resolution_height as f32
+            }
+            tk2dCameraSettings_ProjectionType::Perspective => {
+                (self.camera_settings().expect("NullReferenceException: CameraSettings").field_of_view * (std::f32::consts::PI / 180.0) * 0.5).tan() * distance * 2.0 / self.settings_root().unwrap().native_resolution_height as f32
+            }
+        }
     }
 
     // public Matrix4x4 OrthoOffCenter(Vector2 scale, float left, float right, float bottom, float top, float near, float far)
@@ -225,7 +263,19 @@ impl tk2dCamera {
     //     return result;
     // }
     pub fn ortho_off_center(self: &Gc<Self>, scale: Vec2, left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32) -> Mat4 {
-        todo_port!("tk2dCamera.OrthoOffCenter")
+        let value = 2.0 / (right - left) * scale.x;
+        let value2 = 2.0 / (top - bottom) * scale.y;
+        let value3 = -2.0 / (far - near);
+        let value4 = (0.0 - (right + left)) / (right - left);
+        let value5 = (0.0 - (bottom + top)) / (top - bottom);
+        let value6 = (0.0 - (far + near)) / (far - near);
+        // Matrix4x4 result[row, col] -> glam columns.
+        Mat4::from_cols(
+            Vec4::new(value, 0.0, 0.0, 0.0),
+            Vec4::new(0.0, value2, 0.0, 0.0),
+            Vec4::new(0.0, 0.0, value3, 0.0),
+            Vec4::new(value4, value5, value6, 1.0),
+        )
     }
 
     // private Vector2 GetScaleForOverride(tk2dCamera settings, tk2dCameraResolutionOverride currentOverride, float width, float height)
@@ -278,7 +328,49 @@ impl tk2dCamera {
     //     return one;
     // }
     pub fn get_scale_for_override(self: &Gc<Self>, settings: Option<Gc<tk2dCamera>>, current_override: Option<Gc<tk2dCameraResolutionOverride>>, width: f32, height: f32) -> Vec2 {
-        todo_port!("tk2dCamera.GetScaleForOverride")
+        use crate::btb3::assembly_c_sharp::tk2d_camera_resolution_override::tk2dCameraResolutionOverride_AutoScaleMode as AutoScaleMode;
+        let mut one = Vec2::ONE;
+        let mut num: f32;
+        let Some(current_override) = current_override else {
+            return one;
+        };
+        let settings = settings.expect("NullReferenceException: settings");
+        match current_override.auto_scale_mode {
+            AutoScaleMode::PixelPerfect => {
+                num = 1.0;
+                one = Vec2::new(num, num);
+            }
+            AutoScaleMode::FitHeight => {
+                num = height / settings.native_resolution_height as f32;
+                one = Vec2::new(num, num);
+            }
+            AutoScaleMode::FitWidth => {
+                num = width / settings.native_resolution_width as f32;
+                one = Vec2::new(num, num);
+            }
+            AutoScaleMode::FitVisible | AutoScaleMode::ClosestMultipleOfTwo => {
+                let num2 = settings.native_resolution_width as f32 / settings.native_resolution_height as f32;
+                let num3 = width / height;
+                num = if !(num3 < num2) { height / settings.native_resolution_height as f32 } else { width / settings.native_resolution_width as f32 };
+                if current_override.auto_scale_mode == AutoScaleMode::ClosestMultipleOfTwo {
+                    num = if !(num > 1.0) { 2.0f32.powf(crate::btb2::compat_q19::mathf_log(num, 2.0).floor()) } else { num.floor() };
+                }
+                one = Vec2::new(num, num);
+            }
+            AutoScaleMode::StretchToFit => {
+                one = Vec2::new(width / settings.native_resolution_width as f32, height / settings.native_resolution_height as f32);
+            }
+            AutoScaleMode::Fill => {
+                num = crate::engine::umath3::mathf::max(width / settings.native_resolution_width as f32, height / settings.native_resolution_height as f32);
+                one = Vec2::new(num, num);
+            }
+            _ => {
+                num = current_override.scale;
+                one = Vec2::new(num, num);
+            }
+        }
+        let _ = num;
+        one
     }
 
     // private Vector2 GetOffsetForOverride(tk2dCamera settings, tk2dCameraResolutionOverride currentOverride, Vector2 scale, float width, float height)
@@ -415,7 +507,9 @@ impl tk2dCamera {
     //     return new Vector2(ScreenCamera.pixelWidth, ScreenCamera.pixelHeight);
     // }
     pub fn get_screen_pixel_dimensions(self: &Gc<Self>, settings: Option<Gc<tk2dCamera>>) -> Vec2 {
-        todo_port!("tk2dCamera.GetScreenPixelDimensions")
+        let _ = settings;
+        let screen_camera = self.screen_camera().expect("NullReferenceException: ScreenCamera");
+        Vec2::new(screen_camera.pixel_width() as f32, screen_camera.pixel_height() as f32)
     }
 
     // private void Upgrade()
@@ -507,7 +601,7 @@ impl tk2dCamera {
 
     // => cameraSettings
     pub fn camera_settings(self: &Gc<Self>) -> Option<Gc<tk2dCameraSettings>> {
-        todo_port!("tk2dCamera.CameraSettings.get")
+        self.camera_settings.clone()
     }
 
     // get
@@ -544,7 +638,7 @@ impl tk2dCamera {
     //     return inheritSettings;
     // }
     pub fn inherit_config(self: &Gc<Self>) -> Option<Gc<tk2dCamera>> {
-        todo_port!("tk2dCamera.InheritConfig.get")
+        self.inherit_settings.clone()
     }
 
     // set
@@ -556,7 +650,11 @@ impl tk2dCamera {
     //     }
     // }
     pub fn set_inherit_config(self: &Gc<Self>, value: Option<Gc<tk2dCamera>>) {
-        todo_port!("tk2dCamera.InheritConfig.set")
+        if self.inherit_settings != value {
+            let s = self.m();
+            s.inherit_settings = value;
+            s._settings_root = None;
+        }
     }
 
     // get
@@ -577,47 +675,47 @@ impl tk2dCamera {
 
     // => inst
     pub fn instance() -> Option<Gc<tk2dCamera>> {
-        todo_port!("tk2dCamera.Instance.get")
+        Self::inst()
     }
 
     // => _screenExtents
     pub fn screen_extents(self: &Gc<Self>) -> Rect {
-        todo_port!("tk2dCamera.ScreenExtents.get")
+        self._screen_extents
     }
 
     // => _nativeScreenExtents
     pub fn native_screen_extents(self: &Gc<Self>) -> Rect {
-        todo_port!("tk2dCamera.NativeScreenExtents.get")
+        self._native_screen_extents
     }
 
     // => _targetResolution
     pub fn target_resolution(self: &Gc<Self>) -> Vec2 {
-        todo_port!("tk2dCamera.TargetResolution.get")
+        self._target_resolution
     }
 
     // => new Vector2(nativeResolutionWidth, nativeResolutionHeight)
     pub fn native_resolution(self: &Gc<Self>) -> Vec2 {
-        todo_port!("tk2dCamera.NativeResolution.get")
+        Vec2::new(self.native_resolution_width as f32, self.native_resolution_height as f32)
     }
 
     // => new Vector2(ScreenExtents.xMin - NativeScreenExtents.xMin, ScreenExtents.yMin - NativeScreenExtents.yMin)
     pub fn screen_offset(self: &Gc<Self>) -> Vec2 {
-        todo_port!("tk2dCamera.ScreenOffset.get")
+        Vec2::new(self.screen_extents().x_min() - self.native_screen_extents().x_min(), self.screen_extents().y_min() - self.native_screen_extents().y_min())
     }
 
     // => new Vector2(ScreenExtents.xMax, ScreenExtents.yMax)
     pub fn resolution(self: &Gc<Self>) -> Vec2 {
-        todo_port!("tk2dCamera.resolution.get")
+        Vec2::new(self.screen_extents().x_max(), self.screen_extents().y_max())
     }
 
     // => new Vector2(ScreenExtents.xMax, ScreenExtents.yMax)
     pub fn screen_resolution(self: &Gc<Self>) -> Vec2 {
-        todo_port!("tk2dCamera.ScreenResolution.get")
+        Vec2::new(self.screen_extents().x_max(), self.screen_extents().y_max())
     }
 
     // => new Vector2(ScreenExtents.width, ScreenExtents.height)
     pub fn scaled_resolution(self: &Gc<Self>) -> Vec2 {
-        todo_port!("tk2dCamera.ScaledResolution.get")
+        Vec2::new(self.screen_extents().width, self.screen_extents().height)
     }
 
     // get
@@ -625,7 +723,7 @@ impl tk2dCamera {
     //     return zoomFactor;
     // }
     pub fn zoom_factor(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dCamera.ZoomFactor.get")
+        self.zoom_factor
     }
 
     // set
@@ -633,7 +731,7 @@ impl tk2dCamera {
     //     zoomFactor = Mathf.Max(0.01f, value);
     // }
     pub fn set_zoom_factor(self: &Gc<Self>, value: f32) {
-        todo_port!("tk2dCamera.ZoomFactor.set")
+        self.m().zoom_factor = crate::engine::umath3::mathf::max(0.01, value);
     }
 
     // get
@@ -641,7 +739,7 @@ impl tk2dCamera {
     //     return 1f / Mathf.Max(0.001f, zoomFactor);
     // }
     pub fn zoom_scale(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dCamera.zoomScale.get")
+        1.0 / crate::engine::umath3::mathf::max(0.001, self.zoom_factor)
     }
 
     // set
@@ -649,12 +747,18 @@ impl tk2dCamera {
     //     ZoomFactor = 1f / Mathf.Max(0.001f, value);
     // }
     pub fn set_zoom_scale(self: &Gc<Self>, value: f32) {
-        todo_port!("tk2dCamera.zoomScale.set")
+        self.set_zoom_factor(1.0 / crate::engine::umath3::mathf::max(0.001, value));
     }
 
     // => (!viewportClippingEnabled || !(inheritSettings != null) || !(inheritSettings.UnityCamera.rect == unitRect)) ? UnityCamera : inheritSettings.UnityCamera
     pub fn screen_camera(self: &Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("tk2dCamera.ScreenCamera.get")
+        use crate::btb2::compat_q19 as cq;
+        let inherit_ok = cq::alive(&self.inherit_settings);
+        if !self.viewport_clipping_enabled || !inherit_ok || !(cq::camera_rect(&self.inherit_settings.as_ref().unwrap().unity_camera().expect("NullReferenceException: UnityCamera")) == self.unit_rect) {
+            self.unity_camera()
+        } else {
+            self.inherit_settings.as_ref().unwrap().unity_camera()
+        }
     }
 
     // get
@@ -666,7 +770,16 @@ impl tk2dCamera {
     //     return _settingsRoot;
     // }
     pub fn settings_root(self: &Gc<Self>) -> Option<Gc<tk2dCamera>> {
-        todo_port!("tk2dCamera.SettingsRoot.get")
+        use crate::btb2::compat_q19 as cq;
+        if !cq::alive(&self._settings_root) {
+            let v = if !(!cq::alive(&self.inherit_settings)) && !(Gc::ptr_eq(self.inherit_settings.as_ref().unwrap(), self)) {
+                self.inherit_settings.as_ref().unwrap().settings_root()
+            } else {
+                Some(self.clone())
+            };
+            self.m()._settings_root = v;
+        }
+        self._settings_root.clone()
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

@@ -141,6 +141,43 @@ pub struct DateTime {
 pub struct TimeSpan {
     pub ticks: i64,
 }
+pub const TICKS_PER_SECOND: i64 = 10_000_000;
+pub const TICKS_PER_DAY: i64 = TICKS_PER_SECOND * 86_400;
+/// Ticks from 0001-01-01 to 1970-01-01.
+const UNIX_EPOCH_TICKS: i64 = 621_355_968_000_000_000;
+impl DateTime {
+    /// `DateTime.UtcNow` (same clock as BTB2's compat, BTB_CLOCK_OFFSET_SECS moves it on PC).
+    pub fn utc_now() -> DateTime {
+        let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        #[cfg(not(target_arch = "wasm32"))]
+        let d = d + std::time::Duration::from_secs(std::env::var("BTB_CLOCK_OFFSET_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(0));
+        DateTime { ticks: UNIX_EPOCH_TICKS + d.as_secs() as i64 * TICKS_PER_SECOND + (d.subsec_nanos() / 100) as i64 }
+    }
+    /// `DateTime.Now`: local time (UTC + the host's offset).
+    pub fn now() -> DateTime { DateTime { ticks: Self::utc_now().ticks + crate::engine::time::utc_offset_ticks() } }
+    /// `DateTime.MinValue`.
+    pub fn min_value() -> DateTime { DateTime { ticks: 0 } }
+}
+impl TimeSpan {
+    /// `TimeSpan.Zero`.
+    pub fn zero() -> TimeSpan { TimeSpan { ticks: 0 } }
+    pub fn from_seconds(s: f64) -> TimeSpan { TimeSpan { ticks: (s * TICKS_PER_SECOND as f64) as i64 } }
+    pub fn from_minutes(m: f64) -> TimeSpan { Self::from_seconds(m * 60.0) }
+    pub fn from_hours(h: f64) -> TimeSpan { Self::from_seconds(h * 3600.0) }
+    pub fn from_days(d: f64) -> TimeSpan { Self::from_seconds(d * 86_400.0) }
+    pub fn total_seconds(&self) -> f64 { self.ticks as f64 / TICKS_PER_SECOND as f64 }
+    pub fn total_minutes(&self) -> f64 { self.total_seconds() / 60.0 }
+    pub fn total_hours(&self) -> f64 { self.total_seconds() / 3600.0 }
+    pub fn total_days(&self) -> f64 { self.ticks as f64 / TICKS_PER_DAY as f64 }
+}
+impl std::ops::Sub for DateTime { type Output = TimeSpan; fn sub(self, b: DateTime) -> TimeSpan { TimeSpan { ticks: self.ticks - b.ticks } } }
+impl std::ops::Add<TimeSpan> for DateTime { type Output = DateTime; fn add(self, b: TimeSpan) -> DateTime { DateTime { ticks: self.ticks + b.ticks } } }
+impl std::ops::Sub<TimeSpan> for DateTime { type Output = DateTime; fn sub(self, b: TimeSpan) -> DateTime { DateTime { ticks: self.ticks - b.ticks } } }
+impl std::ops::AddAssign<TimeSpan> for DateTime { fn add_assign(&mut self, b: TimeSpan) { self.ticks += b.ticks; } }
+impl std::ops::Add for TimeSpan { type Output = TimeSpan; fn add(self, b: TimeSpan) -> TimeSpan { TimeSpan { ticks: self.ticks + b.ticks } } }
+impl std::ops::Sub for TimeSpan { type Output = TimeSpan; fn sub(self, b: TimeSpan) -> TimeSpan { TimeSpan { ticks: self.ticks - b.ticks } } }
+impl PartialOrd for DateTime { fn partial_cmp(&self, b: &Self) -> Option<std::cmp::Ordering> { self.ticks.partial_cmp(&b.ticks) } }
+impl PartialOrd for TimeSpan { fn partial_cmp(&self, b: &Self) -> Option<std::cmp::Ordering> { self.ticks.partial_cmp(&b.ticks) } }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Guid(pub u128);
 #[derive(Clone, Copy, Debug, Default)]
@@ -604,10 +641,67 @@ pub struct StringReader {
     pub _opaque: (),
 }
 
-/// C# `System.Runtime.Serialization.SerializationInfo` (Class, 2 uses in signatures).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// C# `System.Runtime.Serialization.SerializationInfo`: the named values an ISerializable writes
+/// (SaveFile writes an int and two strings).
+/// PORT: BinaryFormatter's stream is replaced by `to_bytes`/`from_bytes` (little-endian: entry count, then
+/// per entry name, type tag 0 = Int32 / 1 = String, value; strings are u32 length + UTF-8). Saves are
+/// not shared with the phone game, so only the port reads them.
+#[derive(Clone, Debug, Default)]
 pub struct SerializationInfo {
-    pub _opaque: (),
+    pub entries: Vec<(String, SerializationValue)>,
+}
+#[derive(Clone, Debug)]
+pub enum SerializationValue { Int32(i32), String(String) }
+
+impl SerializationInfo {
+    pub fn add_value_i32(&mut self, name: &str, v: i32) { self.entries.push((name.to_string(), SerializationValue::Int32(v))); }
+    pub fn add_value_str(&mut self, name: &str, v: &str) { self.entries.push((name.to_string(), SerializationValue::String(v.to_string()))); }
+    fn find(&self, name: &str) -> &SerializationValue {
+        match self.entries.iter().find(|e| e.0 == name) {
+            Some(e) => &e.1,
+            None => panic!("SerializationException: Member '{name}' was not found."),
+        }
+    }
+    /// `info.GetInt32(name)`.
+    pub fn get_int32(&self, name: &str) -> i32 {
+        match self.find(name) { SerializationValue::Int32(v) => *v, SerializationValue::String(s) => s.trim().parse().unwrap_or_else(|_| panic!("FormatException: GetInt32('{name}')")) }
+    }
+    /// `info.GetString(name)`.
+    pub fn get_string(&self, name: &str) -> String {
+        match self.find(name) { SerializationValue::String(s) => s.clone(), SerializationValue::Int32(v) => v.to_string() }
+    }
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut o = Vec::new();
+        let ws = |o: &mut Vec<u8>, s: &str| { o.extend_from_slice(&(s.len() as u32).to_le_bytes()); o.extend_from_slice(s.as_bytes()); };
+        o.extend_from_slice(&(self.entries.len() as u32).to_le_bytes());
+        for (n, v) in &self.entries {
+            ws(&mut o, n);
+            match v {
+                SerializationValue::Int32(i) => { o.push(0); o.extend_from_slice(&i.to_le_bytes()); }
+                SerializationValue::String(s) => { o.push(1); ws(&mut o, s); }
+            }
+        }
+        o
+    }
+    /// None for a truncated or malformed stream (BinaryFormatter throws SerializationException there).
+    pub fn from_bytes(b: &[u8]) -> Option<Self> {
+        let mut p = 0usize;
+        let u32_at = |p: &mut usize| -> Option<u32> { let v = u32::from_le_bytes(b.get(*p..*p + 4)?.try_into().ok()?); *p += 4; Some(v) };
+        let n = u32_at(&mut p)?;
+        let mut entries = Vec::new();
+        for _ in 0..n {
+            let l = u32_at(&mut p)? as usize;
+            let name = String::from_utf8(b.get(p..p + l)?.to_vec()).ok()?; p += l;
+            let tag = *b.get(p)?; p += 1;
+            let v = match tag {
+                0 => SerializationValue::Int32(u32_at(&mut p)? as i32),
+                1 => { let l = u32_at(&mut p)? as usize; let s = String::from_utf8(b.get(p..p + l)?.to_vec()).ok()?; p += l; SerializationValue::String(s) }
+                _ => return None,
+            };
+            entries.push((name, v));
+        }
+        Some(SerializationInfo { entries })
+    }
 }
 
 /// C# `System.Runtime.Serialization.StreamingContext` (Struct, 2 uses in signatures).
@@ -968,11 +1062,8 @@ impl TouchPhase {
     }
 }
 
-/// C# `UnityEngine.TouchScreenKeyboard` (Class, 3 uses in signatures).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct TouchScreenKeyboard {
-    pub _opaque: (),
-}
+/// C# `UnityEngine.TouchScreenKeyboard` (engine/touch_keyboard.rs, on the host's software keyboard).
+pub use crate::engine::touch_keyboard::TouchScreenKeyboard;
 
 /// C# `UnityEngine.TouchScreenKeyboardType` (Enum, 3 uses in signatures).
 #[repr(i32)]
@@ -1036,9 +1127,16 @@ impl TransparencySortMode {
 #[derive(Clone, Default)]
 pub struct Text {
     pub base: crate::engine::scene::Base,
+    /// `Text.text` (m_Text).
+    pub text: String,
 }
 impl crate::engine::scene::Component for Text {
     crate::component_base!(Text, 0);
+}
+impl Text {
+    /// `text.text = v`.
+    // PORT: legacy UnityEngine.UI.Text keeps its string here; drawing it is not wired into engine/ui yet.
+    pub fn set_text(self: &Gc<Self>, v: &str) { self.m().text = v.to_string(); }
 }
 
 /// C# `UnityEngine.WaitForSeconds` (Class, 1 uses in signatures).

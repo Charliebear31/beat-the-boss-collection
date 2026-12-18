@@ -114,7 +114,12 @@ impl tk2dUIScrollableArea {
     //     SetContentPosition();
     // }
     pub fn set_scroll_percent_without_event(self: &Gc<Self>, new_scroll_percent: f32) {
-        todo_port!("tk2dUIScrollableArea.SetScrollPercentWithoutEvent")
+        self.m().percent = crate::btb2::compat_q20::clamp_f(new_scroll_percent, 0.0, 1.0);
+        self.unpress_all_ui_item_children();
+        if crate::btb2::compat_q20::alive(&self.scroll_bar) {
+            self.scroll_bar.as_ref().unwrap().set_scroll_percent_without_event(self.percent);
+        }
+        self.set_content_position();
     }
 
     // public float MeasureContentLength()
@@ -136,7 +141,19 @@ impl tk2dUIScrollableArea {
     //     return VisibleAreaLength * 0.9f;
     // }
     pub fn measure_content_length(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dUIScrollableArea.MeasureContentLength")
+        use crate::btb2::compat_q20 as cq;
+        let vector = Vec3::new(f32::MIN, f32::MIN, f32::MIN);
+        let vector2 = Vec3::new(f32::MAX, f32::MAX, f32::MAX);
+        let mut array: Vec<Vec3> = vec![vector2, vector];
+        let transform = self.content_container.as_ref().expect("NullReferenceException: contentContainer").transform.clone();
+        tk2dUIScrollableArea::get_renderer_bounds_in_children(transform.world_to_local(), &mut array, Some(transform.clone()));
+        if !cq::v3_eq(array[0], vector2) && !cq::v3_eq(array[1], vector) {
+            array[0] = array[0].min(Vec3::ZERO);
+            array[1] = array[1].max(Vec3::ZERO);
+            return if self.scroll_axes != tk2dUIScrollableArea_Axes::YAxis { array[1].x - array[0].x } else { array[1].y - array[0].y };
+        }
+        cq::log_error("Unable to measure content length");
+        self.visible_area_length() * 0.9
     }
 
     // private void OnEnable()
@@ -214,7 +231,7 @@ impl tk2dUIScrollableArea {
     //     UpdateScrollbarActiveState();
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollableArea.Start")
+        self.update_scrollbar_active_state();
     }
 
     // private void BackgroundHoverOverScrollWheelChange(float mouseWheelChange)
@@ -243,7 +260,22 @@ impl tk2dUIScrollableArea {
     //     }
     // }
     pub fn background_hover_over_scroll_wheel_change(self: &Gc<Self>, mouse_wheel_change: f32) {
-        todo_port!("tk2dUIScrollableArea.BackgroundHoverOverScrollWheelChange")
+        use crate::btb2::compat_q20 as cq;
+        if mouse_wheel_change > 0.0 {
+            if cq::alive(&self.scroll_bar) {
+                self.scroll_bar.as_ref().unwrap().scroll_up_fixed();
+            } else {
+                let v = self.value() - 0.1;
+                self.set_value(v);
+            }
+        } else if mouse_wheel_change < 0.0 {
+            if cq::alive(&self.scroll_bar) {
+                self.scroll_bar.as_ref().unwrap().scroll_down_fixed();
+            } else {
+                let v = self.value() + 0.1;
+                self.set_value(v);
+            }
+        }
     }
 
     // private void ScrollBarMove(tk2dUIScrollbar scrollBar)
@@ -256,7 +288,11 @@ impl tk2dUIScrollableArea {
     //     }
     // }
     pub fn scroll_bar_move(self: &Gc<Self>, scroll_bar: Option<Gc<tk2dUIScrollbar>>) {
-        todo_port!("tk2dUIScrollableArea.ScrollBarMove")
+        self.set_value(scroll_bar.expect("NullReferenceException: scrollBar").value());
+        self.m().is_swipe_scrolling_in_progress = false;
+        if self.is_background_button_down {
+            self.background_button_release();
+        }
     }
 
     // private void SetContentPosition()
@@ -278,7 +314,17 @@ impl tk2dUIScrollableArea {
     //     ContentContainerOffset = contentContainerOffset;
     // }
     pub fn set_content_position(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollableArea.SetContentPosition")
+        let mut content_container_offset = self.content_container_offset();
+        let mut num = (self.content_length - self.visible_area_length) * self.value();
+        if num < 0.0 {
+            num = 0.0;
+        }
+        if self.scroll_axes == tk2dUIScrollableArea_Axes::XAxis {
+            content_container_offset.x = num;
+        } else if self.scroll_axes == tk2dUIScrollableArea_Axes::YAxis {
+            content_container_offset.y = num;
+        }
+        self.set_content_container_offset(content_container_offset);
     }
 
     // private void BackgroundButtonDown()
@@ -472,7 +518,36 @@ impl tk2dUIScrollableArea {
     //     }
     // }
     pub fn update_swipe_scroll_destintation_position(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollableArea.UpdateSwipeScrollDestintationPosition")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        let wp = self.calculate_click_world_pos(self.background_ui_item.clone());
+        let s = self.m();
+        let vector = s.base.transform().inverse_transform_point(wp);
+        let mut vector2 = vector - s.swipe_scrolling_press_down_start_local_pos;
+        vector2.x *= -1.0;
+        let mut f = 0.0f32;
+        if s.scroll_axes == tk2dUIScrollableArea_Axes::XAxis {
+            f = vector2.x;
+            s.swipe_curr_velocity = 0.0 - (vector.x - s.swipe_prev_scrolling_content_press_local_pos.x);
+        } else if s.scroll_axes == tk2dUIScrollableArea_Axes::YAxis {
+            f = vector2.y;
+            s.swipe_curr_velocity = vector.y - s.swipe_prev_scrolling_content_press_local_pos.y;
+        }
+        if !s.is_swipe_scrolling_in_progress && f.abs() > 0.02 {
+            s.is_swipe_scrolling_in_progress = true;
+            tk2dUIManager::instance().unwrap().override_clear_all_children_presses(s.background_ui_item.clone());
+        }
+        if s.is_swipe_scrolling_in_progress {
+            let mut vector3 = s.swipe_scrolling_content_start_local_pos + vector2;
+            vector3.z = self.content_container_offset().z;
+            if s.scroll_axes == tk2dUIScrollableArea_Axes::XAxis {
+                vector3.y = self.content_container_offset().y;
+            } else if s.scroll_axes == tk2dUIScrollableArea_Axes::YAxis {
+                vector3.x = self.content_container_offset().x;
+            }
+            vector3.z = self.content_container_offset().z;
+            s.swipe_scrolling_content_dest_local_pos = vector3;
+            s.swipe_prev_scrolling_content_press_local_pos = vector;
+        }
     }
 
     // private void BackgroundButtonRelease()
@@ -503,7 +578,13 @@ impl tk2dUIScrollableArea {
     //     }
     // }
     pub fn background_button_hover_over(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollableArea.BackgroundButtonHoverOver")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        if self.allow_scroll_wheel {
+            if !self.is_background_button_over {
+                crate::btb2::compat_q20::ev_add(&mut tk2dUIManager::instance().unwrap().m().on_scroll_wheel_change, h_wheel(self));
+            }
+            self.m().is_background_button_over = true;
+        }
     }
 
     // private void BackgroundButtonHoverOut()
@@ -515,7 +596,11 @@ impl tk2dUIScrollableArea {
     //     isBackgroundButtonOver = false;
     // }
     pub fn background_button_hover_out(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollableArea.BackgroundButtonHoverOut")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        if self.is_background_button_over {
+            crate::btb2::compat_q20::ev_remove(&mut tk2dUIManager::instance().unwrap().m().on_scroll_wheel_change, &h_wheel(self));
+        }
+        self.m().is_background_button_over = false;
     }
 
     // private Vector3 CalculateClickWorldPos(tk2dUIItem btn)
@@ -527,7 +612,14 @@ impl tk2dUIScrollableArea {
     //     return result;
     // }
     pub fn calculate_click_world_pos(self: &Gc<Self>, btn: Option<Gc<tk2dUIItem>>) -> Vec3 {
-        todo_port!("tk2dUIScrollableArea.CalculateClickWorldPos")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        let btn = btn.expect("NullReferenceException: btn");
+        let position = btn.touch.bk_position;
+        let ui_camera_for_control = tk2dUIManager::instance().unwrap().get_ui_camera_for_control(Some(self.base.game_object())).expect("NullReferenceException: camera");
+        let bz = btn.base.transform().position().z;
+        let mut result = ui_camera_for_control.screen_to_world_point(Vec3::new(position.x, position.y, bz - ui_camera_for_control.base.transform().position().z));
+        result.z = btn.base.transform().position().z;
+        result
     }
 
     // private void UpdateScrollbarActiveState()
@@ -539,7 +631,14 @@ impl tk2dUIScrollableArea {
     //     }
     // }
     pub fn update_scrollbar_active_state(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollableArea.UpdateScrollbarActiveState")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_base_item_control::tk2dUIBaseItemControl;
+        let flag = self.content_length > self.visible_area_length;
+        if crate::btb2::compat_q20::alive(&self.scroll_bar) {
+            let go = self.scroll_bar.as_ref().unwrap().base.game_object();
+            if go.active_self != flag {
+                tk2dUIBaseItemControl::change_game_object_active_state(Some(go), flag);
+            }
+        }
     }
 
     // private void ContentLengthVisibleAreaLengthChange(float prevContentLength, float newContentLength, float prevVisibleAreaLength, float newVisibleAreaLength)
@@ -551,14 +650,18 @@ impl tk2dUIScrollableArea {
     //     Value = value;
     // }
     pub fn content_length_visible_area_length_change(self: &Gc<Self>, prev_content_length: f32, new_content_length: f32, prev_visible_area_length: f32, new_visible_area_length: f32) {
-        todo_port!("tk2dUIScrollableArea.ContentLengthVisibleAreaLengthChange")
+        let value = if new_content_length - self.visible_area_length == 0.0 { 0.0 } else { (prev_content_length - prev_visible_area_length) * self.value() / (new_content_length - new_visible_area_length) };
+        self.m().content_length = new_content_length;
+        self.m().visible_area_length = new_visible_area_length;
+        self.update_scrollbar_active_state();
+        self.set_value(value);
     }
 
     // private void UnpressAllUIItemChildren()
     // {
     // }
     pub fn unpress_all_ui_item_children(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollableArea.UnpressAllUIItemChildren")
+
     }
 
     // private void TargetOnScrollCallback()
@@ -569,7 +672,11 @@ impl tk2dUIScrollableArea {
     //     }
     // }
     pub fn target_on_scroll_callback(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollableArea.TargetOnScrollCallback")
+        use crate::btb2::compat_q20 as cq;
+        let target = self.send_message_target();
+        if cq::go_alive(&target) && self.send_message_on_scroll_method_name.encode_utf16().count() > 0 {
+            cq::send_message_obj(target.as_ref().unwrap(), &self.send_message_on_scroll_method_name.clone(), self.clone(), true);
+        }
     }
 
     // private static void GetRendererBoundsInChildren(Matrix4x4 rootWorldToLocal, Vector3[] minMax, Transform t)
@@ -608,7 +715,8 @@ impl tk2dUIScrollableArea {
     //     VisibleAreaLength += ((scrollAxes != 0) ? (dMax.y - dMin.y) : (dMax.x - dMin.x));
     // }
     pub fn layout_reshaped(self: &Gc<Self>, d_min: Vec3, d_max: Vec3) {
-        todo_port!("tk2dUIScrollableArea.LayoutReshaped")
+        let v = self.visible_area_length() + if self.scroll_axes as i32 != 0 { d_max.y - d_min.y } else { d_max.x - d_min.x };
+        self.set_visible_area_length(v);
     }
 
     // private void ContentLayoutChangeCallback()
@@ -620,7 +728,11 @@ impl tk2dUIScrollableArea {
     //     }
     // }
     pub fn content_layout_change_callback(self: &Gc<Self>) {
-        todo_port!("tk2dUIScrollableArea.ContentLayoutChangeCallback")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_layout_container::tk2dUILayoutContainer;
+        if container_alive(&self.content_layout_container) {
+            let inner_size = tk2dUILayoutContainer::get_inner_size(self.content_layout_container.as_ref().unwrap());
+            self.set_content_length(if self.scroll_axes as i32 != 0 { inner_size.y } else { inner_size.x });
+        }
     }
 
     // get
@@ -628,7 +740,7 @@ impl tk2dUIScrollableArea {
     //     return contentLength;
     // }
     pub fn content_length(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dUIScrollableArea.ContentLength.get")
+        self.content_length
     }
 
     // set
@@ -636,7 +748,7 @@ impl tk2dUIScrollableArea {
     //     ContentLengthVisibleAreaLengthChange(contentLength, value, visibleAreaLength, visibleAreaLength);
     // }
     pub fn set_content_length(self: &Gc<Self>, value: f32) {
-        todo_port!("tk2dUIScrollableArea.ContentLength.set")
+        self.content_length_visible_area_length_change(self.content_length, value, self.visible_area_length, self.visible_area_length);
     }
 
     // get
@@ -644,7 +756,7 @@ impl tk2dUIScrollableArea {
     //     return visibleAreaLength;
     // }
     pub fn visible_area_length(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dUIScrollableArea.VisibleAreaLength.get")
+        self.visible_area_length
     }
 
     // set
@@ -652,7 +764,7 @@ impl tk2dUIScrollableArea {
     //     ContentLengthVisibleAreaLengthChange(contentLength, contentLength, visibleAreaLength, value);
     // }
     pub fn set_visible_area_length(self: &Gc<Self>, value: f32) {
-        todo_port!("tk2dUIScrollableArea.VisibleAreaLength.set")
+        self.content_length_visible_area_length_change(self.content_length, self.content_length, self.visible_area_length, value);
     }
 
     // get
@@ -660,7 +772,7 @@ impl tk2dUIScrollableArea {
     //     return backgroundLayoutItem;
     // }
     pub fn background_layout_item(self: &Gc<Self>) -> Option<Gc<dyn tk2dUILayoutVirtual>> {
-        todo_port!("tk2dUIScrollableArea.BackgroundLayoutItem.get")
+        self.background_layout_item.clone()
     }
 
     // set
@@ -687,7 +799,7 @@ impl tk2dUIScrollableArea {
     //     return contentLayoutContainer;
     // }
     pub fn content_layout_container(self: &Gc<Self>) -> Option<Gc<dyn tk2dUILayoutContainerVirtual>> {
-        todo_port!("tk2dUIScrollableArea.ContentLayoutContainer.get")
+        self.content_layout_container.clone()
     }
 
     // set
@@ -706,7 +818,16 @@ impl tk2dUIScrollableArea {
     //     }
     // }
     pub fn set_content_layout_container(self: &Gc<Self>, value: Option<Gc<dyn tk2dUILayoutContainerVirtual>>) {
-        todo_port!("tk2dUIScrollableArea.ContentLayoutContainer.set")
+        use crate::btb2::compat_q20 as cq;
+        if !cq::same(&self.content_layout_container, &value) {
+            if container_alive(&self.content_layout_container) {
+                cq::ev_remove(&mut self.content_layout_container.as_ref().unwrap().m().tk2d_ui_layout_container_mut().on_change_content, &h0(self, "ContentLayoutChangeCallback"));
+            }
+            self.m().content_layout_container = value;
+            if container_alive(&self.content_layout_container) {
+                cq::ev_add(&mut self.content_layout_container.as_ref().unwrap().m().tk2d_ui_layout_container_mut().on_change_content, h0(self, "ContentLayoutChangeCallback"));
+            }
+        }
     }
 
     // get
@@ -718,7 +839,10 @@ impl tk2dUIScrollableArea {
     //     return null;
     // }
     pub fn send_message_target(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("tk2dUIScrollableArea.SendMessageTarget.get")
+        if crate::btb2::compat_q20::alive(&self.background_ui_item) {
+            return self.background_ui_item.as_ref().unwrap().send_message_target.clone();
+        }
+        None
     }
 
     // set
@@ -729,7 +853,10 @@ impl tk2dUIScrollableArea {
     //     }
     // }
     pub fn set_send_message_target(self: &Gc<Self>, value: Option<Gc<GameObject>>) {
-        todo_port!("tk2dUIScrollableArea.SendMessageTarget.set")
+        use crate::btb2::compat_q20 as cq;
+        if cq::alive(&self.background_ui_item) && !cq::same(&self.background_ui_item.as_ref().unwrap().send_message_target, &value) {
+            self.background_ui_item.as_ref().unwrap().m().send_message_target = value;
+        }
     }
 
     // get
@@ -737,7 +864,7 @@ impl tk2dUIScrollableArea {
     //     return Mathf.Clamp01(percent);
     // }
     pub fn value(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dUIScrollableArea.Value.get")
+        crate::btb2::compat_q20::clamp01(self.percent)
     }
 
     // set
@@ -769,7 +896,26 @@ impl tk2dUIScrollableArea {
     //     SetContentPosition();
     // }
     pub fn set_value(self: &Gc<Self>, value: f32) {
-        todo_port!("tk2dUIScrollableArea.Value.set")
+        use crate::btb3::assembly_c_sharp::tk2d_ui_manager::tk2dUIManager;
+        use crate::btb2::compat_q20 as cq;
+        let value = cq::clamp_f(value, 0.0, 1.0);
+        if value != self.percent {
+            self.unpress_all_ui_item_children();
+            self.m().percent = value;
+            cq::fire1(&self.on_scroll, Some(self.clone()));
+            if self.is_background_button_down || self.is_swipe_scrolling_in_progress {
+                if cq::alive(&tk2dUIManager::instance__no_create()) {
+                    cq::ev_remove(&mut tk2dUIManager::instance().unwrap().m().on_input_update, &h0(self, "BackgroundOverUpdate"));
+                }
+                self.m().is_background_button_down = false;
+                self.m().is_swipe_scrolling_in_progress = false;
+            }
+            self.target_on_scroll_callback();
+        }
+        if cq::alive(&self.scroll_bar) {
+            self.scroll_bar.as_ref().unwrap().set_scroll_percent_without_event(self.percent);
+        }
+        self.set_content_position();
     }
 
     // get
@@ -777,7 +923,7 @@ impl tk2dUIScrollableArea {
     //     return Vector3.Scale(new Vector3(-1f, 1f, 1f), contentContainer.transform.localPosition);
     // }
     pub fn content_container_offset(self: &Gc<Self>) -> Vec3 {
-        todo_port!("tk2dUIScrollableArea.ContentContainerOffset.get")
+        Vec3::new(-1.0, 1.0, 1.0) * self.content_container.as_ref().expect("NullReferenceException: contentContainer").transform.local_position
     }
 
     // set
@@ -785,7 +931,7 @@ impl tk2dUIScrollableArea {
     //     contentContainer.transform.localPosition = Vector3.Scale(new Vector3(-1f, 1f, 1f), value);
     // }
     pub fn set_content_container_offset(self: &Gc<Self>, value: Vec3) {
-        todo_port!("tk2dUIScrollableArea.ContentContainerOffset.set")
+        self.content_container.as_ref().expect("NullReferenceException: contentContainer").transform.m().local_position = Vec3::new(-1.0, 1.0, 1.0) * value;
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.
@@ -863,3 +1009,32 @@ impl tk2dUIScrollableArea_Axes {
     }
 }
 
+// PORT: helpers carried over with the reused BTB1/BTB2 bodies.
+fn h0(s: &Gc<tk2dUIScrollableArea>, name: &'static str) -> std::rc::Rc<dyn Fn()> {
+    let f: fn(&Gc<tk2dUIScrollableArea>) = match name {
+        "BackgroundButtonDown" => |s| s.background_button_down(),
+        "BackgroundButtonRelease" => |s| s.background_button_release(),
+        "BackgroundButtonHoverOver" => |s| s.background_button_hover_over(),
+        "BackgroundButtonHoverOut" => |s| s.background_button_hover_out(),
+        "BackgroundOverUpdate" => |s| s.background_over_update(),
+        "ContentLayoutChangeCallback" => |s| s.content_layout_change_callback(),
+        _ => unreachable!(),
+    };
+    crate::btb2::compat_q20::handler0(s, name, f)
+}
+
+fn h_wheel(s: &Gc<tk2dUIScrollableArea>) -> std::rc::Rc<dyn Fn(f32)> {
+    crate::btb2::compat_q20::handler1(s, "BackgroundHoverOverScrollWheelChange", |s, v| s.background_hover_over_scroll_wheel_change(v))
+}
+
+fn h_scroll_bar_move(s: &Gc<tk2dUIScrollableArea>) -> std::rc::Rc<dyn Fn(Option<Gc<tk2dUIScrollbar>>)> {
+    crate::btb2::compat_q20::handler1(s, "ScrollBarMove", |s, b| s.scroll_bar_move(b))
+}
+
+fn h_reshape(s: &Gc<tk2dUIScrollableArea>) -> std::rc::Rc<dyn Fn(Vec3, Vec3)> {
+    crate::btb2::compat_q20::handler2(s, "LayoutReshaped", |s, a, b| s.layout_reshaped(a, b))
+}
+
+fn container_alive(c: &Option<Gc<dyn tk2dUILayoutContainerVirtual>>) -> bool {
+    crate::btb2::compat_q20::alive_dyn(c, |c| &c.tk2d_ui_layout().base)
+}

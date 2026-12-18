@@ -22,6 +22,10 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::screen_ratio::ScreenRatio;
+use crate::btb2::compat_q16 as compat;
 
 // ==================================================================== StageScript
 /// C# MonoBehaviour `StageScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\StageScript.cs:4).
@@ -194,7 +198,18 @@ impl StageScript {
     //     return result;
     // }
     pub fn is_back_wall<__T: StageScriptVirtual + ?Sized>(this: &Gc<__T>, i_pos: Vec3) -> bool {
-        todo_port!("StageScript.IsBackWall")
+        let mut i_pos = i_pos;
+        let mut result = false;
+        i_pos.z = 1.0;
+        let array = compat::overlap_sphere(i_pos, 0.01);
+        for i in 0..array.len() {
+            let game_object = array[i].game_object();
+            if game_object.layer == 16 {
+                result = true;
+                break;
+            }
+        }
+        result
     }
 
     pub fn floor_y<__T: StageScriptVirtual + ?Sized>(this: &Gc<__T>) -> f32 {

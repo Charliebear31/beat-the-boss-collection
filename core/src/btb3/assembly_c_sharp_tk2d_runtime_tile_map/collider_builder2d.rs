@@ -397,7 +397,118 @@ impl ColliderBuilder2D {
     //     indices = list2.ToArray();
     // }
     pub fn build_local_mesh_for_chunk(tile_map: Option<Gc<tk2dTileMap>>, chunk: Option<Gc<SpriteChunk>>, base_x: i32, base_y: i32, vertices: &mut Vec<Vec2>, indices: &mut Vec<i32>) {
-        todo_port!("ColliderBuilder2D.BuildLocalMeshForChunk")
+        use crate::btb3::assembly_c_sharp::tk2d_sprite_definition::tk2dSpriteDefinition_ColliderType as ColliderType;
+        use crate::btb3::assembly_c_sharp::tk2d_tile_flags::tk2dTileFlags;
+        use crate::btb3::assembly_c_sharp_tk2d_runtime_tile_map::builder_util::BuilderUtil;
+        let tile_map = tile_map.expect("NullReferenceException: tileMap");
+        let chunk = chunk.expect("NullReferenceException: chunk");
+        let _ = base_x;
+        let data = tile_map.data.clone().expect("NullReferenceException: tileMap.data");
+        let sci = tile_map.sprite_collection_inst().expect("NullReferenceException: SpriteCollectionInst");
+        let mut list: Vec<Vec2> = Vec::new();
+        let mut list2: Vec<i32> = Vec::new();
+        let mut array: [Vec2; 4] = [Vec2::ZERO; 4];
+        let array2: [i32; 8] = [0, 1, 1, 2, 2, 3, 3, 0];
+        let array3: [i32; 8] = [0, 3, 3, 2, 2, 1, 1, 0];
+        let num = sci.sprite_definitions.len() as i32;
+        let vector = Vec2::new(data.tile_size.x, data.tile_size.y);
+        let tile_prefabs = data.tile_prefabs.clone();
+        let mut x = 0.0f32;
+        let mut y = 0.0f32;
+        data.get_tile_offset(&mut x, &mut y);
+        let sprite_ids = chunk.sprite_ids.clone();
+        for i in 0..tile_map.partition_size_y {
+            let num2 = ((base_y + i) & 1) as f32 * x;
+            for j in 0..tile_map.partition_size_x {
+                let raw_tile = sprite_ids[(i * tile_map.partition_size_x + j) as usize];
+                let tile_from_raw_tile = BuilderUtil::get_tile_from_raw_tile(raw_tile);
+                let vector2 = Vec2::new(vector.x * (j as f32 + num2), vector.y * i as f32);
+                if tile_from_raw_tile < 0 || tile_from_raw_tile >= num || crate::btb2::compat_q21::go_alive(&tile_prefabs[tile_from_raw_tile as usize]) {
+                    continue;
+                }
+                let flag = BuilderUtil::is_raw_tile_flag_set(raw_tile, tk2dTileFlags::FlipX);
+                let flag2 = BuilderUtil::is_raw_tile_flag_set(raw_tile, tk2dTileFlags::FlipY);
+                let rot = BuilderUtil::is_raw_tile_flag_set(raw_tile, tk2dTileFlags::Rot90);
+                let mut flag3 = false;
+                if flag {
+                    flag3 = !flag3;
+                }
+                if flag2 {
+                    flag3 = !flag3;
+                }
+                let d = sci.sprite_definitions[tile_from_raw_tile as usize].clone().expect("NullReferenceException: spriteDefinitions[id]");
+                let mut count = list.len() as i32;
+                if d.collider_type == ColliderType::Box {
+                    let vector3 = d.collider_vertices[0];
+                    let vector4 = d.collider_vertices[1];
+                    let vector5 = vector3 - vector4;
+                    let vector6 = vector3 + vector4;
+                    array[0] = Vec2::new(vector5.x, vector5.y);
+                    array[1] = Vec2::new(vector6.x, vector5.y);
+                    array[2] = Vec2::new(vector6.x, vector6.y);
+                    array[3] = Vec2::new(vector5.x, vector6.y);
+                    for k in 0..4 {
+                        list.push(BuilderUtil::apply_sprite_vertex_tile_flags_1(Some(tile_map.clone()), Some(d.clone()), array[k], flag, flag2, rot) + vector2);
+                    }
+                    let array4 = if !flag3 { array2 } else { array3 };
+                    for l in 0..8 {
+                        list2.push(count + array4[l]);
+                    }
+                } else {
+                    if d.collider_type != ColliderType::Mesh {
+                        continue;
+                    }
+                    let edge_collider2d = d.edge_collider2d.clone();
+                    for tk2d_collider2d_data in edge_collider2d.iter() {
+                        let tk2d_collider2d_data = tk2d_collider2d_data.as_ref().expect("NullReferenceException: tk2dCollider2DData");
+                        count = list.len() as i32;
+                        let points = tk2d_collider2d_data.points.clone();
+                        for pos in points.iter() {
+                            list.push(BuilderUtil::apply_sprite_vertex_tile_flags_1(Some(tile_map.clone()), Some(d.clone()), *pos, flag, flag2, rot) + vector2);
+                        }
+                        let num3 = tk2d_collider2d_data.points.len() as i32;
+                        if flag3 {
+                            let mut num4 = num3 - 1;
+                            while num4 > 0 {
+                                list2.push(count + num4);
+                                list2.push(count + num4 - 1);
+                                num4 -= 1;
+                            }
+                        } else {
+                            for num5 in 0..(num3 - 1).max(0) {
+                                list2.push(count + num5);
+                                list2.push(count + num5 + 1);
+                            }
+                        }
+                    }
+                    let polygon_collider2d = d.polygon_collider2d.clone();
+                    for tk2d_collider2d_data2 in polygon_collider2d.iter() {
+                        let tk2d_collider2d_data2 = tk2d_collider2d_data2.as_ref().expect("NullReferenceException: tk2dCollider2DData");
+                        count = list.len() as i32;
+                        let points2 = tk2d_collider2d_data2.points.clone();
+                        for pos2 in points2.iter() {
+                            list.push(BuilderUtil::apply_sprite_vertex_tile_flags_1(Some(tile_map.clone()), Some(d.clone()), *pos2, flag, flag2, rot) + vector2);
+                        }
+                        let num8 = tk2d_collider2d_data2.points.len() as i32;
+                        if flag3 {
+                            let mut num9 = num8;
+                            while num9 > 0 {
+                                list2.push(count + num9 % num8);
+                                list2.push(count + num9 - 1);
+                                num9 -= 1;
+                            }
+                        } else {
+                            for num10 in 0..num8 {
+                                list2.push(count + num10);
+                                list2.push(count + (num10 + 1) % num8);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        *vertices = list;
+        *indices = list2;
     }
 
     // private static int CompareWeldVertices(Vector2 a, Vector2 b)
@@ -416,7 +527,16 @@ impl ColliderBuilder2D {
     //     return 0;
     // }
     pub fn compare_weld_vertices(a: Vec2, b: Vec2) -> i32 {
-        todo_port!("ColliderBuilder2D.CompareWeldVertices")
+        let num = 0.01f32;
+        let f = a.x - b.x;
+        if f.abs() > num {
+            return crate::btb2::compat_q21::sign(f) as i32;
+        }
+        let f2 = a.y - b.y;
+        if f2.abs() > num {
+            return crate::btb2::compat_q21::sign(f2) as i32;
+        }
+        0
     }
 
     // private static Vector2[] WeldVertices(Vector2[] vertices, ref int[] indices)
@@ -450,7 +570,30 @@ impl ColliderBuilder2D {
     //     return list.ToArray();
     // }
     pub fn weld_vertices(vertices: &mut Vec<Vec2>, indices: &mut Vec<i32>) -> Vec<Vec2> {
-        todo_port!("ColliderBuilder2D.WeldVertices")
+        let verts = vertices.clone();
+        let mut array: Vec<i32> = vec![0; verts.len()];
+        for i in 0..verts.len() {
+            array[i] = i as i32;
+        }
+        crate::btb2::compat_q21::array_sort_by(&mut array, &mut |a: &i32, b: &i32| Self::compare_weld_vertices(verts[*a as usize], verts[*b as usize]));
+        let mut list: Vec<Vec2> = Vec::new();
+        let mut array2 = vec![0i32; verts.len()];
+        let mut vector = verts[array[0] as usize];
+        list.push(vector);
+        array2[array[0] as usize] = list.len() as i32 - 1;
+        for j in 1..array.len() {
+            let vector2 = verts[array[j] as usize];
+            if Self::compare_weld_vertices(vector2, vector) != 0 {
+                vector = vector2;
+                list.push(vector);
+                array2[array[j] as usize] = list.len() as i32 - 1;
+            }
+            array2[array[j] as usize] = list.len() as i32 - 1;
+        }
+        for k in 0..indices.len() {
+            indices[k] = array2[indices[k] as usize];
+        }
+        list
     }
 
     // private static int CompareDuplicateFaces(int[] indices, int face0index, int face1index)
@@ -466,7 +609,13 @@ impl ColliderBuilder2D {
     //     return 0;
     // }
     pub fn compare_duplicate_faces(indices: &mut Vec<i32>, face0index: i32, face1index: i32) -> i32 {
-        todo_port!("ColliderBuilder2D.CompareDuplicateFaces")
+        for i in 0..2 {
+            let num = indices[(face0index + i) as usize] - indices[(face1index + i) as usize];
+            if num != 0 {
+                return num;
+            }
+        }
+        0
     }
 
     // private static int[] RemoveDuplicateEdges(int[] indices)
@@ -507,7 +656,40 @@ impl ColliderBuilder2D {
     //     return list.ToArray();
     // }
     pub fn remove_duplicate_edges(indices: &mut Vec<i32>) -> Vec<i32> {
-        todo_port!("ColliderBuilder2D.RemoveDuplicateEdges")
+        let mut sorted_face_indices = vec![0i32; indices.len()];
+        let mut i = 0usize;
+        while i < indices.len() {
+            if indices[i] > indices[i + 1] {
+                sorted_face_indices[i] = indices[i + 1];
+                sorted_face_indices[i + 1] = indices[i];
+            } else {
+                sorted_face_indices[i] = indices[i];
+                sorted_face_indices[i + 1] = indices[i + 1];
+            }
+            i += 2;
+        }
+        let mut array = vec![0i32; indices.len() / 2];
+        let mut j = 0usize;
+        while j < indices.len() {
+            array[j / 2] = j as i32;
+            j += 2;
+        }
+        let mut sfi = sorted_face_indices.clone();
+        crate::btb2::compat_q21::array_sort_by(&mut array, &mut |a: &i32, b: &i32| Self::compare_duplicate_faces(&mut sfi, *a, *b));
+        let mut list: Vec<i32> = Vec::new();
+        let mut k = 0usize;
+        while k < array.len() {
+            if k != array.len() - 1 && Self::compare_duplicate_faces(&mut sorted_face_indices, array[k], array[k + 1]) == 0 {
+                k += 1;
+                k += 1;
+                continue;
+            }
+            for l in 0..2 {
+                list.push(indices[(array[k] + l) as usize]);
+            }
+            k += 1;
+        }
+        list
     }
 
     // private static List<Vector2[]> MergeEdges(Vector2[] verts, int[] indices)
@@ -574,7 +756,62 @@ impl ColliderBuilder2D {
     //     return list;
     // }
     pub fn merge_edges(verts: &mut Vec<Vec2>, indices: &mut Vec<i32>) -> Vec<Vec<Vec2>> {
-        todo_port!("ColliderBuilder2D.MergeEdges")
+        let mut list: Vec<Vec<Vec2>> = Vec::new();
+        let mut list2: Vec<Vec2> = Vec::new();
+        let mut list3: Vec<i32> = Vec::new();
+        let mut zero = Vec2::ZERO;
+        let mut zero2 = Vec2::ZERO;
+        let mut array = vec![false; indices.len() / 2];
+        let mut flag = true;
+        while flag {
+            flag = false;
+            for i in 0..array.len() {
+                if array[i] {
+                    continue;
+                }
+                array[i] = true;
+                let num = indices[i * 2];
+                let mut num2 = indices[i * 2 + 1];
+                zero = crate::btb2::compat_q21::v2_normalized(verts[num2 as usize] - verts[num as usize]);
+                list3.push(num);
+                list3.push(num2);
+                let mut j = i + 1;
+                while j < array.len() {
+                    if array[j] {
+                        j += 1;
+                        continue;
+                    }
+                    let num3 = indices[j * 2];
+                    if num3 == num2 {
+                        let num4 = indices[j * 2 + 1];
+                        zero2 = crate::btb2::compat_q21::v2_normalized(verts[num4 as usize] - verts[num3 as usize]);
+                        if crate::btb2::compat_q21::v2_dot(zero2, zero) > 0.999 {
+                            list3.pop();
+                        }
+                        list3.push(num4);
+                        array[j] = true;
+                        zero = zero2;
+                        // j = i; then the loop's j++ makes it i + 1
+                        j = i;
+                        num2 = num4;
+                    }
+                    j += 1;
+                }
+                flag = true;
+                break;
+            }
+            if flag {
+                list2.clear();
+                // list2.Capacity = Mathf.Max(list2.Capacity, list3.Count)
+                list2.reserve(list3.len());
+                for k in 0..list3.len() {
+                    list2.push(verts[list3[k] as usize]);
+                }
+                list.push(list2.clone());
+                list3.clear();
+            }
+        }
+        list
     }
 }
 

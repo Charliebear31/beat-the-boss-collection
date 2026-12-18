@@ -171,7 +171,11 @@ impl NukeAimScript {
     //     }
     // }
     pub fn follow_head_transform(self: &Gc<Self>) {
-        todo_port!("NukeAimScript.FollowHeadTransform")
+        if crate::btb2::compat_q15::tr_alive(&self.head_transform) {
+            let mut position = self.head_transform.as_ref().unwrap().position();
+            position.z = -0.7;
+            self.the_transform.as_ref().expect("NullReferenceException: theTransform").m().set_position(position);
+        }
     }
 
     // public void StopAiming()
@@ -180,7 +184,11 @@ impl NukeAimScript {
     //     PlayScene.instance.GetBoss().SetBossExpression(BossExpression.Normal);
     // }
     pub fn stop_aiming(self: &Gc<Self>) {
-        todo_port!("NukeAimScript.StopAiming")
+        use crate::btb3::assembly_c_sharp::boss_expression::BossExpression;
+        use crate::btb3::assembly_c_sharp::boss_script::BossScript;
+        use crate::btb3::assembly_c_sharp::play_scene::PlayScene;
+        self.m().is_aiming = false;
+        BossScript::set_boss_expression_1(&PlayScene::instance().expect("NullReferenceException: PlayScene.instance").get_boss().expect("NullReferenceException: boss"), BossExpression::Normal);
     }
 
     // public IEnumerator StopAimingSoon(float iTime)
@@ -189,7 +197,11 @@ impl NukeAimScript {
     //     StopAiming();
     // }
     pub async fn stop_aiming_soon(this: Gc<Self>, i_time: f32) {
-        todo_port!("NukeAimScript.StopAimingSoon")
+        use crate::btb3::assembly_c_sharp::boss_expression::BossExpression;
+        use crate::btb3::assembly_c_sharp::boss_script::BossScript;
+        use crate::btb3::assembly_c_sharp::play_scene::PlayScene;
+        this.m().is_aiming = false;
+        BossScript::set_boss_expression_1(&PlayScene::instance().expect("NullReferenceException: PlayScene.instance").get_boss().expect("NullReferenceException: boss"), BossExpression::Normal);
     }
 
     // private void SetOpacity(float iDeltaTime)

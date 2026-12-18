@@ -20,6 +20,12 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use std::rc::Rc;
+use crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSprite;
+use crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSpriteVirtual;
+use crate::btb3::compat_b2::*;
+use crate::btb3::compat_b2::prelude::*;
 
 // ==================================================================== C4WeaponManager
 /// C# MonoBehaviour `C4WeaponManager : WeaponManager` (Assembly-CSharp\C4WeaponManager.cs:6).
@@ -59,7 +65,14 @@ impl C4WeaponManager {
     //     bombs.Remove((C4WeaponScript)iWeaponScript);
     // }
     pub fn remove_bomb_from_set(self: &Gc<Self>, i_weapon_script: Option<Gc<dyn WeaponScriptVirtual>>) {
-        todo_port!("C4WeaponManager.RemoveBombFromSet")
+        let b: Option<Gc<C4WeaponScript>> = match &i_weapon_script {
+            Some(_) => Some(cq::ws_as::<C4WeaponScript>(&i_weapon_script).expect("InvalidCastException: C4WeaponScript")),
+            None => None,
+        };
+        let idx = self.bombs.iter().position(|x| match (x, &b) { (Some(x), Some(b)) => Gc::ptr_eq(x, b), (None, None) => true, _ => false });
+        if let Some(i) = idx {
+            self.m().bombs.remove(i);
+        }
     }
 
     // private void TriggerPressed(tk2dButton iButton)
@@ -67,7 +80,8 @@ impl C4WeaponManager {
     //     StartCoroutine(TriggerBombsInSequence());
     // }
     pub fn trigger_pressed(self: &Gc<Self>, i_button: Option<Gc<tk2dButton>>) {
-        todo_port!("C4WeaponManager.TriggerPressed")
+        let _ = i_button;
+        coroutine::start_coroutine(&self.weapon_manager().base, C4WeaponManager::trigger_bombs_in_sequence(self.clone()));
     }
 
     // private IEnumerator TriggerBombsInSequence()
@@ -112,7 +126,10 @@ impl C4WeaponManager {
     //     return initialPosition;
     // }
     pub fn get_initial_position(self: &Gc<Self>) -> Vec3 {
-        todo_port!("C4WeaponManager.GetInitialPosition")
+        if GameModel::is_i_pad() {
+            return self.initial_position_ipad;
+        }
+        self.initial_position
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.

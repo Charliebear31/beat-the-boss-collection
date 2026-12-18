@@ -17,6 +17,22 @@ use crate::engine::Vec4;
 use crate::engine::physics::Collider;
 use crate::engine::render::Texture;
 use crate::engine::scene::GameObject;
+use crate::engine::Quat;
+use crate::engine::render::Camera;
+use crate::btb3::assembly_c_sharp::ui_location_info::{UILocationInfo, UILocationInfo_Anchor};
+use crate::btb3::assembly_c_sharp::hud::HUD;
+use crate::btb3::assembly_c_sharp::play_scene::PlayScene;
+use crate::btb3::compat_q17 as cq;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSprite;
+use crate::btb3::assembly_c_sharp::fade_script::FadeScript;
+use crate::btb3::assembly_c_sharp::animate_position::AnimatePosition;
+use crate::btb3::assembly_c_sharp::animate_scale::AnimateScale;
+use crate::btb3::assembly_c_sharp::animate_rotation::AnimateRotation;
+use crate::btb3::assembly_c_sharp::shake_rotation::ShakeRotation;
+use crate::btb3::assembly_c_sharp::ez_animation::{EZAnimation, EZAnimation_ANIM_MODE};
+use crate::btb3::assembly_c_sharp::ez_animator::EZAnimator;
+use crate::btb3::assembly_c_sharp::destroy_if_too_far_from_parent_script::DestroyIfTooFarFromParentScript;
 
 // ==================================================================== GHTool
 /// C# static class `GHTool` (Assembly-CSharp\GHTool.cs:8).
@@ -59,7 +75,10 @@ impl GHTool {
     //     return ray.GetPoint(distance);
     // }
     pub fn get_world_pos(screen_pos: Vec2) -> Vec3 {
-        todo_port!("GHTool.GetWorldPos")
+        let (origin, direction) = crate::engine::render::Camera::main().expect("Camera.main").screen_point_to_ray(screen_pos.extend(0.0));
+        let ray = uc::Ray::new(origin, direction);
+        let distance = (0.0 - ray.origin.z) / ray.direction.z;
+        ray.get_point(distance)
     }
 
     // public static Vector3 GetScreenPos(Vector2 screenPos)
@@ -67,7 +86,7 @@ impl GHTool {
     //     return Camera.main.ScreenToWorldPoint(screenPos);
     // }
     pub fn get_screen_pos(screen_pos: Vec2) -> Vec3 {
-        todo_port!("GHTool.GetScreenPos")
+        crate::engine::render::Camera::main().expect("Camera.main").screen_to_world_point(screen_pos.extend(0.0))
     }
 
     // public static string[] ParseRow(string input)
@@ -123,7 +142,40 @@ impl GHTool {
     //     return array;
     // }
     pub fn parse_row(input: &str) -> Vec<String> {
-        todo_port!("GHTool.ParseRow")
+        // PORT: string[100] of nulls -> 100 empty strings (callers read the filled entries)
+        let mut array: Vec<String> = vec![String::new(); 100];
+        let array2 = cq::split(input, ',');
+        let mut flag = false;
+        let mut text = String::new();
+        let mut num = 0usize;
+        for i in 0..array2.len() {
+            if !flag {
+                if array2[i] == "" {
+                    text = String::new();
+                } else if cq::substring(&array2[i], 0, 1) == "\"" {
+                    if cq::substring(&array2[i], cq::len(&array2[i]) - 1, 1) == "\"" {
+                        text = cq::substring(&array2[i], 1, cq::len(&array2[i]) - 2);
+                    } else {
+                        flag = true;
+                        text = cq::substring_from(&array2[i], 1);
+                    }
+                } else {
+                    text = array2[i].clone();
+                }
+            } else if array2[i] != "" {
+                if cq::substring(&array2[i], cq::len(&array2[i]) - 1, 1) == "\"" {
+                    flag = false;
+                    text = text + "," + &cq::substring(&array2[i], 0, cq::len(&array2[i]) - 1);
+                } else {
+                    text = text + "," + &array2[i];
+                }
+            }
+            if !flag {
+                array[num] = text.clone();
+                num += 1;
+            }
+        }
+        array
     }
 
     // public static object GetEnum(Type enumType, string value1)
@@ -135,7 +187,29 @@ impl GHTool {
     //     return null;
     // }
     pub fn get_enum(enum_type: uc::Type, value1: &str) -> uc::Object {
-        todo_port!("GHTool.GetEnum")
+        // PORT: Enum.IsDefined/Enum.Parse by the type's C# name over the game enums callers pass; the result
+        // is the boxed enum value (Rc<dyn Any>), unbox with cq::unbox::<E>.
+        use crate::btb3::assembly_c_sharp as a;
+        fn boxed<E: core::fmt::Debug + 'static>(from_i32: fn(i32) -> E, v: &str) -> uc::Object {
+            cq::enum_parse(from_i32, v).map(|e| std::rc::Rc::new(e) as std::rc::Rc<dyn std::any::Any>)
+        }
+        match enum_type.name {
+            "BossTextID" => boxed(a::boss_text_id::BossTextID::from_i32, value1),
+            "BossSound" => boxed(a::boss_sound::BossSound::from_i32, value1),
+            "WeaponPartID" => boxed(a::weapon_part_id::WeaponPartID::from_i32, value1),
+            "IAPItem" => boxed(a::iap_item::IAPItem::from_i32, value1),
+            "WeaponID" => boxed(a::weapon_id::WeaponID::from_i32, value1),
+            "StageID" => boxed(a::stage_id::StageID::from_i32, value1),
+            "ObjectiveID" => boxed(a::objective_id::ObjectiveID::from_i32, value1),
+            "NarratorMessageID" => boxed(a::narrator_message_id::NarratorMessageID::from_i32, value1),
+            "WeaponCategory" => boxed(a::weapon_category::WeaponCategory::from_i32, value1),
+            "BankItemID" => boxed(a::bank_item_id::BankItemID::from_i32, value1),
+            // PORT: BTB2's BossID / PowerUpID / Sound entries dropped (no such enums in BTB3).
+            "Language" => boxed(a::language::Language::from_i32, value1),
+            "StageState" => boxed(a::stage_state::StageState::from_i32, value1),
+            "NarratorMessageType" => boxed(a::narrator_message_type::NarratorMessageType::from_i32, value1),
+            _ => panic!("GHTool.GetEnum: enum type '{}' not mapped", enum_type.name),
+        }
     }
 
     // public static int CompareVersion(string iServerVersion, string iClientVersion)
@@ -163,7 +237,23 @@ impl GHTool {
     //     return result;
     // }
     pub fn compare_version(i_server_version: &str, i_client_version: &str) -> i32 {
-        todo_port!("GHTool.CompareVersion")
+        let array = cq::split(i_server_version, '.');
+        let array2 = cq::split(i_client_version, '.');
+        let mut result = 0;
+        for i in 0..array.len() {
+            let result2 = cq::int_try_parse(&array[i]);
+            // C#: array2[i] throws IndexOutOfRange when the client version has fewer parts.
+            let result3 = cq::int_try_parse(array2.get(i).expect("IndexOutOfRangeException"));
+            if result2 > result3 {
+                result = -1;
+                break;
+            }
+            if result2 < result3 {
+                result = 1;
+                break;
+            }
+        }
+        result
     }
 
     // public static string SHA1Sum(string strToEncrypt)
@@ -180,7 +270,13 @@ impl GHTool {
     //     return text.PadLeft(32, '0');
     // }
     pub fn sha1_sum(str_to_encrypt: &str) -> String {
-        todo_port!("GHTool.SHA1Sum")
+        let bytes = str_to_encrypt.as_bytes();
+        let array = crate::engine::dotnet::sha1(bytes);
+        let mut text = String::new();
+        for i in 0..array.len() {
+            text += &cq::pad_left(&cq::byte_to_hex(array[i]), 2, '0');
+        }
+        cq::pad_left(&text, 32, '0')
     }
 
     // public static string ReplaceNumberInString(string iStr, int iNumber)
@@ -198,7 +294,14 @@ impl GHTool {
     //     return text + iNumber + text2;
     // }
     pub fn replace_number_in_string(i_str: &str, i_number: i32) -> String {
-        todo_port!("GHTool.ReplaceNumberInString")
+        let chars: Vec<char> = i_str.chars().collect();
+        let num = chars.iter().position(|c| c.is_ascii_digit()).map(|i| i as i32).unwrap_or(-1);
+        // C#: IndexOf(" ", -1) throws ArgumentOutOfRange.
+        if num < 0 { panic!("ArgumentOutOfRangeException: ReplaceNumberInString('{i_str}')"); }
+        let start_index = chars[num as usize..].iter().position(|c| *c == ' ').map(|i| i as i32 + num).unwrap_or(-1);
+        let text = cq::substring(i_str, 0, num);
+        let text2 = cq::substring_from(i_str, start_index);
+        text + &i_number.to_string() + &text2
     }
 
     // public static string ReplaceStringInString(string iOriginalString, string iBracketString, string iReplaceBy)
@@ -219,7 +322,15 @@ impl GHTool {
     //     return iOriginalString;
     // }
     pub fn replace_string_in_string(i_original_string: &str, i_bracket_string: &str, i_replace_by: &str) -> String {
-        todo_port!("GHTool.ReplaceStringInString")
+        let empty = String::new();
+        let num = cq::index_of(i_original_string, i_bracket_string);
+        let start_index = num + cq::len(i_bracket_string);
+        if num < 0 {
+            return i_original_string.to_string();
+        }
+        let text = cq::substring(i_original_string, 0, num);
+        let text2 = cq::substring_from(i_original_string, start_index);
+        text + i_replace_by + &text2
     }
 
     // public static string ReplaceNumberInString(string iStr)
@@ -246,7 +357,7 @@ impl GHTool {
     //     Debug.LogError(iMessage);
     // }
     pub fn show_crash_error(i_message: &str) {
-        todo_port!("GHTool.ShowCrashError")
+        crate::error!("{}", i_message);
     }
 
     // public static void MoveTo(GameObject iGameObject, Vector3 iPosition, float iDuration)
@@ -254,7 +365,7 @@ impl GHTool {
     //     MoveTo(iGameObject, iPosition, iDuration, 0f, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn move_to(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32) {
-        todo_port!("GHTool.MoveTo")
+        Self::move_to_3(i_game_object, i_position, i_duration, 0.0, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void MoveTo(GameObject iGameObject, Vector3 iPosition, float iDuration, float iDelay)
@@ -262,7 +373,7 @@ impl GHTool {
     //     MoveTo(iGameObject, iPosition, iDuration, iDelay, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn move_to_1(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32, i_delay: f32) {
-        todo_port!("GHTool.MoveTo")
+        Self::move_to_3(i_game_object, i_position, i_duration, i_delay, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void MoveTo(GameObject iGameObject, Vector3 iPosition, EZAnimation.EASING_TYPE iEasing, float iDuration, float iDelay)
@@ -270,7 +381,7 @@ impl GHTool {
     //     MoveTo(iGameObject, iPosition, iDuration, iDelay, iEasing, null, null);
     // }
     pub fn move_to_2(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_easing: EZAnimation_EASING_TYPE, i_duration: f32, i_delay: f32) {
-        todo_port!("GHTool.MoveTo")
+        Self::move_to_3(i_game_object, i_position, i_duration, i_delay, i_easing, None, None);
     }
 
     // public static void MoveTo(GameObject iGameObject, Vector3 iPosition, float iDuration, float iDelay, EZAnimation.EASING_TYPE iEasing, EZAnimation.CompletionDelegate iStartDel, EZAnimation.CompletionDelegate iEndDel)
@@ -279,7 +390,8 @@ impl GHTool {
     //     AnimatePosition.Do(iGameObject, EZAnimation.ANIM_MODE.To, iPosition, EZAnimation.GetInterpolator(iEasing), iDuration, iDelay, iStartDel, iEndDel);
     // }
     pub fn move_to_3(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32, i_delay: f32, i_easing: EZAnimation_EASING_TYPE, i_start_del: EZAnimation_CompletionDelegate, i_end_del: EZAnimation_CompletionDelegate) {
-        todo_port!("GHTool.MoveTo")
+        Self::stop_animation(i_game_object.clone());
+        AnimatePosition::do__1(i_game_object, EZAnimation_ANIM_MODE::To, i_position, EZAnimation::get_interpolator(i_easing), i_duration, i_delay, i_start_del, i_end_del);
     }
 
     // public static void MoveBy(GameObject iGameObject, Vector3 iPosition, float iDuration)
@@ -287,7 +399,7 @@ impl GHTool {
     //     MoveBy(iGameObject, iPosition, iDuration, 0f, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn move_by(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32) {
-        todo_port!("GHTool.MoveBy")
+        Self::move_by_2(i_game_object, i_position, i_duration, 0.0, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void MoveBy(GameObject iGameObject, Vector3 iPosition, float iDuration, float iDelay)
@@ -295,7 +407,7 @@ impl GHTool {
     //     MoveBy(iGameObject, iPosition, iDuration, iDelay, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn move_by_1(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32, i_delay: f32) {
-        todo_port!("GHTool.MoveBy")
+        Self::move_by_2(i_game_object, i_position, i_duration, i_delay, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void MoveBy(GameObject iGameObject, Vector3 iPosition, float iDuration, float iDelay, EZAnimation.EASING_TYPE iEasing, EZAnimation.CompletionDelegate iStartDel, EZAnimation.CompletionDelegate iEndDel)
@@ -304,7 +416,8 @@ impl GHTool {
     //     AnimatePosition.Do(iGameObject, EZAnimation.ANIM_MODE.By, iPosition, EZAnimation.GetInterpolator(iEasing), iDuration, iDelay, iStartDel, iEndDel);
     // }
     pub fn move_by_2(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32, i_delay: f32, i_easing: EZAnimation_EASING_TYPE, i_start_del: EZAnimation_CompletionDelegate, i_end_del: EZAnimation_CompletionDelegate) {
-        todo_port!("GHTool.MoveBy")
+        Self::stop_animation(i_game_object.clone());
+        AnimatePosition::do__1(i_game_object, EZAnimation_ANIM_MODE::By, i_position, EZAnimation::get_interpolator(i_easing), i_duration, i_delay, i_start_del, i_end_del);
     }
 
     // public static void Move(GameObject iGameObject, Vector3 iBegin, Vector3 iDestination, float iDuration)
@@ -312,7 +425,7 @@ impl GHTool {
     //     Move(iGameObject, iBegin, iDestination, iDuration, 0f, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn move_(i_game_object: Option<Gc<GameObject>>, i_begin: Vec3, i_destination: Vec3, i_duration: f32) {
-        todo_port!("GHTool.Move")
+        Self::move__3(i_game_object, i_begin, i_destination, i_duration, 0.0, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void Move(GameObject iGameObject, Vector3 iBegin, Vector3 iDestination, float iDuration, float iDelay)
@@ -320,7 +433,7 @@ impl GHTool {
     //     Move(iGameObject, iBegin, iDestination, iDuration, iDelay, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn move__1(i_game_object: Option<Gc<GameObject>>, i_begin: Vec3, i_destination: Vec3, i_duration: f32, i_delay: f32) {
-        todo_port!("GHTool.Move")
+        Self::move__3(i_game_object, i_begin, i_destination, i_duration, i_delay, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void Move(GameObject iGameObject, Vector3 iBegin, Vector3 iDestination, float iDuration, float iDelay, EZAnimation.EASING_TYPE iEasing)
@@ -328,7 +441,7 @@ impl GHTool {
     //     Move(iGameObject, iBegin, iDestination, iDuration, iDelay, iEasing, null, null);
     // }
     pub fn move__2(i_game_object: Option<Gc<GameObject>>, i_begin: Vec3, i_destination: Vec3, i_duration: f32, i_delay: f32, i_easing: EZAnimation_EASING_TYPE) {
-        todo_port!("GHTool.Move")
+        Self::move__3(i_game_object, i_begin, i_destination, i_duration, i_delay, i_easing, None, None);
     }
 
     // public static void Move(GameObject iGameObject, Vector3 iBegin, Vector3 iDestination, float iDuration, float iDelay, EZAnimation.EASING_TYPE iEasing, EZAnimation.CompletionDelegate iStartDel, EZAnimation.CompletionDelegate iEndDel)
@@ -337,7 +450,8 @@ impl GHTool {
     //     AnimatePosition.Do(iGameObject, EZAnimation.ANIM_MODE.FromTo, iBegin, iDestination, EZAnimation.GetInterpolator(iEasing), iDuration, iDelay, iStartDel, iEndDel);
     // }
     pub fn move__3(i_game_object: Option<Gc<GameObject>>, i_begin: Vec3, i_destination: Vec3, i_duration: f32, i_delay: f32, i_easing: EZAnimation_EASING_TYPE, i_start_del: EZAnimation_CompletionDelegate, i_end_del: EZAnimation_CompletionDelegate) {
-        todo_port!("GHTool.Move")
+        Self::stop_animation(i_game_object.clone());
+        AnimatePosition::do_(i_game_object, EZAnimation_ANIM_MODE::FromTo, i_begin, i_destination, EZAnimation::get_interpolator(i_easing), i_duration, i_delay, i_start_del, i_end_del);
     }
 
     // public static void MoveIn(GameObject iGameObject)
@@ -371,7 +485,7 @@ impl GHTool {
     //     }
     // }
     pub fn move_in(i_game_object: Option<Gc<GameObject>>) {
-        todo_port!("GHTool.MoveIn")
+        Self::move_in_out(i_game_object, true);
     }
 
     // public static void MoveOut(GameObject iGameObject)
@@ -405,7 +519,36 @@ impl GHTool {
     //     }
     // }
     pub fn move_out(i_game_object: Option<Gc<GameObject>>) {
-        todo_port!("GHTool.MoveOut")
+        Self::move_in_out(i_game_object, false);
+    }
+
+    /// PORT: MoveIn and MoveOut have the same C# body apart from GetBakedPosition's isIn (MoveOut also
+    /// uses InAnimationType, as the C# does).
+    fn move_in_out(i_game_object: Option<Gc<GameObject>>, is_in: bool) {
+        if cq::go_null(&i_game_object) {
+            crate::warn!("GameObject is null in GHTool.Move()");
+            return;
+        }
+        let go = i_game_object.clone().unwrap();
+        let component = match cq::get_comp::<UILocationInfo>(&go) {
+            Some(c) => c,
+            None => {
+                crate::error!("{}", go.name.clone() + " doesn't have UILocationInfo");
+                return;
+            }
+        };
+        let mut baked_position = Self::get_baked_position(i_game_object.clone(), is_in);
+        if component.anim_duration == 0.0 {
+            baked_position.z = go.transform.position().z;
+            go.transform.m().set_position(baked_position);
+        } else {
+            let mut i_position = baked_position;
+            if let Some(parent) = go.transform.parent() {
+                i_position = baked_position - parent.position();
+                i_position.z = go.transform.local_position.z;
+            }
+            Self::move_to_2(i_game_object, i_position, component.in_animation_type, component.anim_duration, component.delay);
+        }
     }
 
     // public static Vector3 GetBakedPosition(GameObject iGameObject, bool isIn)
@@ -413,7 +556,7 @@ impl GHTool {
     //     return GetBakedPosition(iGameObject, isIn, iIgoreMinAspectRatio: false);
     // }
     pub fn get_baked_position(i_game_object: Option<Gc<GameObject>>, is_in: bool) -> Vec3 {
-        todo_port!("GHTool.GetBakedPosition")
+        Self::get_baked_position_1(i_game_object, is_in, false)
     }
 
     // public static Vector3 GetBakedPosition(GameObject iGameObject, bool isIn, bool iIgoreMinAspectRatio)
@@ -495,7 +638,47 @@ impl GHTool {
     //     return zero;
     // }
     pub fn get_baked_position_1(i_game_object: Option<Gc<GameObject>>, is_in: bool, i_igore_min_aspect_ratio: bool) -> Vec3 {
-        todo_port!("GHTool.GetBakedPosition")
+        let go = i_game_object.expect("NullReferenceException");
+        let component = match cq::get_comp::<UILocationInfo>(&go) { Some(c) => c, None => return Vec3::ZERO };
+        let camera: Gc<Camera> = if PlayScene::instance().is_some() {
+            HUD::instance().expect("NullReferenceException").hud_camera.clone().expect("NullReferenceException")
+        } else {
+            let c = crate::engine::scene::find("0HUDCamera").expect("NullReferenceException").get_component::<Camera>().expect("NullReferenceException");
+            crate::info!("camera : 0HUDCamera");
+            c
+        };
+        let mut num = camera.orthographic_size;
+        let aspect = camera.aspect();
+        let num2 = num * aspect;
+        if GameModel::is_i_pad() {
+            num = 1.3333334;
+        } else if !i_igore_min_aspect_ratio && aspect < 1.5 {
+            num = camera.orthographic_size * aspect / 1.5;
+        }
+        let mut zero = if is_in { if !GameModel::is_i_pad() { component.pos_in } else { component.pos_in_ipad } } else if !GameModel::is_i_pad() { component.pos_out } else { component.pos_out_ipad };
+        zero.x *= num2;
+        zero.y *= num;
+        let cam_pos = camera.base.transform().position();
+        zero.x += cam_pos.x;
+        zero.y += cam_pos.y;
+        zero.z = go.transform.position().z;
+        if let Some(component2) = component.base.game_object().get_component::<Collider>() {
+            let b = component2.bounds();
+            zero -= b.center() - component2.base.transform().position();
+            let e = b.extents();
+            match component.anchor {
+                UILocationInfo_Anchor::TopLeft => { zero.x += e.x; zero.y += -e.y; }
+                UILocationInfo_Anchor::TopRight => { zero.x += -e.x; zero.y += -e.y; }
+                UILocationInfo_Anchor::BottomLeft => { zero.x += e.x; zero.y += e.y; }
+                UILocationInfo_Anchor::BottomRight => { zero.x += -e.x; zero.y += e.y; }
+                UILocationInfo_Anchor::TopCenter => { zero.y += -e.y; }
+                UILocationInfo_Anchor::CenterLeft => { zero.x += e.x; }
+                UILocationInfo_Anchor::CenterRight => { zero.x += -e.x; }
+                UILocationInfo_Anchor::BottomCenter => { zero.y += e.y; }
+                _ => {}
+            }
+        }
+        zero
     }
 
     // public static void ScaleTo(GameObject iGameObject, Vector3 iScale, float iDuration)
@@ -503,7 +686,7 @@ impl GHTool {
     //     ScaleTo(iGameObject, iScale, iDuration, 0f, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn scale_to(i_game_object: Option<Gc<GameObject>>, i_scale: Vec3, i_duration: f32) {
-        todo_port!("GHTool.ScaleTo")
+        Self::scale_to_3(i_game_object, i_scale, i_duration, 0.0, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void ScaleTo(GameObject iGameObject, Vector3 iScale, float iDuration, EZAnimation.EASING_TYPE iEasingType)
@@ -511,7 +694,7 @@ impl GHTool {
     //     ScaleTo(iGameObject, iScale, iDuration, 0f, iEasingType, null, null);
     // }
     pub fn scale_to_1(i_game_object: Option<Gc<GameObject>>, i_scale: Vec3, i_duration: f32, i_easing_type: EZAnimation_EASING_TYPE) {
-        todo_port!("GHTool.ScaleTo")
+        Self::scale_to_3(i_game_object, i_scale, i_duration, 0.0, i_easing_type, None, None);
     }
 
     // public static void ScaleTo(GameObject iGameObject, Vector3 iScale, float iDuration, float iDelay)
@@ -519,7 +702,7 @@ impl GHTool {
     //     ScaleTo(iGameObject, iScale, iDuration, iDelay, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn scale_to_2(i_game_object: Option<Gc<GameObject>>, i_scale: Vec3, i_duration: f32, i_delay: f32) {
-        todo_port!("GHTool.ScaleTo")
+        Self::scale_to_3(i_game_object, i_scale, i_duration, i_delay, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void ScaleTo(GameObject iGameObject, Vector3 iScale, float iDuration, float iDelay, EZAnimation.EASING_TYPE iEasing, EZAnimation.CompletionDelegate iStartDel, EZAnimation.CompletionDelegate iEndDel)
@@ -527,7 +710,7 @@ impl GHTool {
     //     AnimateScale.Do(iGameObject, EZAnimation.ANIM_MODE.To, iScale, EZAnimation.GetInterpolator(iEasing), iDuration, iDelay, iStartDel, iEndDel);
     // }
     pub fn scale_to_3(i_game_object: Option<Gc<GameObject>>, i_scale: Vec3, i_duration: f32, i_delay: f32, i_easing: EZAnimation_EASING_TYPE, i_start_del: EZAnimation_CompletionDelegate, i_end_del: EZAnimation_CompletionDelegate) {
-        todo_port!("GHTool.ScaleTo")
+        AnimateScale::do__1(i_game_object, EZAnimation_ANIM_MODE::To, i_scale, EZAnimation::get_interpolator(i_easing), i_duration, i_delay, i_start_del, i_end_del);
     }
 
     // public static void ScaleBy(GameObject iGameObject, Vector3 iScale, float iDuration)
@@ -535,7 +718,7 @@ impl GHTool {
     //     ScaleBy(iGameObject, iScale, iDuration, 0f, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn scale_by(i_game_object: Option<Gc<GameObject>>, i_scale: Vec3, i_duration: f32) {
-        todo_port!("GHTool.ScaleBy")
+        Self::scale_by_2(i_game_object, i_scale, i_duration, 0.0, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void ScaleBy(GameObject iGameObject, Vector3 iScale, float iDuration, float iDelay)
@@ -543,7 +726,7 @@ impl GHTool {
     //     ScaleBy(iGameObject, iScale, iDuration, iDelay, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn scale_by_1(i_game_object: Option<Gc<GameObject>>, i_scale: Vec3, i_duration: f32, i_delay: f32) {
-        todo_port!("GHTool.ScaleBy")
+        Self::scale_by_2(i_game_object, i_scale, i_duration, i_delay, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void ScaleBy(GameObject iGameObject, Vector3 iScale, float iDuration, float iDelay, EZAnimation.EASING_TYPE iEasing, EZAnimation.CompletionDelegate iStartDel, EZAnimation.CompletionDelegate iEndDel)
@@ -551,7 +734,7 @@ impl GHTool {
     //     AnimateScale.Do(iGameObject, EZAnimation.ANIM_MODE.By, iScale, EZAnimation.GetInterpolator(iEasing), iDuration, iDelay, iStartDel, iEndDel);
     // }
     pub fn scale_by_2(i_game_object: Option<Gc<GameObject>>, i_scale: Vec3, i_duration: f32, i_delay: f32, i_easing: EZAnimation_EASING_TYPE, i_start_del: EZAnimation_CompletionDelegate, i_end_del: EZAnimation_CompletionDelegate) {
-        todo_port!("GHTool.ScaleBy")
+        AnimateScale::do__1(i_game_object, EZAnimation_ANIM_MODE::By, i_scale, EZAnimation::get_interpolator(i_easing), i_duration, i_delay, i_start_del, i_end_del);
     }
 
     // public static void Scale(GameObject iGameObject, Vector3 iBegin, Vector3 iDestination, float iDuration)
@@ -559,7 +742,7 @@ impl GHTool {
     //     Scale(iGameObject, iBegin, iDestination, iDuration, 0f, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn scale(i_game_object: Option<Gc<GameObject>>, i_begin: Vec3, i_destination: Vec3, i_duration: f32) {
-        todo_port!("GHTool.Scale")
+        Self::scale_2(i_game_object, i_begin, i_destination, i_duration, 0.0, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void Scale(GameObject iGameObject, Vector3 iBegin, Vector3 iDestination, float iDuration, float iDelay)
@@ -567,7 +750,7 @@ impl GHTool {
     //     Scale(iGameObject, iBegin, iDestination, iDuration, iDelay, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn scale_1(i_game_object: Option<Gc<GameObject>>, i_begin: Vec3, i_destination: Vec3, i_duration: f32, i_delay: f32) {
-        todo_port!("GHTool.Scale")
+        Self::scale_2(i_game_object, i_begin, i_destination, i_duration, i_delay, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void Scale(GameObject iGameObject, Vector3 iBegin, Vector3 iDestination, float iDuration, float iDelay, EZAnimation.EASING_TYPE iEasing, EZAnimation.CompletionDelegate iStartDel, EZAnimation.CompletionDelegate iEndDel)
@@ -575,7 +758,7 @@ impl GHTool {
     //     AnimateScale.Do(iGameObject, EZAnimation.ANIM_MODE.FromTo, iBegin, iDestination, EZAnimation.GetInterpolator(iEasing), iDuration, iDelay, iStartDel, iEndDel);
     // }
     pub fn scale_2(i_game_object: Option<Gc<GameObject>>, i_begin: Vec3, i_destination: Vec3, i_duration: f32, i_delay: f32, i_easing: EZAnimation_EASING_TYPE, i_start_del: EZAnimation_CompletionDelegate, i_end_del: EZAnimation_CompletionDelegate) {
-        todo_port!("GHTool.Scale")
+        AnimateScale::do_(i_game_object, EZAnimation_ANIM_MODE::FromTo, i_begin, i_destination, EZAnimation::get_interpolator(i_easing), i_duration, i_delay, i_start_del, i_end_del);
     }
 
     // public static void RotateTo(GameObject iGameObject, Vector3 iPosition, float iDuration)
@@ -583,7 +766,7 @@ impl GHTool {
     //     RotateTo(iGameObject, iPosition, iDuration, 0f, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn rotate_to(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32) {
-        todo_port!("GHTool.RotateTo")
+        Self::rotate_to_2(i_game_object, i_position, i_duration, 0.0, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void RotateTo(GameObject iGameObject, Vector3 iPosition, float iDuration, float iDelay)
@@ -591,7 +774,7 @@ impl GHTool {
     //     RotateTo(iGameObject, iPosition, iDuration, iDelay, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn rotate_to_1(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32, i_delay: f32) {
-        todo_port!("GHTool.RotateTo")
+        Self::rotate_to_2(i_game_object, i_position, i_duration, i_delay, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void RotateTo(GameObject iGameObject, Vector3 iPosition, float iDuration, float iDelay, EZAnimation.EASING_TYPE iEasing, EZAnimation.CompletionDelegate iStartDel, EZAnimation.CompletionDelegate iEndDel)
@@ -599,7 +782,7 @@ impl GHTool {
     //     AnimateRotation.Do(iGameObject, EZAnimation.ANIM_MODE.To, iPosition, EZAnimation.GetInterpolator(iEasing), iDuration, iDelay, iStartDel, iEndDel);
     // }
     pub fn rotate_to_2(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32, i_delay: f32, i_easing: EZAnimation_EASING_TYPE, i_start_del: EZAnimation_CompletionDelegate, i_end_del: EZAnimation_CompletionDelegate) {
-        todo_port!("GHTool.RotateTo")
+        AnimateRotation::do__1(i_game_object, EZAnimation_ANIM_MODE::To, i_position, EZAnimation::get_interpolator(i_easing), i_duration, i_delay, i_start_del, i_end_del);
     }
 
     // public static void RotateBy(GameObject iGameObject, Vector3 iPosition, float iDuration)
@@ -607,7 +790,7 @@ impl GHTool {
     //     RotateBy(iGameObject, iPosition, iDuration, 0f, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn rotate_by(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32) {
-        todo_port!("GHTool.RotateBy")
+        Self::rotate_by_2(i_game_object, i_position, i_duration, 0.0, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void RotateBy(GameObject iGameObject, Vector3 iPosition, float iDuration, float iDelay)
@@ -615,7 +798,7 @@ impl GHTool {
     //     RotateBy(iGameObject, iPosition, iDuration, iDelay, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn rotate_by_1(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32, i_delay: f32) {
-        todo_port!("GHTool.RotateBy")
+        Self::rotate_by_2(i_game_object, i_position, i_duration, i_delay, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void RotateBy(GameObject iGameObject, Vector3 iPosition, float iDuration, float iDelay, EZAnimation.EASING_TYPE iEasing, EZAnimation.CompletionDelegate iStartDel, EZAnimation.CompletionDelegate iEndDel)
@@ -623,7 +806,7 @@ impl GHTool {
     //     AnimateRotation.Do(iGameObject, EZAnimation.ANIM_MODE.By, iPosition, EZAnimation.GetInterpolator(iEasing), iDuration, iDelay, iStartDel, iEndDel);
     // }
     pub fn rotate_by_2(i_game_object: Option<Gc<GameObject>>, i_position: Vec3, i_duration: f32, i_delay: f32, i_easing: EZAnimation_EASING_TYPE, i_start_del: EZAnimation_CompletionDelegate, i_end_del: EZAnimation_CompletionDelegate) {
-        todo_port!("GHTool.RotateBy")
+        AnimateRotation::do__1(i_game_object, EZAnimation_ANIM_MODE::By, i_position, EZAnimation::get_interpolator(i_easing), i_duration, i_delay, i_start_del, i_end_del);
     }
 
     // public static void Rotate(GameObject iGameObject, Vector3 iBegin, Vector3 iDestination, float iDuration)
@@ -631,7 +814,7 @@ impl GHTool {
     //     Rotate(iGameObject, iBegin, iDestination, iDuration, 0f, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn rotate(i_game_object: Option<Gc<GameObject>>, i_begin: Vec3, i_destination: Vec3, i_duration: f32) {
-        todo_port!("GHTool.Rotate")
+        Self::rotate_2(i_game_object, i_begin, i_destination, i_duration, 0.0, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void Rotate(GameObject iGameObject, Vector3 iBegin, Vector3 iDestination, float iDuration, float iDelay)
@@ -639,7 +822,7 @@ impl GHTool {
     //     Rotate(iGameObject, iBegin, iDestination, iDuration, iDelay, EZAnimation.EASING_TYPE.Linear, null, null);
     // }
     pub fn rotate_1(i_game_object: Option<Gc<GameObject>>, i_begin: Vec3, i_destination: Vec3, i_duration: f32, i_delay: f32) {
-        todo_port!("GHTool.Rotate")
+        Self::rotate_2(i_game_object, i_begin, i_destination, i_duration, i_delay, EZAnimation_EASING_TYPE::Linear, None, None);
     }
 
     // public static void Rotate(GameObject iGameObject, Vector3 iBegin, Vector3 iDestination, float iDuration, float iDelay, EZAnimation.EASING_TYPE iEasing, EZAnimation.CompletionDelegate iStartDel, EZAnimation.CompletionDelegate iEndDel)
@@ -647,7 +830,7 @@ impl GHTool {
     //     AnimateRotation.Do(iGameObject, EZAnimation.ANIM_MODE.FromTo, iBegin, iDestination, EZAnimation.GetInterpolator(iEasing), iDuration, iDelay, iStartDel, iEndDel);
     // }
     pub fn rotate_2(i_game_object: Option<Gc<GameObject>>, i_begin: Vec3, i_destination: Vec3, i_duration: f32, i_delay: f32, i_easing: EZAnimation_EASING_TYPE, i_start_del: EZAnimation_CompletionDelegate, i_end_del: EZAnimation_CompletionDelegate) {
-        todo_port!("GHTool.Rotate")
+        AnimateRotation::do_(i_game_object, EZAnimation_ANIM_MODE::FromTo, i_begin, i_destination, EZAnimation::get_interpolator(i_easing), i_duration, i_delay, i_start_del, i_end_del);
     }
 
     // public static bool GetBoolFromDict(string iKey, Dictionary<string, object> iDictionary)
@@ -668,7 +851,11 @@ impl GHTool {
     //     return result;
     // }
     pub fn get_bool_from_dict(i_key: &str, i_dictionary: &mut uc::Dictionary<String, uc::Object>) -> bool {
-        todo_port!("GHTool.GetBoolFromDict")
+        if !i_dictionary.contains_key(&i_key.to_string()) {
+            crate::warn!("{}", "Key does not exist in Dictionary data:".to_string() + i_key);
+            return false;
+        }
+        cq::bool_try_parse(&cq::concat_obj(i_dictionary.get(&i_key.to_string()).unwrap()))
     }
 
     // public static int GetIntFromDict(string iKey, Dictionary<string, object> iDictionary)
@@ -689,7 +876,11 @@ impl GHTool {
     //     return result;
     // }
     pub fn get_int_from_dict(i_key: &str, i_dictionary: &mut uc::Dictionary<String, uc::Object>) -> i32 {
-        todo_port!("GHTool.GetIntFromDict")
+        if !i_dictionary.contains_key(&i_key.to_string()) {
+            crate::warn!("{}", "Key does not exist in Dictionary data:".to_string() + i_key);
+            return 0;
+        }
+        cq::int_try_parse(&cq::concat_obj(i_dictionary.get(&i_key.to_string()).unwrap()))
     }
 
     // public static long GetLongFromDict(string iKey, Dictionary<string, object> iDictionary)
@@ -710,7 +901,11 @@ impl GHTool {
     //     return result;
     // }
     pub fn get_long_from_dict(i_key: &str, i_dictionary: &mut uc::Dictionary<String, uc::Object>) -> i64 {
-        todo_port!("GHTool.GetLongFromDict")
+        if !i_dictionary.contains_key(&i_key.to_string()) {
+            crate::warn!("{}", "Key does not exist in Dictionary data:".to_string() + i_key);
+            return 0;
+        }
+        crate::btb3::compat_q23::long_try_parse(&cq::concat_obj(i_dictionary.get(&i_key.to_string()).unwrap()))
     }
 
     // public static Dictionary<string, int> ConvertToIntDictionary(Dictionary<string, object> iDictionary)
@@ -725,7 +920,11 @@ impl GHTool {
     //     return dictionary;
     // }
     pub fn convert_to_int_dictionary(i_dictionary: &mut uc::Dictionary<String, uc::Object>) -> uc::Dictionary<String, i32> {
-        todo_port!("GHTool.ConvertToIntDictionary")
+        let mut dictionary = uc::Dictionary::<String, i32>::default();
+        for (key, v) in i_dictionary.iter() {
+            dictionary.set(key.clone(), cq::int_try_parse(&cq::concat_obj(v)));
+        }
+        dictionary
     }
 
     // public static Dictionary<string, bool> ConvertToBoolDictionary(Dictionary<string, object> iDictionary)
@@ -740,7 +939,11 @@ impl GHTool {
     //     return dictionary;
     // }
     pub fn convert_to_bool_dictionary(i_dictionary: &mut uc::Dictionary<String, uc::Object>) -> uc::Dictionary<String, bool> {
-        todo_port!("GHTool.ConvertToBoolDictionary")
+        let mut dictionary = uc::Dictionary::<String, bool>::default();
+        for (key, v) in i_dictionary.iter() {
+            dictionary.set(key.clone(), cq::bool_try_parse(&cq::concat_obj(v)));
+        }
+        dictionary
     }
 
     // public static Dictionary<string, DateTime> ConvertToTimeDictionary(Dictionary<string, object> iDictionary)
@@ -755,7 +958,11 @@ impl GHTool {
     //     return dictionary;
     // }
     pub fn convert_to_time_dictionary(i_dictionary: &mut uc::Dictionary<String, uc::Object>) -> uc::Dictionary<String, uc::DateTime> {
-        todo_port!("GHTool.ConvertToTimeDictionary")
+        let mut dictionary = uc::Dictionary::<String, uc::DateTime>::default();
+        for (key, v) in i_dictionary.iter() {
+            dictionary.set(key.clone(), cq::dt_try_parse(&cq::concat_obj(v)).1);
+        }
+        dictionary
     }
 
     // public static List<int> ConvertToIntList(List<object> iList)
@@ -770,7 +977,11 @@ impl GHTool {
     //     return list;
     // }
     pub fn convert_to_int_list(i_list: &mut Vec<uc::Object>) -> Vec<i32> {
-        todo_port!("GHTool.ConvertToIntList")
+        let mut list = Vec::new();
+        for o in i_list.iter() {
+            list.push(cq::int_try_parse(&cq::concat_obj(o)));
+        }
+        list
     }
 
     // public static List<bool> ConvertToBoolList(List<object> iList)
@@ -785,7 +996,11 @@ impl GHTool {
     //     return list;
     // }
     pub fn convert_to_bool_list(i_list: &mut Vec<uc::Object>) -> Vec<bool> {
-        todo_port!("GHTool.ConvertToBoolList")
+        let mut list = Vec::new();
+        for o in i_list.iter() {
+            list.push(cq::bool_try_parse(&cq::concat_obj(o)));
+        }
+        list
     }
 
     // public static float GetFloatFromDict(string iKey, Dictionary<string, object> iDictionary)
@@ -806,7 +1021,11 @@ impl GHTool {
     //     return result;
     // }
     pub fn get_float_from_dict(i_key: &str, i_dictionary: &mut uc::Dictionary<String, uc::Object>) -> f32 {
-        todo_port!("GHTool.GetFloatFromDict")
+        if !i_dictionary.contains_key(&i_key.to_string()) {
+            crate::warn!("{}", "Key does not exist in Dictionary data:".to_string() + i_key);
+            return 0.0;
+        }
+        crate::engine::clr::try_parse_f32(&cq::concat_obj(i_dictionary.get(&i_key.to_string()).unwrap())).unwrap_or(0.0)
     }
 
     // public static DateTime GetDateTimeFromDict(string iKey, Dictionary<string, object> iDictionary)
@@ -827,7 +1046,11 @@ impl GHTool {
     //     return result;
     // }
     pub fn get_date_time_from_dict(i_key: &str, i_dictionary: &mut uc::Dictionary<String, uc::Object>) -> uc::DateTime {
-        todo_port!("GHTool.GetDateTimeFromDict")
+        if !i_dictionary.contains_key(&i_key.to_string()) {
+            crate::warn!("{}", "Key does not exist in Dictionary data:".to_string() + i_key);
+            return uc::DateTime::min_value();
+        }
+        cq::dt_try_parse(&cq::concat_obj(i_dictionary.get(&i_key.to_string()).unwrap())).1
     }
 
     // public static string GetStringFromDict(string iKey, Dictionary<string, object> iDictionary, bool iShowWarning)
@@ -848,7 +1071,13 @@ impl GHTool {
     //     return result;
     // }
     pub fn get_string_from_dict(i_key: &str, i_dictionary: &mut uc::Dictionary<String, uc::Object>, i_show_warning: bool) -> String {
-        todo_port!("GHTool.GetStringFromDict")
+        if i_dictionary.contains_key(&i_key.to_string()) {
+            return cq::concat_obj(i_dictionary.get(&i_key.to_string()).unwrap());
+        }
+        if i_show_warning {
+            crate::warn!("{}", "Key does not exist in Dictionary data:".to_string() + i_key);
+        }
+        String::new()
     }
 
     // public static string GetStringFromDict(string iKey, Dictionary<string, object> iDictionary)
@@ -856,7 +1085,7 @@ impl GHTool {
     //     return GetStringFromDict(iKey, iDictionary, iShowWarning: true);
     // }
     pub fn get_string_from_dict_1(i_key: &str, i_dictionary: &mut uc::Dictionary<String, uc::Object>) -> String {
-        todo_port!("GHTool.GetStringFromDict")
+        Self::get_string_from_dict(i_key, i_dictionary, true)
     }
 
     // public static string ShowTimeSpan(TimeSpan iTimeSpan)
@@ -868,7 +1097,11 @@ impl GHTool {
     //     return $"{iTimeSpan.Hours:00}:{iTimeSpan.Minutes:00}:{iTimeSpan.Seconds:00}";
     // }
     pub fn show_time_span(i_time_span: uc::TimeSpan) -> String {
-        todo_port!("GHTool.ShowTimeSpan")
+        let (d, h, m, s) = cq::ts_parts(i_time_span);
+        if d > 0 {
+            return format!("{}d {:02}:{:02}:{:02}", d, h, m, s);
+        }
+        format!("{:02}:{:02}:{:02}", h, m, s)
     }
 
     // public static string ShowTimeSpanHoursMinutesSeconds(TimeSpan iTimeSpan)
@@ -876,7 +1109,8 @@ impl GHTool {
     //     return $"{(int)iTimeSpan.TotalHours:00}:{iTimeSpan.Minutes:00}:{iTimeSpan.Seconds:00}";
     // }
     pub fn show_time_span_hours_minutes_seconds(i_time_span: uc::TimeSpan) -> String {
-        todo_port!("GHTool.ShowTimeSpanHoursMinutesSeconds")
+        let (_, _, m, s) = cq::ts_parts(i_time_span);
+        format!("{:02}:{:02}:{:02}", i_time_span.total_hours() as i32, m, s)
     }
 
     // public static string ShowTimeSpanHoursMinutes(TimeSpan iTimeSpan)
@@ -884,7 +1118,8 @@ impl GHTool {
     //     return $"{(int)iTimeSpan.TotalHours:00}:{iTimeSpan.Minutes:00}";
     // }
     pub fn show_time_span_hours_minutes(i_time_span: uc::TimeSpan) -> String {
-        todo_port!("GHTool.ShowTimeSpanHoursMinutes")
+        let (_, _, m, _) = cq::ts_parts(i_time_span);
+        format!("{:02}:{:02}", i_time_span.total_hours() as i32, m)
     }
 
     // public static string ShowTimeSpanHoursMinutesAMPM(TimeSpan iTimeSpan)
@@ -907,14 +1142,26 @@ impl GHTool {
     //     return text + "am";
     // }
     pub fn show_time_span_hours_minutes_ampm(i_time_span: uc::TimeSpan) -> String {
-        todo_port!("GHTool.ShowTimeSpanHoursMinutesAMPM")
+        let (_, h, m, _) = cq::ts_parts(i_time_span);
+        let mut flag = false;
+        let mut num = h;
+        if num >= 12 {
+            flag = true;
+        }
+        if num >= 13 {
+            num -= 12;
+        }
+        let text = format!("{:02}:{:02}", num, m);
+        if flag {
+            return text + "pm";
+        }
+        text + "am"
     }
 
     // public static void CancelAllLocalNotifications()
     // {
     // }
     pub fn cancel_all_local_notifications() {
-        todo_port!("GHTool.CancelAllLocalNotifications")
     }
 
     // public static void DoLocalNotification(int iWaitSecond, string iText, string iAction, int iNotificationId)
@@ -923,7 +1170,9 @@ impl GHTool {
     //     Manager.Instance.ScheduleNotification(iWaitSecond, iText, iAction, iNotificationId);
     // }
     pub fn do_local_notification(i_wait_second: i32, i_text: &str, i_action: &str, i_notification_id: i32) {
-        todo_port!("GHTool.DoLocalNotification")
+        // PORT: Manager.Instance.ScheduleNotification is the Android local-notification plugin; PC has no
+        // notification tray for the game, so the two schedule calls only log.
+        crate::info!("DoLocalNotification({}s, {}, {}, {})", i_wait_second, i_text, i_action, i_notification_id);
     }
 
     // public static void Shake(GameObject iGameObject, Vector3 iMagnitude, float iOscillation, float iDuration, float iDelay)
@@ -931,7 +1180,7 @@ impl GHTool {
     //     ShakeRotation.Do(iGameObject, iMagnitude, iOscillation, iDuration, iDelay, null, null);
     // }
     pub fn shake(i_game_object: Option<Gc<GameObject>>, i_magnitude: Vec3, i_oscillation: f32, i_duration: f32, i_delay: f32) {
-        todo_port!("GHTool.Shake")
+        ShakeRotation::do_(i_game_object, i_magnitude, i_oscillation, i_duration, i_delay, None, None);
     }
 
     // public static void StopAnimation(GameObject iGameObject)
@@ -939,7 +1188,7 @@ impl GHTool {
     //     StopAnimation(iGameObject, iEnd: false);
     // }
     pub fn stop_animation(i_game_object: Option<Gc<GameObject>>) {
-        todo_port!("GHTool.StopAnimation")
+        Self::stop_animation_1(i_game_object, false);
     }
 
     // public static void StopAnimation(GameObject iGameObject, bool iEnd)
@@ -947,7 +1196,7 @@ impl GHTool {
     //     EZAnimator.instance.Stop(iGameObject, iEnd);
     // }
     pub fn stop_animation_1(i_game_object: Option<Gc<GameObject>>, i_end: bool) {
-        todo_port!("GHTool.StopAnimation")
+        EZAnimator::instance().expect("NullReferenceException").stop_1(cq::as_object(&i_game_object), i_end);
     }
 
     // public static void SetNewColor(tk2dBaseSprite iBaseSprite, Color iColor)
@@ -958,7 +1207,9 @@ impl GHTool {
     //     }
     // }
     pub fn set_new_color(i_base_sprite: Option<Gc<dyn tk2dBaseSpriteVirtual>>, i_color: Vec4) {
-        todo_port!("GHTool.SetNewColor")
+        if let Some(i_base_sprite) = i_base_sprite.filter(|s| !s.tk2d_base_sprite().base.is_destroyed()) {
+            tk2dBaseSprite::set_color(&i_base_sprite, i_color);
+        }
     }
 
     // public static void ChangeSprite(GameObject iGameObject, string iNewSpriteName)
@@ -986,7 +1237,18 @@ impl GHTool {
     //     }
     // }
     pub fn change_sprite(i_game_object: Option<Gc<GameObject>>, i_new_sprite_name: &str) {
-        todo_port!("GHTool.ChangeSprite")
+        if cq::go_null(&i_game_object) {
+            return;
+        }
+        let component = cq::get_dyn(i_game_object.as_ref().unwrap(), tk2dSprite::dyn_from_slot);
+        if let Some(component) = component {
+            let sprite_id_by_name = tk2dBaseSprite::get_sprite_id_by_name(&component, i_new_sprite_name.trim());
+            if sprite_id_by_name == 0 {
+                // C#: the warning is inside `if (false)`.
+            } else if tk2dBaseSprite::sprite_id(&component) != sprite_id_by_name {
+                tk2dBaseSprite::set_sprite_id(&component, sprite_id_by_name);
+            }
+        }
     }
 
     // public static void ChangeSprite(tk2dBaseSprite iSprite, string iNewSpriteName)
@@ -1005,7 +1267,14 @@ impl GHTool {
     //     }
     // }
     pub fn change_sprite_1(i_sprite: Option<Gc<dyn tk2dBaseSpriteVirtual>>, i_new_sprite_name: &str) {
-        todo_port!("GHTool.ChangeSprite")
+        if let Some(i_sprite) = i_sprite.filter(|s| !s.tk2d_base_sprite().base.is_destroyed()) {
+            let sprite_id_by_name = tk2dBaseSprite::get_sprite_id_by_name(&i_sprite, i_new_sprite_name);
+            if sprite_id_by_name == 0 {
+                crate::warn!("{}", i_new_sprite_name.to_string() + " returns ID = 0. Therefore, sprite is not set to new sprite");
+            } else if tk2dBaseSprite::sprite_id(&i_sprite) != sprite_id_by_name {
+                tk2dBaseSprite::set_sprite_id(&i_sprite, sprite_id_by_name);
+            }
+        }
     }
 
     // public static void SwitchImageTo(GameObject prefab, string name)
@@ -1025,7 +1294,17 @@ impl GHTool {
     //     }
     // }
     pub fn switch_image_to(prefab: Option<Gc<GameObject>>, name: &str) {
-        todo_port!("GHTool.SwitchImageTo")
+        let component = cq::get_dyn(prefab.as_ref().expect("NullReferenceException"), tk2dSprite::dyn_from_slot);
+        if let Some(component) = component {
+            if name.trim() != "" {
+                let sprite_id_by_name = tk2dBaseSprite::get_sprite_id_by_name(&component, name);
+                if sprite_id_by_name == 0 {
+                    crate::warn!("{}", name.to_string() + " returns ID = 0. Therefore, sprite is not set to new sprite");
+                } else if sprite_id_by_name != tk2dBaseSprite::sprite_id(&component) {
+                    tk2dBaseSprite::set_sprite_id(&component, sprite_id_by_name);
+                }
+            }
+        }
     }
 
     // public static void FadeTo(GameObject iGameObject, float iOpacity, float iDuration)
@@ -1042,7 +1321,15 @@ impl GHTool {
     //     }
     // }
     pub fn fade_to(i_game_object: Option<Gc<GameObject>>, i_opacity: f32, i_duration: f32) {
-        todo_port!("GHTool.FadeTo")
+        if !cq::go_null(&i_game_object) {
+            let go = i_game_object.unwrap();
+            let component = cq::get_comp::<FadeScript>(&go);
+            if let Some(c) = &component {
+                crate::engine::scene::destroy_component(&crate::engine::scene::CompSlot::of(c));
+            }
+            let component = crate::engine::scene::add_component(&go, FadeScript::default());
+            component.fade_object(i_opacity, i_duration);
+        }
     }
 
     // public static void FadeObject(GameObject iGameObject, float iOpacity, float iInDuration, float iStayDuration, float iOutDuration)
@@ -1059,7 +1346,15 @@ impl GHTool {
     //     }
     // }
     pub fn fade_object(i_game_object: Option<Gc<GameObject>>, i_opacity: f32, i_in_duration: f32, i_stay_duration: f32, i_out_duration: f32) {
-        todo_port!("GHTool.FadeObject")
+        if !cq::go_null(&i_game_object) {
+            let go = i_game_object.unwrap();
+            let component = cq::get_comp::<FadeScript>(&go);
+            if let Some(c) = &component {
+                crate::engine::scene::destroy_component(&crate::engine::scene::CompSlot::of(c));
+            }
+            let component = crate::engine::scene::add_component(&go, FadeScript::default());
+            component.fade_object_2(i_opacity, i_in_duration, i_stay_duration, i_out_duration);
+        }
     }
 
     // public static void FadeText(SpriteText iSpriteText, float iOpacity, float iDuration)
@@ -1067,7 +1362,8 @@ impl GHTool {
     //     FadeTo(iSpriteText.gameObject, iOpacity, iDuration);
     // }
     pub fn fade_text(i_sprite_text: Option<Gc<dyn SpriteTextVirtual>>, i_opacity: f32, i_duration: f32) {
-        todo_port!("GHTool.FadeText")
+        let go = crate::btb3::assembly_c_sharp::sprite_text::st(i_sprite_text.as_ref().expect("NullReferenceException")).base_class.base.game_object();
+        Self::fade_to(Some(go), i_opacity, i_duration);
     }
 
     // public static void DestroyIfTooFar(GameObject iGO, Collider iParentCollider, DestroyIfTooFarFromParentScript.DestroyIfTooFarDelegate iDestroyIfTooFarHandler, bool iDestroyAutomatically)
@@ -1076,7 +1372,8 @@ impl GHTool {
     //     destroyIfTooFarFromParentScript.InitScript(iParentCollider, iDestroyIfTooFarHandler, iDestroyAutomatically);
     // }
     pub fn destroy_if_too_far(i_go: Option<Gc<GameObject>>, i_parent_collider: Option<Gc<Collider>>, i_destroy_if_too_far_handler: DestroyIfTooFarFromParentScript_DestroyIfTooFarDelegate, i_destroy_automatically: bool) {
-        todo_port!("GHTool.DestroyIfTooFar")
+        let destroy_if_too_far_from_parent_script = crate::engine::scene::add_component(i_go.as_ref().expect("NullReferenceException"), DestroyIfTooFarFromParentScript::default());
+        destroy_if_too_far_from_parent_script.init_script_1(i_parent_collider, i_destroy_if_too_far_handler, i_destroy_automatically);
     }
 
     // public static bool CheckMaxRange(GameObject Object1, GameObject Object2, double maxDistance)
@@ -1084,7 +1381,7 @@ impl GHTool {
     //     return CheckRange(Object1, Object2, maxDistance, 999.0);
     // }
     pub fn check_max_range(object1: Option<Gc<GameObject>>, object2: Option<Gc<GameObject>>, max_distance: f64) -> bool {
-        todo_port!("GHTool.CheckMaxRange")
+        Self::check_range(object1, object2, max_distance, 999.0)
     }
 
     // public static bool CheckMinRange(GameObject Object1, GameObject Object2, double minDistance)
@@ -1092,7 +1389,7 @@ impl GHTool {
     //     return CheckRange(Object1, Object2, 0.0, minDistance);
     // }
     pub fn check_min_range(object1: Option<Gc<GameObject>>, object2: Option<Gc<GameObject>>, min_distance: f64) -> bool {
-        todo_port!("GHTool.CheckMinRange")
+        Self::check_range(object1, object2, 0.0, min_distance)
     }
 
     // public static bool CheckRange(GameObject Object1, GameObject Object2, double minDistance, double MaxDistance)
@@ -1106,7 +1403,15 @@ impl GHTool {
     //     return false;
     // }
     pub fn check_range(object1: Option<Gc<GameObject>>, object2: Option<Gc<GameObject>>, min_distance: f64, max_distance: f64) -> bool {
-        todo_port!("GHTool.CheckRange")
+        let p1 = object1.as_ref().expect("NullReferenceException").transform.position();
+        let p2 = object2.as_ref().expect("NullReferenceException").transform.position();
+        // float subtraction first, then widened to double (as the C# compiles it)
+        let num = (p1.x - p2.x) as f64;
+        let num2 = (p1.y - p2.y) as f64;
+        if num * num + num2 * num2 > min_distance * min_distance && num * num + num2 * num2 < max_distance * max_distance {
+            return true;
+        }
+        false
     }
 
     // public static bool CheckRange(Vector3 Object1, Vector3 Object2, double minDistance, double MaxDistance)
@@ -1120,7 +1425,13 @@ impl GHTool {
     //     return false;
     // }
     pub fn check_range_1(object1: Vec3, object2: Vec3, min_distance: f64, max_distance: f64) -> bool {
-        todo_port!("GHTool.CheckRange")
+        // float subtraction first, then widened to double (as the C# compiles it)
+        let num = (object1.x - object2.x) as f64;
+        let num2 = (object1.y - object2.y) as f64;
+        if num * num + num2 * num2 > min_distance * min_distance && num * num + num2 * num2 < max_distance * max_distance {
+            return true;
+        }
+        false
     }
 
     // public static string ConvertVersionTo2Digits(string iVersion)
@@ -1135,7 +1446,13 @@ impl GHTool {
     //     return result;
     // }
     pub fn convert_version_to2_digits(i_version: &str) -> String {
-        todo_port!("GHTool.ConvertVersionTo2Digits")
+        let array = cq::split(i_version, '.');
+        let mut result = i_version.to_string();
+        crate::error!("{}", format!("newString length:{}", array.len()));
+        if array.len() >= 2 {
+            result = array[0].clone() + "." + &array[1];
+        }
+        result
     }
 
     // public static GameObject CreateHUDPrefab(GameObject iPrefab, Vector3 iPosition)
@@ -1146,7 +1463,11 @@ impl GHTool {
     //     return gameObject;
     // }
     pub fn create_hud_prefab(i_prefab: Option<Gc<GameObject>>, i_position: Vec3) -> Option<Gc<GameObject>> {
-        todo_port!("GHTool.CreateHUDPrefab")
+        let game_object = uc::instantiate(i_prefab.as_ref().expect("NullReferenceException")).expect("NullReferenceException");
+        let hud = HUD::instance().expect("NullReferenceException");
+        crate::btb3::compat_q23::set_parent(&game_object.transform, Some(&hud.base.transform()));
+        game_object.transform.m().local_position = i_position;
+        Some(game_object)
     }
 
     // public static Texture GetSkinFrom(SkinID iWeaponSkin)
@@ -1163,7 +1484,14 @@ impl GHTool {
     //     return texture;
     // }
     pub fn get_skin_from(i_weapon_skin: SkinID) -> Option<Gc<Texture>> {
-        todo_port!("GHTool.GetSkinFrom")
+        if i_weapon_skin == SkinID::None {
+            return None;
+        }
+        let texture = cq::resources_load_texture(&("Skins/".to_string() + &format!("{:?}", i_weapon_skin)));
+        if texture.is_none() {
+            crate::error!("Could not find Skin");
+        }
+        texture
     }
 
     // public static T GetValueOrDefault<T>(string key, Dictionary<string, object> iDictionary, T valueIfNotFound = default(T))
@@ -1175,7 +1503,13 @@ impl GHTool {
     //     return converted;
     // }
     pub fn get_value_or_default<T: Clone + Default + 'static>(key: &str, i_dictionary: &mut uc::Dictionary<String, uc::Object>, value_if_not_found: T) -> T {
-        todo_port!("GHTool.GetValueOrDefault")
+        match i_dictionary.get(&key.to_string()) {
+            Some(value) => {
+                let mut converted = T::default();
+                if Self::try_convert(value.clone(), &mut converted) { converted } else { value_if_not_found }
+            }
+            None => value_if_not_found,
+        }
     }
 
     // public static T GetValueOrEmpty<T>(string key, Dictionary<string, object> iDictionary) where T : new()
@@ -1187,7 +1521,13 @@ impl GHTool {
     //     return converted;
     // }
     pub fn get_value_or_empty<T: Clone + Default + 'static>(key: &str, i_dictionary: &mut uc::Dictionary<String, uc::Object>) -> T {
-        todo_port!("GHTool.GetValueOrEmpty")
+        match i_dictionary.get(&key.to_string()) {
+            Some(value) if value.is_some() => {
+                let mut converted = T::default();
+                if Self::try_convert(value.clone(), &mut converted) { converted } else { T::default() }
+            }
+            _ => T::default(),
+        }
     }
 
     // public static bool TryConvert<T>(object obj, out T converted)
@@ -1215,7 +1555,12 @@ impl GHTool {
     //     return true;
     // }
     pub fn try_convert<T: Clone + Default + 'static>(obj: uc::Object, converted: &mut T) -> bool {
-        todo_port!("GHTool.TryConvert")
+        // PORT: `obj is T` is a downcast; Convert.ChangeType covers the primitive/string targets the game
+        // reads from JSON (MiniJSON boxes i64 / f64 / bool / string). Enum targets go through GetEnum's map.
+        match cq::try_convert_obj::<T>(&obj) {
+            Some(v) => { *converted = v; true }
+            None => { *converted = T::default(); false }
+        }
     }
 
     // public static List<float> GetListOfFloats(List<object> list)
@@ -1228,7 +1573,12 @@ impl GHTool {
     //     return list2;
     // }
     pub fn get_list_of_floats(list: &mut Vec<uc::Object>) -> Vec<f32> {
-        todo_port!("GHTool.GetListOfFloats")
+        let mut list2 = Vec::new();
+        for o in list.iter() {
+            let s = crate::btb3::compat_q23::obj_to_string(o);
+            list2.push(crate::engine::clr::try_parse_f32(&s).unwrap_or_else(|| panic!("FormatException: float.Parse('{s}')")));
+        }
+        list2
     }
 
     // public static List<int> GetListOfInts(List<object> list)
@@ -1241,7 +1591,12 @@ impl GHTool {
     //     return list2;
     // }
     pub fn get_list_of_ints(list: &mut Vec<uc::Object>) -> Vec<i32> {
-        todo_port!("GHTool.GetListOfInts")
+        let mut list2 = Vec::new();
+        for o in list.iter() {
+            let s = crate::btb3::compat_q23::obj_to_string(o);
+            list2.push(cq::int_parse(&s));
+        }
+        list2
     }
 
     // public static List<T> GetListOfEnums<T>(List<object> list)
@@ -1310,7 +1665,11 @@ impl GHTool {
     //     return list2;
     // }
     pub fn convert_list_object_to_list_string(list: &mut Vec<uc::Object>) -> Vec<String> {
-        todo_port!("GHTool.ConvertListObjectToListString")
+        let mut list2 = Vec::new();
+        for o in list.iter() {
+            list2.push(crate::btb3::compat_q23::obj_to_string(o));
+        }
+        list2
     }
 
     // public static string GetAdvertisingID()
@@ -1323,7 +1682,9 @@ impl GHTool {
     //     return result;
     // }
     pub fn get_advertising_id() -> String {
-        todo_port!("GHTool.GetAdvertisingID")
+        // PORT: Application.RequestAdvertisingIdentifierAsync never calls back synchronously (and PC has no
+        // advertising id), so the C# returns string.Empty.
+        String::new()
     }
 }
 

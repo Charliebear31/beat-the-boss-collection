@@ -66,6 +66,12 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
 use crate::engine::ui::Rect;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::sprite_text::SpriteText;
+use crate::btb3::assembly_c_sharp::pointer_info::{POINTER_INFO_INPUT_EVENT, POINTER_INFO_POINTER_TYPE};
+use crate::btb3::assembly_c_sharp::ui_button::UIButton_CONTROL_STATE;
+use crate::btb2::compat_q9::c7 as c7;
+use crate::engine::physics::ColliderShape;
 
 // ==================================================================== UIListItem
 /// C# MonoBehaviour `UIListItem : UIButton` (Assembly-CSharp\UIListItem.cs:3).
@@ -135,7 +141,38 @@ impl UIListItem {
     //     }
     // }
     pub fn do_neccessary_input<__T: UIListItemVirtual + ?Sized>(this: &Gc<__T>, ptr: &mut POINTER_INFO) {
-        todo_port!("UIListItem.DoNeccessaryInput")
+        let list = this.ui_list_item().list.clone().filter(|l| !l.base.is_destroyed()); // Unity null: unset or destroyed
+        match ptr.evt {
+            POINTER_INFO_INPUT_EVENT::NO_CHANGE => {
+                if let Some(l) = &list {
+                    if ptr.active {
+                        l.list_dragged(ptr.clone());
+                    }
+                }
+            }
+            POINTER_INFO_INPUT_EVENT::DRAG => {
+                if let Some(l) = &list {
+                    if !ptr.is_tap {
+                        l.list_dragged(ptr.clone());
+                    }
+                }
+            }
+            POINTER_INFO_INPUT_EVENT::RELEASE | POINTER_INFO_INPUT_EVENT::TAP | POINTER_INFO_INPUT_EVENT::RELEASE_OFF => {
+                if let Some(l) = &list {
+                    l.pointer_released();
+                }
+            }
+            _ => {}
+        }
+        if let Some(l) = &list {
+            if ptr.input_delta.z != 0.0 && ptr.type_ != POINTER_INFO_POINTER_TYPE::RAY {
+                l.scroll_wheel(ptr.input_delta.z);
+            }
+        }
+        if let Some(c) = AutoSpriteControlBaseVirtual::container(this.clone()) {
+            ptr.caller_is_control = true;
+            IUIObject::on_input(c, ptr.clone());
+        }
     }
 
     // public void SetList(UIScrollList c)
@@ -143,7 +180,7 @@ impl UIListItem {
     //     list = c;
     // }
     pub fn set_list<__T: UIListItemVirtual + ?Sized>(this: &Gc<__T>, c: Option<Gc<UIScrollList>>) {
-        todo_port!("UIListItem.SetList")
+        this.m().ui_list_item_mut().list = c;
     }
 
     // public void FindText()
@@ -167,7 +204,7 @@ impl UIListItem {
     //     return false;
     // }
     pub fn is_container<__T: UIListItemVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("UIListItem.IsContainer")
+        false
     }
 
     // public new static UIListItem Create(string name, Vector3 pos)
@@ -177,7 +214,9 @@ impl UIListItem {
     //     return (UIListItem)gameObject.AddComponent(typeof(UIListItem));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<dyn UIListItemVirtual>> {
-        todo_port!("UIListItem.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIListItem::default()) as Gc<dyn UIListItemVirtual>)
     }
 
     // public new static UIListItem Create(string name, Vector3 pos, Quaternion rotation)
@@ -188,7 +227,10 @@ impl UIListItem {
     //     return (UIListItem)gameObject.AddComponent(typeof(UIListItem));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<dyn UIListItemVirtual>> {
-        todo_port!("UIListItem.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIListItem::default()) as Gc<dyn UIListItemVirtual>)
     }
 
     // get
@@ -196,7 +238,7 @@ impl UIListItem {
     //     return m_selected;
     // }
     pub fn selected<__T: UIListItemVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("UIListItem.selected.get")
+        this.ui_list_item().m_selected
     }
 
     // set
@@ -212,7 +254,12 @@ impl UIListItem {
     //     }
     // }
     pub fn set_selected<__T: UIListItemVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("UIListItem.selected.set")
+        this.m().ui_list_item_mut().m_selected = value;
+        if this.ui_list_item().m_selected {
+            UIButtonVirtual::set_control_state(this.clone(), UIButton_CONTROL_STATE::ACTIVE);
+        } else {
+            UIButtonVirtual::set_control_state(this.clone(), UIButton_CONTROL_STATE::NORMAL);
+        }
     }
 
     // get
@@ -220,7 +267,7 @@ impl UIListItem {
     //     return m_index;
     // }
     pub fn index<__T: UIListItemVirtual + ?Sized>(this: &Gc<__T>) -> i32 {
-        todo_port!("UIListItem.Index.get")
+        this.ui_list_item().m_index
     }
 
     // set
@@ -228,12 +275,12 @@ impl UIListItem {
     //     m_index = value;
     // }
     pub fn set_index<__T: UIListItemVirtual + ?Sized>(this: &Gc<__T>, value: i32) {
-        todo_port!("UIListItem.Index.set")
+        this.m().ui_list_item_mut().m_index = value;
     }
 
     // => spriteText
     pub fn text_obj<__T: UIListItemVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<dyn UITextBaseVirtual>> {
-        todo_port!("UIListItem.TextObj.get")
+        this.auto_sprite_control_base().sprite_text.clone()
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -484,7 +531,7 @@ impl AutoSpriteControlBaseVirtual for UIListItem {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("UIButton.controlIsEnabled.get")
+        self.auto_sprite_control_base().m_control_is_enabled
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -511,7 +558,7 @@ impl AutoSpriteControlBaseVirtual for UIListItem {
     //     return transitions;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UIButton.Transitions.get")
+        self.ui_button().transitions.clone()
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -520,7 +567,7 @@ impl AutoSpriteControlBaseVirtual for UIListItem {
     //     transitions = value;
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UIButton.Transitions.set")
+        self.m().ui_button_mut().transitions = value;
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -588,7 +635,7 @@ impl AutoSpriteBaseVirtual for UIListItem {
     //     return states;
     // }
     fn states(self: Gc<Self>) -> Vec<Option<Gc<TextureAnim>>> {
-        todo_port!("UIButton.States.get")
+        self.ui_button().states.clone()
     }
     // inherited override from UIButton: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -597,7 +644,7 @@ impl AutoSpriteBaseVirtual for UIListItem {
     //     states = value;
     // }
     fn set_states(self: Gc<Self>, value: Vec<Option<Gc<TextureAnim>>>) {
-        todo_port!("UIButton.States.set")
+        self.m().ui_button_mut().states = value;
     }
 }
 
@@ -880,7 +927,7 @@ impl SpriteRootVirtual for UIListItem {
     //     Copy(s, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, s: Option<Gc<dyn SpriteRootVirtual>>) {
-        todo_port!("UIListItem.Copy")
+        AutoSpriteControlBaseVirtual::copy_3(self, s, ControlCopyFlags::All)
     }
 
     // public override void TruncateRight(float pct)
@@ -1135,7 +1182,7 @@ impl SpriteRootVirtual for UIListItem {
     //     return base.Clipped;
     // }
     fn clipped(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteControlBase.Clipped.get")
+        self.sprite_root().clipped
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1175,7 +1222,7 @@ impl SpriteRootVirtual for UIListItem {
     //     return base.ClippingRect;
     // }
     fn clipping_rect(self: Gc<Self>) -> Rect3D {
-        todo_port!("AutoSpriteControlBase.ClippingRect.get")
+        self.sprite_root().clipping_rect.clone()
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1215,7 +1262,7 @@ impl SpriteRootVirtual for UIListItem {
     //     return base.RenderCamera;
     // }
     fn render_camera(self: Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("AutoSpriteControlBase.RenderCamera.get")
+        self.sprite_root().render_camera.clone()
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 

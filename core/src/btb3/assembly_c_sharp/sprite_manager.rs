@@ -27,6 +27,10 @@ use crate::engine::scene::MSG_LATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
 use crate::engine::skinning::SkinnedMeshRenderer;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q7 as compat;
+use crate::btb3::assembly_c_sharp::i_sprite_mesh::ISpriteMesh;
+use crate::engine::skinning::BoneWeight;
 
 // ==================================================================== SpriteManager
 /// C# MonoBehaviour `SpriteManager : UnityEngine.MonoBehaviour` (Assembly-CSharp\SpriteManager.cs:4).
@@ -116,7 +120,12 @@ impl SpriteManager {
     //     return new Vector2(xy.x / (float)texture.width, xy.y / (float)texture.height);
     // }
     pub fn pixel_space_to_uv_space(self: &Gc<Self>, xy: Vec2) -> Vec2 {
-        todo_port!("SpriteManager.PixelSpaceToUVSpace")
+        let s = self.m();
+        let texture = match s.texture.clone() {
+            None => return Vec2::ZERO,
+            Some(t) => t,
+        };
+        Vec2::new(xy.x / texture.width as f32, xy.y / texture.height as f32)
     }
 
     // public Vector2 PixelSpaceToUVSpace(int x, int y)
@@ -124,7 +133,7 @@ impl SpriteManager {
     //     return PixelSpaceToUVSpace(new Vector2(x, y));
     // }
     pub fn pixel_space_to_uv_space_1(self: &Gc<Self>, x: i32, y: i32) -> Vec2 {
-        todo_port!("SpriteManager.PixelSpaceToUVSpace")
+        self.pixel_space_to_uv_space(Vec2::new(x as f32, y as f32))
     }
 
     // public Vector2 PixelCoordToUVCoord(Vector2 xy)
@@ -136,7 +145,12 @@ impl SpriteManager {
     //     return new Vector2(xy.x / ((float)texture.width - 1f), 1f - xy.y / ((float)texture.height - 1f));
     // }
     pub fn pixel_coord_to_uv_coord(self: &Gc<Self>, xy: Vec2) -> Vec2 {
-        todo_port!("SpriteManager.PixelCoordToUVCoord")
+        let s = self.m();
+        let texture = match s.texture.clone() {
+            None => return Vec2::ZERO,
+            Some(t) => t,
+        };
+        Vec2::new(xy.x / (texture.width as f32 - 1.0), 1.0 - xy.y / (texture.height as f32 - 1.0))
     }
 
     // public Vector2 PixelCoordToUVCoord(int x, int y)
@@ -144,7 +158,7 @@ impl SpriteManager {
     //     return PixelCoordToUVCoord(new Vector2(x, y));
     // }
     pub fn pixel_coord_to_uv_coord_1(self: &Gc<Self>, x: i32, y: i32) -> Vec2 {
-        todo_port!("SpriteManager.PixelCoordToUVCoord")
+        self.pixel_coord_to_uv_coord(Vec2::new(x as f32, y as f32))
     }
 
     // protected void SetupBoneWeights(SpriteMesh_Managed s)
@@ -192,7 +206,32 @@ impl SpriteManager {
     //     }
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("SpriteManager.Awake")
+        let s = self.m();
+        // spriteAddQueue == null: the Vec is never null.
+        s.mesh_renderer = s.base.game_object().get_component::<SkinnedMeshRenderer>();
+        if let Some(mr) = s.mesh_renderer.clone() {
+            if let Some(mat) = mr.shared_material() {
+                s.texture = mat.get_texture("_MainTex");
+            }
+        }
+        let mr = s.mesh_renderer.clone().expect("NullReferenceException: meshRenderer");
+        if mr.shared_mesh.is_none() {
+            mr.m().set_shared_mesh(Some(Mesh::new()));
+        }
+        s.mesh = mr.shared_mesh.clone();
+        if s.persistent {
+            crate::engine::assets::dont_destroy_on_load(&s.base.game_object());
+            compat::dont_destroy_mesh_asset(&s.mesh);
+        }
+        self.enlarge_arrays(s.alloc_block_size);
+        s.base.transform().m().set_rotation(Quat::IDENTITY);
+        s.initialized = true;
+        let mut i = 0;
+        while i < s.sprite_add_queue.len() {
+            let sp = s.sprite_add_queue[i].clone();
+            self.add_sprite_1(sp);
+            i += 1;
+        }
     }
 
     // protected void InitArrays()
@@ -316,7 +355,18 @@ impl SpriteManager {
     //     return false;
     // }
     pub fn already_added(self: &Gc<Self>, sprite: Option<Gc<dyn SpriteRootVirtual>>) -> bool {
-        todo_port!("SpriteManager.AlreadyAdded")
+        let s = self.m();
+        let active = s.active_blocks.get_or_insert_with(|| Gc::new(EZLinkedList::default())).clone();
+        if active.rewind() {
+            loop {
+                let cur = active.current().expect("NullReferenceException");
+                if compat::same(&SpriteMesh_Managed::sprite(&cur), &sprite) {
+                    return true;
+                }
+                if !active.move_next() { break; }
+            }
+        }
+        false
     }
 
     // public SpriteMesh_Managed AddSprite(GameObject go)
@@ -329,7 +379,13 @@ impl SpriteManager {
     //     return AddSprite(spriteRoot);
     // }
     pub fn add_sprite(self: &Gc<Self>, go: Option<Gc<GameObject>>) -> Option<Gc<SpriteMesh_Managed>> {
-        todo_port!("SpriteManager.AddSprite")
+        let go = go.expect("NullReferenceException: go");
+        let sprite_root = go.comps.iter().filter(|c| !c.c.base().destroyed).find_map(|c| SpriteRoot::dyn_from_slot(c));
+        let sprite_root = match sprite_root {
+            None => return None,
+            Some(r) => r,
+        };
+        self.add_sprite_1(Some(sprite_root))
     }
 
     // public SpriteMesh_Managed AddSprite(SpriteRoot sprite)
@@ -377,7 +433,7 @@ impl SpriteManager {
     //     return CreateSprite(prefab, Vector3.zero, Quaternion.identity);
     // }
     pub fn create_sprite(self: &Gc<Self>, prefab: Option<Gc<GameObject>>) -> Option<Gc<dyn SpriteRootVirtual>> {
-        todo_port!("SpriteManager.CreateSprite")
+        self.create_sprite_1(prefab, Vec3::ZERO, Quat::IDENTITY)
     }
 
     // public SpriteRoot CreateSprite(GameObject prefab, Vector3 position, Quaternion rotation)
@@ -429,7 +485,22 @@ impl SpriteManager {
     //     vertsChanged = true;
     // }
     pub fn remove_sprite_1(self: &Gc<Self>, sprite: Option<Gc<SpriteMesh_Managed>>) {
-        todo_port!("SpriteManager.RemoveSprite")
+        let s = self.m();
+        let sprite = sprite.expect("NullReferenceException: sprite");
+        s.vertices[sprite.mv1 as usize] = Vec3::ZERO;
+        s.vertices[sprite.mv2 as usize] = Vec3::ZERO;
+        s.vertices[sprite.mv3 as usize] = Vec3::ZERO;
+        s.vertices[sprite.mv4 as usize] = Vec3::ZERO;
+        s.active_blocks.get_or_insert_with(|| Gc::new(EZLinkedList::default())).clone().remove(Some(sprite.clone()));
+        if !s.base.is_destroyed() {
+            s.bones[sprite.index as usize] = Some(s.base.transform());
+        }
+        SpriteMesh_Managed::clear(&sprite);
+        let owner = SpriteMesh_Managed::sprite(&sprite).expect("NullReferenceException: sprite.sprite");
+        SpriteRoot::set_sprite_mesh(&owner, None);
+        SpriteMesh_Managed::set_sprite(&sprite, None);
+        s.available_blocks.get_or_insert_with(|| Gc::new(EZLinkedList::default())).clone().add(Some(sprite));
+        s.verts_changed = true;
     }
 
     // public void MoveToFront(SpriteMesh_Managed s)
@@ -466,7 +537,37 @@ impl SpriteManager {
     //     }
     // }
     pub fn move_to_front(self: &Gc<Self>, s: Option<Gc<SpriteMesh_Managed>>) {
-        todo_port!("SpriteManager.MoveToFront")
+        let me = self.m();
+        let sg = s.expect("NullReferenceException: s");
+        let mut array = [0i32; 6];
+        let num = compat::index_of_gc(&me.sprite_draw_order, &sg) * 6;
+        if num >= 0 {
+            let n = num as usize;
+            let last = me.sprite_draw_order[me.sprite_draw_order.len() - 1].clone().expect("NullReferenceException");
+            sg.m().draw_layer = last.draw_layer + 1;
+            array.copy_from_slice(&me.tri_indices[n..n + 6]);
+            let len = me.tri_indices.len();
+            let mut i = n;
+            while (i as i64) < len as i64 - 6 {
+                me.tri_indices[i] = me.tri_indices[i + 6];
+                me.tri_indices[i + 1] = me.tri_indices[i + 7];
+                me.tri_indices[i + 2] = me.tri_indices[i + 8];
+                me.tri_indices[i + 3] = me.tri_indices[i + 9];
+                me.tri_indices[i + 4] = me.tri_indices[i + 10];
+                me.tri_indices[i + 5] = me.tri_indices[i + 11];
+                me.sprite_draw_order[i / 6] = me.sprite_draw_order[i / 6 + 1].clone();
+                i += 6;
+            }
+            me.tri_indices[len - 6] = array[0];
+            me.tri_indices[len - 5] = array[1];
+            me.tri_indices[len - 4] = array[2];
+            me.tri_indices[len - 3] = array[3];
+            me.tri_indices[len - 2] = array[4];
+            me.tri_indices[len - 1] = array[5];
+            let c = me.sprite_draw_order.len();
+            me.sprite_draw_order[c - 1] = Some(sg);
+            me.vert_count_changed = true;
+        }
     }
 
     // public void MoveToBack(SpriteMesh_Managed s)
@@ -503,7 +604,35 @@ impl SpriteManager {
     //     }
     // }
     pub fn move_to_back(self: &Gc<Self>, s: Option<Gc<SpriteMesh_Managed>>) {
-        todo_port!("SpriteManager.MoveToBack")
+        let me = self.m();
+        let sg = s.expect("NullReferenceException: s");
+        let mut array = [0i32; 6];
+        let num = compat::index_of_gc(&me.sprite_draw_order, &sg) * 6;
+        if num >= 0 {
+            let n = num as usize;
+            let first = me.sprite_draw_order[0].clone().expect("NullReferenceException");
+            sg.m().draw_layer = first.draw_layer - 1;
+            array.copy_from_slice(&me.tri_indices[n..n + 6]);
+            let mut num2 = n;
+            while num2 > 5 {
+                me.tri_indices[num2] = me.tri_indices[num2 - 6];
+                me.tri_indices[num2 + 1] = me.tri_indices[num2 - 5];
+                me.tri_indices[num2 + 2] = me.tri_indices[num2 - 4];
+                me.tri_indices[num2 + 3] = me.tri_indices[num2 - 3];
+                me.tri_indices[num2 + 4] = me.tri_indices[num2 - 2];
+                me.tri_indices[num2 + 5] = me.tri_indices[num2 - 1];
+                me.sprite_draw_order[num2 / 6] = me.sprite_draw_order[num2 / 6 - 1].clone();
+                num2 -= 6;
+            }
+            me.tri_indices[0] = array[0];
+            me.tri_indices[1] = array[1];
+            me.tri_indices[2] = array[2];
+            me.tri_indices[3] = array[3];
+            me.tri_indices[4] = array[4];
+            me.tri_indices[5] = array[5];
+            me.sprite_draw_order[0] = Some(sg);
+            me.vert_count_changed = true;
+        }
     }
 
     // public void MoveInfrontOf(SpriteMesh_Managed toMove, SpriteMesh_Managed reference)
@@ -541,7 +670,35 @@ impl SpriteManager {
     //     }
     // }
     pub fn move_infront_of(self: &Gc<Self>, to_move: Option<Gc<SpriteMesh_Managed>>, reference: Option<Gc<SpriteMesh_Managed>>) {
-        todo_port!("SpriteManager.MoveInfrontOf")
+        let me = self.m();
+        let to_move = to_move.expect("NullReferenceException: toMove");
+        let mut array = [0i32; 6];
+        let num = compat::index_of_gc(&me.sprite_draw_order, &to_move) * 6;
+        let num2 = match reference.as_ref() { Some(r) => compat::index_of_gc(&me.sprite_draw_order, r) * 6, None => -6 };
+        if num >= 0 && num <= num2 {
+            let (n, n2) = (num as usize, num2 as usize);
+            to_move.m().draw_layer = reference.as_ref().expect("NullReferenceException: reference").draw_layer + 1;
+            array.copy_from_slice(&me.tri_indices[n..n + 6]);
+            let mut i = n;
+            while i < n2 {
+                me.tri_indices[i] = me.tri_indices[i + 6];
+                me.tri_indices[i + 1] = me.tri_indices[i + 7];
+                me.tri_indices[i + 2] = me.tri_indices[i + 8];
+                me.tri_indices[i + 3] = me.tri_indices[i + 9];
+                me.tri_indices[i + 4] = me.tri_indices[i + 10];
+                me.tri_indices[i + 5] = me.tri_indices[i + 11];
+                me.sprite_draw_order[i / 6] = me.sprite_draw_order[i / 6 + 1].clone();
+                i += 6;
+            }
+            me.tri_indices[n2] = array[0];
+            me.tri_indices[n2 + 1] = array[1];
+            me.tri_indices[n2 + 2] = array[2];
+            me.tri_indices[n2 + 3] = array[3];
+            me.tri_indices[n2 + 4] = array[4];
+            me.tri_indices[n2 + 5] = array[5];
+            me.sprite_draw_order[n2 / 6] = Some(to_move);
+            me.vert_count_changed = true;
+        }
     }
 
     // public void MoveBehind(SpriteMesh_Managed toMove, SpriteMesh_Managed reference)
@@ -579,7 +736,37 @@ impl SpriteManager {
     //     }
     // }
     pub fn move_behind(self: &Gc<Self>, to_move: Option<Gc<SpriteMesh_Managed>>, reference: Option<Gc<SpriteMesh_Managed>>) {
-        todo_port!("SpriteManager.MoveBehind")
+        let me = self.m();
+        let to_move = to_move.expect("NullReferenceException: toMove");
+        let mut array = [0i32; 6];
+        let num = compat::index_of_gc(&me.sprite_draw_order, &to_move) * 6;
+        let num2 = match reference.as_ref() { Some(r) => compat::index_of_gc(&me.sprite_draw_order, r) * 6, None => -6 };
+        if num >= 0 && num >= num2 {
+            let n = num as usize;
+            to_move.m().draw_layer = reference.as_ref().expect("NullReferenceException: reference").draw_layer - 1;
+            array.copy_from_slice(&me.tri_indices[n..n + 6]);
+            let mut num3 = num;
+            while num3 > num2 {
+                let k = num3 as usize;
+                me.tri_indices[k] = me.tri_indices[k - 6];
+                me.tri_indices[k + 1] = me.tri_indices[k - 5];
+                me.tri_indices[k + 2] = me.tri_indices[k - 4];
+                me.tri_indices[k + 3] = me.tri_indices[k - 3];
+                me.tri_indices[k + 4] = me.tri_indices[k - 2];
+                me.tri_indices[k + 5] = me.tri_indices[k - 1];
+                me.sprite_draw_order[k / 6] = me.sprite_draw_order[k / 6 - 1].clone();
+                num3 -= 6;
+            }
+            let n2 = num2 as usize;
+            me.tri_indices[n2] = array[0];
+            me.tri_indices[n2 + 1] = array[1];
+            me.tri_indices[n2 + 2] = array[2];
+            me.tri_indices[n2 + 3] = array[3];
+            me.tri_indices[n2 + 4] = array[4];
+            me.tri_indices[n2 + 5] = array[5];
+            me.sprite_draw_order[n2 / 6] = Some(to_move);
+            me.vert_count_changed = true;
+        }
     }
 
     // public void SortDrawingOrder()
@@ -614,7 +801,33 @@ impl SpriteManager {
     //     vertCountChanged = true;
     // }
     pub fn sort_drawing_order(self: &Gc<Self>) {
-        todo_port!("SpriteManager.SortDrawingOrder")
+        let s = self.m();
+        let cmp = s.draw_order_comparer.clone().expect("NullReferenceException: drawOrderComparer");
+        // PORT: List<T>.Sort is .NET's unstable introsort; Rust's sort_by is stable. Sprites on the same
+        // draw layer may keep a different relative order than on Mono.
+        s.sprite_draw_order.sort_by(|a, b| cmp.compare(a.clone(), b.clone()).cmp(&0));
+        if s.winding == SpriteRoot_WINDING_ORDER::CCW {
+            for i in 0..s.sprite_draw_order.len() {
+                let sm = s.sprite_draw_order[i].clone().expect("NullReferenceException");
+                s.tri_indices[i * 6] = sm.mv1;
+                s.tri_indices[i * 6 + 1] = sm.mv2;
+                s.tri_indices[i * 6 + 2] = sm.mv4;
+                s.tri_indices[i * 6 + 3] = sm.mv4;
+                s.tri_indices[i * 6 + 4] = sm.mv2;
+                s.tri_indices[i * 6 + 5] = sm.mv3;
+            }
+        } else {
+            for j in 0..s.sprite_draw_order.len() {
+                let sm = s.sprite_draw_order[j].clone().expect("NullReferenceException");
+                s.tri_indices[j * 6] = sm.mv1;
+                s.tri_indices[j * 6 + 1] = sm.mv4;
+                s.tri_indices[j * 6 + 2] = sm.mv2;
+                s.tri_indices[j * 6 + 3] = sm.mv4;
+                s.tri_indices[j * 6 + 4] = sm.mv3;
+                s.tri_indices[j * 6 + 5] = sm.mv2;
+            }
+        }
+        s.vert_count_changed = true;
     }
 
     // public SpriteMesh_Managed GetSprite(int i)
@@ -626,7 +839,11 @@ impl SpriteManager {
     //     return null;
     // }
     pub fn get_sprite(self: &Gc<Self>, i: i32) -> Option<Gc<SpriteMesh_Managed>> {
-        todo_port!("SpriteManager.GetSprite")
+        let s = self.m();
+        if i < s.sprites.len() as i32 {
+            return s.sprites[i as usize].clone();
+        }
+        None
     }
 
     // public void UpdatePositions()
@@ -634,7 +851,7 @@ impl SpriteManager {
     //     vertsChanged = true;
     // }
     pub fn update_positions(self: &Gc<Self>) {
-        todo_port!("SpriteManager.UpdatePositions")
+        self.m().verts_changed = true;
     }
 
     // public void UpdateUVs()
@@ -642,7 +859,7 @@ impl SpriteManager {
     //     uvsChanged = true;
     // }
     pub fn update_u_vs(self: &Gc<Self>) {
-        todo_port!("SpriteManager.UpdateUVs")
+        self.m().uvs_changed = true;
     }
 
     // public void UpdateColors()
@@ -650,7 +867,7 @@ impl SpriteManager {
     //     colorsChanged = true;
     // }
     pub fn update_colors(self: &Gc<Self>) {
-        todo_port!("SpriteManager.UpdateColors")
+        self.m().colors_changed = true;
     }
 
     // public void UpdateBounds()
@@ -658,7 +875,7 @@ impl SpriteManager {
     //     updateBounds = true;
     // }
     pub fn update_bounds(self: &Gc<Self>) {
-        todo_port!("SpriteManager.UpdateBounds")
+        self.m().update_bounds = true;
     }
 
     // public void ScheduleBoundsUpdate(float seconds)
@@ -667,7 +884,10 @@ impl SpriteManager {
     //     InvokeRepeating("UpdateBounds", seconds, seconds);
     // }
     pub fn schedule_bounds_update(self: &Gc<Self>, seconds: f32) {
-        todo_port!("SpriteManager.ScheduleBoundsUpdate")
+        let s = self.m();
+        s.bound_update_interval = seconds;
+        let me = self.clone();
+        compat::invoke_repeating(&s.base, "UpdateBounds", seconds, seconds, std::rc::Rc::new(move || me.update_bounds()));
     }
 
     // public void CancelBoundsUpdate()
@@ -675,7 +895,7 @@ impl SpriteManager {
     //     CancelInvoke("UpdateBounds");
     // }
     pub fn cancel_bounds_update(self: &Gc<Self>) {
-        todo_port!("SpriteManager.CancelBoundsUpdate")
+        compat::cancel_invoke(&self.base, "UpdateBounds");
     }
 
     // public virtual void LateUpdate()
@@ -790,7 +1010,11 @@ impl SpriteManager {
     //     }
     // }
     pub fn on_draw_gizmos(self: &Gc<Self>) {
-        todo_port!("SpriteManager.OnDrawGizmos")
+        // PORT: Gizmos draw only in the Unity editor (a player never sends OnDrawGizmos); nothing to draw.
+        let s = self.m();
+        if s.draw_bounding_box {
+            self.draw_center();
+        }
     }
 
     // public void OnDrawGizmosSelected()
@@ -800,7 +1024,8 @@ impl SpriteManager {
     //     Gizmos.DrawWireCube(meshRenderer.bounds.center, meshRenderer.bounds.size);
     // }
     pub fn on_draw_gizmos_selected(self: &Gc<Self>) {
-        todo_port!("SpriteManager.OnDrawGizmosSelected")
+        // PORT: Gizmos are editor-only, see OnDrawGizmos.
+        self.draw_center();
     }
 
     // protected void DrawCenter()
@@ -813,12 +1038,12 @@ impl SpriteManager {
     //     Gizmos.DrawLine(meshRenderer.bounds.center - Vector3.forward * num, meshRenderer.bounds.center + Vector3.forward * num);
     // }
     pub fn draw_center(self: &Gc<Self>) {
-        todo_port!("SpriteManager.DrawCenter")
+        // PORT: Gizmos are editor-only (Gizmos.DrawLine around meshRenderer.bounds); nothing to draw.
     }
 
     // => initialized
     pub fn is_initialized(self: &Gc<Self>) -> bool {
-        todo_port!("SpriteManager.IsInitialized.get")
+        self.initialized
     }
 
     // get

@@ -18,6 +18,9 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::engine::{coroutine, scene, time};
+use crate::btb2::compat_q7 as compat;
 
 // ==================================================================== FadeScript
 /// C# MonoBehaviour `FadeScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\FadeScript.cs:4).
@@ -320,7 +323,7 @@ impl FadeScript {
     //     FadeObject(0f, iOpacity, iInDuration, iStayDuration, iOutDuration);
     // }
     pub fn fade_object_2(self: &Gc<Self>, i_opacity: f32, i_in_duration: f32, i_stay_duration: f32, i_out_duration: f32) {
-        todo_port!("FadeScript.FadeObject")
+        self.fade_object_1(0.0, i_opacity, i_in_duration, i_stay_duration, i_out_duration);
     }
 
     // private void SetNewColor(tk2dBaseSprite iBaseSprite, Color iColor)
@@ -331,7 +334,9 @@ impl FadeScript {
     //     }
     // }
     pub fn set_new_color(self: &Gc<Self>, i_base_sprite: Option<Gc<dyn tk2dBaseSpriteVirtual>>, i_color: Vec4) {
-        todo_port!("FadeScript.SetNewColor")
+        if let Some(bs) = live_sprite(&i_base_sprite) {
+            tk2dBaseSprite::set_color(&bs, i_color);
+        }
     }
 
     // private void SetNewColor(tk2dTextMesh iBaseText, Color iColor)
@@ -343,7 +348,10 @@ impl FadeScript {
     //     }
     // }
     pub fn set_new_color_1(self: &Gc<Self>, i_base_text: Option<Gc<tk2dTextMesh>>, i_color: Vec4) {
-        todo_port!("FadeScript.SetNewColor")
+        if let Some(bt) = compat::live_comp(&i_base_text) {
+            bt.set_color(i_color);
+            bt.commit();
+        }
     }
 
     // private void SetNewColor(LWFSprite iBaseLWFSprite, Color iColor)
@@ -401,3 +409,8 @@ impl LoadFields for FadeScript {
     fn load_fields(self: &Gc<Self>, f: &Value, cx: &LoadCtx) { Self::load_serialized(self.m(), f, cx) }
 }
 
+// PORT: helpers carried over with the reused BTB1/BTB2 bodies.
+/// The tk2dBaseSprite when C# `sprite != null` holds (not destroyed), else None.
+fn live_sprite(s: &Option<Gc<dyn tk2dBaseSpriteVirtual>>) -> Option<Gc<dyn tk2dBaseSpriteVirtual>> {
+    match s { Some(g) if !g.tk2d_base_sprite().base.is_destroyed() => Some(g.clone()), _ => None }
+}

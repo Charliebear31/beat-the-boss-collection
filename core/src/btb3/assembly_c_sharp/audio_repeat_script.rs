@@ -106,7 +106,7 @@ impl AudioRepeatScript {
     //     return isPlaying;
     // }
     pub fn is_playing(self: &Gc<Self>) -> bool {
-        todo_port!("AudioRepeatScript.IsPlaying")
+        self.is_playing
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

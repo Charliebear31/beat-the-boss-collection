@@ -61,7 +61,7 @@ impl tk2dUITouch {
     //     return string.Concat(phase.ToString(), ",", fingerId, ",", position, ",", deltaPosition, ",", deltaTime);
     // }
     pub fn to_string(&mut self) -> String {
-        todo_port!("tk2dUITouch.ToString")
+        format!("{:?},{},{},{},{}", self.phase(), self.finger_id(), crate::btb2::compat_q21::v2_to_string(self.position()), crate::btb2::compat_q21::v2_to_string(self.delta_position()), crate::engine::clr::f32_to_string(self.delta_time()))
     }
 
     pub fn phase(&mut self) -> uc::TouchPhase {

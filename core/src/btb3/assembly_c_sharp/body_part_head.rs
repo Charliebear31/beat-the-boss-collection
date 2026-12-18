@@ -25,6 +25,12 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_TRIGGER;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSprite;
+use crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSpriteVirtual;
+use crate::engine::scene::MSG_UPDATE;
+use crate::btb3::assembly_c_sharp::{body_part_type::BodyPartType, tk2d_base_sprite::tk2dBaseSprite};
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== BodyPartHead
 /// C# MonoBehaviour `BodyPartHead : BodyPart` (Assembly-CSharp\BodyPartHead.cs:3).
@@ -62,7 +68,7 @@ impl BodyPartHead {
     //     return "Expression_" + iExpression.ToString() + "_" + iExpressionLevel;
     // }
     pub fn get_expression_by_level(self: &Gc<Self>, i_expression: BossExpression, i_expression_level: i32) -> String {
-        todo_port!("BodyPartHead.GetExpressionByLevel")
+        format!("Expression_{:?}_{}", i_expression, i_expression_level)
     }
 
     // public void SetBeardCustomization(BeardID beardID)
@@ -160,7 +166,30 @@ impl BodyPartHead {
     //     }
     // }
     pub fn set_accessory_sequence(self: &Gc<Self>, i_accessory_go: Option<Gc<GameObject>>, i_sprite_name: &str, i_sequence: i32) {
-        todo_port!("BodyPartHead.SetAccessorySequence")
+        if !alive(&i_accessory_go) {
+            return;
+        }
+        let component = tk2d_sprite(i_accessory_go.as_ref().unwrap());
+        if component.as_ref().map_or(true, |c| c.tk2d_base_sprite().base.is_destroyed()) {
+            return;
+        }
+        let component = component.unwrap();
+        let mut sprite_id_by_name = tk2dBaseSprite::get_sprite_id_by_name(&component, &format!("{}{}", i_sprite_name, i_sequence));
+        if sprite_id_by_name != 0 {
+            tk2dBaseSprite::set_sprite_id(&component, sprite_id_by_name);
+            return;
+        }
+        let mut num = i_sequence - 1;
+        while num >= 0 {
+            sprite_id_by_name = tk2dBaseSprite::get_sprite_id_by_name(&component, &format!("{}{}", i_sprite_name, num));
+            if sprite_id_by_name != 0 {
+                tk2dBaseSprite::set_sprite_id(&component, sprite_id_by_name);
+                break;
+            }
+            if self.base_class.body_part_type == BodyPartType::LeftFoot {
+            }
+            num -= 1;
+        }
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -198,7 +227,8 @@ impl BodyPartVirtual for BodyPartHead {
     //     SetAccessorySequence(faceAccessoryGO, "HeadAccessory", iSequence);
     // }
     fn set_wound_sequence(self: Gc<Self>, i_sequence: i32) {
-        todo_port!("BodyPartHead.SetWoundSequence")
+        self.set_accessory_sequence(self.hair_go.clone(), "Hair", i_sequence);
+        self.set_accessory_sequence(self.face_accessory_go.clone(), "HeadAccessory", i_sequence);
     }
 }
 

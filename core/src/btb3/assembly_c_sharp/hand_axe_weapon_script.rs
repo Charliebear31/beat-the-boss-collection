@@ -26,6 +26,10 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::auto_destroy_object::AutoDestroyObject;
+use crate::btb3::compat_b2::*;
+use crate::btb3::compat_b2::prelude::*;
 
 // ==================================================================== HandAxeWeaponScript
 /// C# MonoBehaviour `HandAxeWeaponScript : CrowbarMeleeWeaponScript` (Assembly-CSharp\HandAxeWeaponScript.cs:3).
@@ -187,7 +191,21 @@ impl SwordActionMeleeWeaponScriptVirtual for HandAxeWeaponScript {
     //     lastPos = base.transform.position;
     // }
     fn on_drag_moved(self: Gc<Self>) {
-        todo_port!("HandAxeWeaponScript.OnDragMoved")
+        let t = self.base().game_object().transform.clone();
+        let s = self.m().sword_action_melee_weapon_script_mut();
+        s.velocity = (s.last_x - t.position().x) / time::delta_time();
+        let f = s.velocity;
+        if s.velocity > s.max_angle {
+            s.velocity = s.max_angle;
+        } else if s.velocity < 0.0 - s.max_angle {
+            s.velocity = 0.0 - s.max_angle;
+        }
+        if f.abs() > s.min_velocity_to_flip {
+            s.last_x = t.position().x;
+            let v = s.velocity;
+            cq::rotate_axis(&t, Vec3::new(0.0, 0.0, 1.0), v);
+        }
+        self.m().last_pos = t.position();
     }
 
     // protected override void OnDragEnd()

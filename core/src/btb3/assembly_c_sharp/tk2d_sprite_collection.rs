@@ -180,7 +180,30 @@ impl tk2dSpriteCollection {
     //     version = 4;
     // }
     pub fn upgrade(self: &Gc<Self>) {
-        todo_port!("tk2dSpriteCollection.Upgrade")
+        if self.version == 4 {
+            return;
+        }
+        crate::btb2::compat_q19::log(&format!("SpriteCollection '{}' - Upgraded from version {}", self.base.game_object().name, self.version));
+        let s = self.m();
+        if s.version == 0 {
+            if s.pixel_perfect_point_sampled {
+                s.filter_mode = uc::FilterMode::Point;
+            } else {
+                s.filter_mode = uc::FilterMode::Bilinear;
+            }
+            s.user_defined_texture_settings = true;
+        }
+        // PORT: textureRefs / textureParams null = empty Vecs; textureRefs = null -> empty.
+        if s.version < 3 && s.texture_refs.len() == s.texture_params.len() && !s.texture_refs.is_empty() {
+            for i in 0..s.texture_refs.len() {
+                s.texture_params[i].as_ref().expect("NullReferenceException: textureParams[i]").m().texture = s.texture_refs[i].clone();
+            }
+            s.texture_refs = Vec::new();
+        }
+        if s.version < 4 {
+            s.size_def.as_ref().expect("NullReferenceException: sizeDef").copy_from_legacy(s.use_tk2d_camera, s.target_ortho_size, s.target_height as f32);
+        }
+        s.version = 4;
     }
 
     // get
@@ -188,7 +211,7 @@ impl tk2dSpriteCollection {
     //     return textureRefs;
     // }
     pub fn do_not_use__texture_refs(self: &Gc<Self>) -> Vec<Option<Gc<Texture>>> {
-        todo_port!("tk2dSpriteCollection.DoNotUse__TextureRefs.get")
+        self.texture_refs.clone()
     }
 
     // set
@@ -196,12 +219,12 @@ impl tk2dSpriteCollection {
     //     textureRefs = value;
     // }
     pub fn set_do_not_use__texture_refs(self: &Gc<Self>, value: Vec<Option<Gc<Texture>>>) {
-        todo_port!("tk2dSpriteCollection.DoNotUse__TextureRefs.set")
+        self.m().texture_refs = value;
     }
 
     // => platforms.Count > 1
     pub fn has_platform_data(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dSpriteCollection.HasPlatformData.get")
+        self.platforms.len() > 1
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.
@@ -436,7 +459,8 @@ impl tk2dSpriteCollection_AttachPointTestSprite {
     //     return src.attachPointName == attachPointName && src.spriteCollection == spriteCollection && src.spriteId == spriteId;
     // }
     pub fn compare_to(self: &Gc<Self>, src: Option<Gc<tk2dSpriteCollection_AttachPointTestSprite>>) -> bool {
-        todo_port!("tk2dSpriteCollection_AttachPointTestSprite.CompareTo")
+        let src = src.expect("NullReferenceException: src");
+        src.attach_point_name == self.attach_point_name && src.sprite_collection == self.sprite_collection && src.sprite_id == self.sprite_id
     }
 
     // public void CopyFrom(AttachPointTestSprite src)
@@ -446,7 +470,11 @@ impl tk2dSpriteCollection_AttachPointTestSprite {
     //     spriteId = src.spriteId;
     // }
     pub fn copy_from(self: &Gc<Self>, src: Option<Gc<tk2dSpriteCollection_AttachPointTestSprite>>) {
-        todo_port!("tk2dSpriteCollection_AttachPointTestSprite.CopyFrom")
+        let src = src.expect("NullReferenceException: src");
+        let s = self.m();
+        s.attach_point_name = src.attach_point_name.clone();
+        s.sprite_collection = src.sprite_collection.clone();
+        s.sprite_id = src.sprite_id;
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

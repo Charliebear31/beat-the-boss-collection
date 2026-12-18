@@ -39,6 +39,16 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q9::c7 as c7;
+use crate::btb3::assembly_c_sharp::auto_sprite_control_base::AutoSpriteControlBase;
+use crate::btb3::assembly_c_sharp::auto_sprite_control_base::AutoSpriteControlBaseVirtual;
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_INPUT_EVENT;
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_POINTER_TYPE;
+use crate::btb3::assembly_c_sharp::ui_manager::UIManager;
+use crate::btb3::assembly_c_sharp::ui_panel_manager::UIPanelManager;
+use crate::engine::scene::CompSlot;
+use crate::btb3::assembly_c_sharp::sprite_text::SpriteText;
 
 // ==================================================================== UIListItemContainer
 /// C# MonoBehaviour `UIListItemContainer : ControlBase` (Assembly-CSharp\UIListItemContainer.cs:5).
@@ -240,14 +250,14 @@ impl UIListItemContainer {
     // {
     // }
     pub fn add_subject(self: &Gc<Self>, go: Option<Gc<GameObject>>) {
-        todo_port!("UIListItemContainer.AddSubject")
+        let _ = go;
     }
 
     // public void RemoveSubject(GameObject go)
     // {
     // }
     pub fn remove_subject(self: &Gc<Self>, go: Option<Gc<GameObject>>) {
-        todo_port!("UIListItemContainer.RemoveSubject")
+        let _ = go;
     }
 
     // public void MakeChild(GameObject go)
@@ -256,7 +266,8 @@ impl UIListItemContainer {
     //     AddChild(go);
     // }
     pub fn make_child(self: &Gc<Self>, go: Option<Gc<GameObject>>) {
-        todo_port!("UIListItemContainer.MakeChild")
+        c7::set_parent(&go.as_ref().unwrap().transform, Some(&self.base_class.base.transform()));
+        self.add_child(go);
     }
 
     // public SpriteRoot GetElement(string elementName)
@@ -275,7 +286,15 @@ impl UIListItemContainer {
     //     return null;
     // }
     pub fn get_element(self: &Gc<Self>, element_name: &str) -> Option<Gc<dyn SpriteRootVirtual>> {
-        todo_port!("UIListItemContainer.GetElement")
+        if !self.m_started {
+            <Self as ControlBaseVirtual>::start(self.clone());
+        }
+        for i in 0..self.ui_objs.len() {
+            if self.ui_objs[i].as_ref().unwrap().sprite_root().base.game_object().name == element_name {
+                return self.ui_objs[i].clone();
+            }
+        }
+        None
     }
 
     // public UITextBase GetTextElement(string elementName)
@@ -302,7 +321,7 @@ impl UIListItemContainer {
     //     return true;
     // }
     pub fn is_container(self: &Gc<Self>) -> bool {
-        todo_port!("UIListItemContainer.IsContainer")
+        true
     }
 
     // public void FindOuterEdges()
@@ -412,7 +431,7 @@ impl UIListItemContainer {
     //     list = c;
     // }
     pub fn set_list(self: &Gc<Self>, c: Option<Gc<UIScrollList>>) {
-        todo_port!("UIListItemContainer.SetList")
+        self.m().list = c;
     }
 
     // public virtual UIScrollList GetScrollList()
@@ -420,7 +439,7 @@ impl UIListItemContainer {
     //     return list;
     // }
     pub fn get_scroll_list(self: &Gc<Self>) -> Option<Gc<UIScrollList>> {
-        todo_port!("UIListItemContainer.GetScrollList")
+        self.list.clone()
     }
 
     // public void Delete()
@@ -462,17 +481,17 @@ impl UIListItemContainer {
 
     // => topLeftEdge
     pub fn top_left_edge(self: &Gc<Self>) -> Vec2 {
-        todo_port!("UIListItemContainer.TopLeftEdge.get")
+        self.top_left_edge
     }
 
     // => bottomRightEdge
     pub fn bottom_right_edge(self: &Gc<Self>) -> Vec2 {
-        todo_port!("UIListItemContainer.BottomRightEdge.get")
+        self.bottom_right_edge
     }
 
     // => false
     pub fn managed(self: &Gc<Self>) -> bool {
-        todo_port!("UIListItemContainer.Managed.get")
+        false
     }
 
     // get
@@ -480,7 +499,7 @@ impl UIListItemContainer {
     //     return clippingRect;
     // }
     pub fn clipping_rect(self: &Gc<Self>) -> Rect3D {
-        todo_port!("UIListItemContainer.ClippingRect.get")
+        self.clipping_rect
     }
 
     // set
@@ -509,7 +528,7 @@ impl UIListItemContainer {
     //     return clipped;
     // }
     pub fn clipped(self: &Gc<Self>) -> bool {
-        todo_port!("UIListItemContainer.Clipped.get")
+        self.clipped
     }
 
     // set
@@ -526,7 +545,14 @@ impl UIListItemContainer {
     //     clipped = value;
     // }
     pub fn set_clipped(self: &Gc<Self>, value: bool) {
-        todo_port!("UIListItemContainer.Clipped.set")
+        let s = self.m();
+        if value && !s.clipped {
+            s.clipped = true;
+            self.set_clipping_rect(s.clipping_rect);
+        } else if s.clipped {
+            self.unclip();
+        }
+        self.m().clipped = value;
     }
 
     // get
@@ -534,7 +560,7 @@ impl UIListItemContainer {
     //     return index;
     // }
     pub fn index(self: &Gc<Self>) -> i32 {
-        todo_port!("UIListItemContainer.Index.get")
+        self.index
     }
 
     // set
@@ -542,12 +568,12 @@ impl UIListItemContainer {
     //     index = value;
     // }
     pub fn set_index(self: &Gc<Self>, value: i32) {
-        todo_port!("UIListItemContainer.Index.set")
+        self.m().index = value;
     }
 
     // => spriteText
     pub fn text_obj(self: &Gc<Self>) -> Option<Gc<dyn UITextBaseVirtual>> {
-        todo_port!("UIListItemContainer.TextObj.get")
+        self.base_class.sprite_text.clone()
     }
 
     // get
@@ -555,7 +581,7 @@ impl UIListItemContainer {
     //     return m_selected;
     // }
     pub fn selected(self: &Gc<Self>) -> bool {
-        todo_port!("UIListItemContainer.selected.get")
+        self.m_selected
     }
 
     // set
@@ -563,7 +589,7 @@ impl UIListItemContainer {
     //     m_selected = value;
     // }
     pub fn set_selected(self: &Gc<Self>, value: bool) {
-        todo_port!("UIListItemContainer.selected.set")
+        self.m().m_selected = value;
     }
 
     // get
@@ -571,7 +597,7 @@ impl UIListItemContainer {
     //     return renderCamera;
     // }
     pub fn render_camera(self: &Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("UIListItemContainer.RenderCamera.get")
+        self.render_camera.clone()
     }
 
     // set
@@ -619,7 +645,8 @@ impl ControlBaseVirtual for UIListItemContainer {
     //     return base.Container;
     // }
     fn container(self: Gc<Self>) -> Option<Gc<dyn IUIContainer>> {
-        todo_port!("UIListItemContainer.Container.get")
+        // base.Container (ControlBase.Container get)
+        self.base_class.container.clone()
     }
 
     // set
@@ -657,14 +684,15 @@ impl ControlBaseVirtual for UIListItemContainer {
     //     return null;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UIListItemContainer.Transitions.get")
+        // PORT: C# returns null; the skeleton's return type is a Vec, so an empty one.
+        Vec::new()
     }
 
     // set
     // {
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UIListItemContainer.Transitions.set")
+        let _ = value;
     }
 
     // => null
@@ -795,7 +823,83 @@ impl ControlBaseVirtual for UIListItemContainer {
     //     base.OnInput(ptr);
     // }
     fn on_input(self: Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("UIListItemContainer.OnInput")
+        let mut ptr = ptr;
+        let s = self.m();
+        if s.base_class.deleted {
+            return;
+        }
+        // `list != null` is Unity's null check (unset or destroyed), read fresh at each use as in C#.
+        let live_list = || self.list.clone().filter(|l| !l.base.is_destroyed());
+        if !s.base_class.m_control_is_enabled {
+            match ptr.evt {
+                POINTER_INFO_INPUT_EVENT::NO_CHANGE => {
+                    if live_list().is_some() && ptr.active {
+                        live_list().unwrap().list_dragged(ptr.clone());
+                    }
+                }
+                POINTER_INFO_INPUT_EVENT::DRAG => {
+                    if live_list().is_some() && !ptr.is_tap {
+                        live_list().unwrap().list_dragged(ptr.clone());
+                    }
+                }
+                POINTER_INFO_INPUT_EVENT::RELEASE | POINTER_INFO_INPUT_EVENT::TAP | POINTER_INFO_INPUT_EVENT::RELEASE_OFF => {
+                    if let Some(list) = live_list() {
+                        list.pointer_released();
+                    }
+                }
+                _ => {}
+            }
+            if live_list().is_some() && ptr.input_delta.z != 0.0 && ptr.type_ != POINTER_INFO_POINTER_TYPE::RAY {
+                live_list().unwrap().scroll_wheel(ptr.input_delta.z);
+            }
+            if let Some(container) = <Self as ControlBaseVirtual>::container(self.clone()) {
+                ptr.caller_is_control = true;
+                container.on_input(ptr);
+            }
+            return;
+        }
+        if live_list().is_some() && (ptr.orig_pos - ptr.device_pos).length_squared() > live_list().unwrap().drag_threshold * live_list().unwrap().drag_threshold {
+            ptr.is_tap = false;
+            if ptr.evt == POINTER_INFO_INPUT_EVENT::TAP {
+                ptr.evt = POINTER_INFO_INPUT_EVENT::RELEASE;
+            }
+        } else {
+            ptr.is_tap = true;
+        }
+        if let Some(d) = s.base_class.input_delegate.clone() {
+            d(&mut ptr);
+        }
+        match ptr.evt {
+            POINTER_INFO_INPUT_EVENT::NO_CHANGE => {
+                if live_list().is_some() && ptr.active {
+                    live_list().unwrap().list_dragged(ptr.clone());
+                }
+            }
+            POINTER_INFO_INPUT_EVENT::DRAG => {
+                if live_list().is_some() && !ptr.is_tap {
+                    live_list().unwrap().list_dragged(ptr.clone());
+                }
+            }
+            POINTER_INFO_INPUT_EVENT::TAP => {
+                if let Some(list) = live_list() {
+                    if ptr.caller_is_control {
+                        list.did_click(ptr.target_obj.clone());
+                    }
+                    list.pointer_released();
+                }
+            }
+            POINTER_INFO_INPUT_EVENT::RELEASE | POINTER_INFO_INPUT_EVENT::RELEASE_OFF => {
+                if let Some(list) = live_list() {
+                    list.pointer_released();
+                }
+            }
+            _ => {}
+        }
+        if live_list().is_some() && ptr.input_delta.z != 0.0 && ptr.type_ != POINTER_INFO_POINTER_TYPE::RAY {
+            live_list().unwrap().scroll_wheel(ptr.input_delta.z);
+        }
+        // base.OnInput(ptr): ControlBase.OnInput(POINTER_INFO) is `OnInput(ref ptr)` (virtual, not overridden here).
+        self.on_input_1(&mut ptr);
     }
 
     // public override EZTransitionList GetTransitions(int index)
@@ -803,7 +907,8 @@ impl ControlBaseVirtual for UIListItemContainer {
     //     return null;
     // }
     fn get_transitions(self: Gc<Self>, index: i32) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UIListItemContainer.GetTransitions")
+        let _ = index;
+        None
     }
 
     // public override void UpdateCollider()

@@ -7,6 +7,16 @@ use crate::btb3::assembly_c_sharp::rank_info::RankInfo;
 use crate::btb3::assembly_c_sharp::stage_id::StageID;
 use crate::btb3::assembly_c_sharp::weapon_id::WeaponID;
 use crate::engine::Gc;
+use crate::btb3::compat_q23::{gm, log_warning, enum_name};
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::compat_q17 as cq;
+use crate::btb3::compat_q23 as cp;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::gh_plugin::GHPlugin;
+use crate::btb3::assembly_c_sharp::iap_controller::IAPController;
+use crate::btb3::assembly_c_sharp::objective_model::ObjectiveModel;
+use crate::btb3::assembly_c_sharp::play_scene::PlayScene;
+use crate::btb3::assembly_c_sharp_mini_json::json::Json;
 
 // ==================================================================== PlayerInfo
 /// C# class `PlayerInfo` (Assembly-CSharp\PlayerInfo.cs:6).
@@ -229,7 +239,84 @@ impl PlayerInfo {
     //     PlayScene.instance.SelectWeapon(lastSelectedWeapon);
     // }
     pub fn new(i_json_string: &str) -> Gc<Self> {
-        let this = Gc::new(Self::default()); todo_port!(void "PlayerInfo..ctor"); this
+        let this = Gc::new(Self::default());
+        {
+            let s = this.m();
+            s.goods_offset = crate::engine::random::range_i32(12341, 113410);
+            s.bk_xp = 0.0;
+        }
+        this.set_level(1);
+        this.set_coins(0.0);
+        this.set_diamonds(0.0);
+        this.set_revives(0);
+        this.m().bk_last_selected_stage = StageID::Office;
+        this.m().bk_device_time_offset = uc::TimeSpan::from_seconds(0.0);
+        let device_id = this.set_device_id();
+        this.m().bk_device_id = device_id;
+        this.m().bk_hacker_type = Some(String::new());
+        this.m().bk_first_iap_bonus_shown = false;
+        this.m().bk_iap_sales_end_time = uc::DateTime::min_value();
+        this.m().bk_iap_sales_count = 0;
+        this.m().bk_iap_sales_pop_up_shown_index = 0;
+        this.m().bk_free_video_time = 0;
+        if !i_json_string.is_empty() {
+            if let Some(mut dictionary) = cp::as_dictionary(&Json::deserialize(i_json_string)) {
+                let d = &mut dictionary;
+                let s = this.m();
+                if d.contains_key(&"gameHiveToken".to_string()) {
+                    s.bk_game_hive_token = Some(GHTool::get_string_from_dict_1("gameHiveToken", d));
+                }
+                s.bk_last_sync_time = GHTool::get_date_time_from_dict("lastSyncTime", d);
+                s.bk_in_game_free_reward_ignore_count = GHTool::get_int_from_dict("inGameFreeRewardIgnoreCount", d);
+                s.bk_hacker_type = Some(GHTool::get_string_from_dict_1("hackerType", d));
+                s.bk_device_time_offset = cq::ts_parse(&GHTool::get_string_from_dict_1("deviceTimeOffset", d));
+                s.bk_initial_time_offset = GHTool::get_int_from_dict("initialTimeOffset", d);
+                s.bk_xp = GHTool::get_float_from_dict("xp", d);
+                this.set_level(GHTool::get_int_from_dict("level", d));
+                this.set_coins(GHTool::get_float_from_dict("coins", d));
+                this.set_diamonds(GHTool::get_float_from_dict("diamonds", d));
+                this.set_revives(GHTool::get_int_from_dict("revives", d));
+                s.rate_promt_count_left = GHTool::get_int_from_dict("ratePromtCountLeft", d);
+                s.bk_total_kill_count = GHTool::get_int_from_dict("totalKillCount", d);
+                s.is_low_healing_rate = GHTool::get_bool_from_dict("isLowHealingRate", d);
+                s.bk_last_selected_stage = StageID::from_i32(GHTool::get_int_from_dict("lastSelectedStage", d));
+                s.bk_last_selected_weapon = WeaponID::from_i32(GHTool::get_int_from_dict("lastSelectedWeapon", d));
+                s.bk_last_selected_boss_index = GHTool::get_int_from_dict("lastSelectedBossIndex", d);
+                s.bk_total_game_time = cq::ts_parse(&GHTool::get_string_from_dict_1("totalGameTime", d));
+                s.bk_installed_version = GHTool::get_string_from_dict_1("installedVersion", d);
+                s.bk_installed_date_time = GHTool::get_date_time_from_dict("installedDateTime", d);
+                s.bk_stages_unlocked = GHTool::get_int_from_dict("stagesUnlocked", d);
+                s.bk_total_weapons_bought = GHTool::get_int_from_dict("totalWeaponsBought", d);
+                s.bk_total_weapons_upgraded = GHTool::get_int_from_dict("totalWeaponsUpgraded", d);
+                s.bk_total_weapon_part_collected = GHTool::get_int_from_dict("totalWeaponPartCollected", d);
+                s.bk_total_assemble_weapon_count = GHTool::get_int_from_dict("totalAssembleWeaponCount", d);
+                s.bk_coin_weapons_bought = GHTool::get_int_from_dict("coinWeaponsBought", d);
+                s.bk_unique_weapons_bought = GHTool::get_int_from_dict("uniqueWeaponsBought", d);
+                s.bk_coin_weapons_upgraded = GHTool::get_int_from_dict("coinWeaponsUpgraded", d);
+                s.bk_unique_weapons_upgraded = GHTool::get_int_from_dict("uniqueWeaponsUpgraded", d);
+                s.bk_weapons_sped_up = GHTool::get_int_from_dict("weaponsSpedUp", d);
+                s.bk_video_count = GHTool::get_int_from_dict("videoCount", d);
+                s.bk_free_video_time = GHTool::get_long_from_dict("freeVideoTime", d);
+                s.bk_coins_spent_coin_weapon_upgrade = GHTool::get_float_from_dict("coinsSpentCoinWeaponUpgrade", d);
+                s.bk_coins_spent_unique_weapon_upgrade = GHTool::get_float_from_dict("coinsSpentUniqueWeaponUpgrade", d);
+                s.bk_scratch_card_done_count = GHTool::get_int_from_dict("scratchCardDoneCount", d);
+                s.bk_scratch_card_high_chance_count = GHTool::get_int_from_dict("scratchCardHighChanceCount", d);
+                s.bk_total_iap_bought = GHTool::get_int_from_dict("totalIAPBought", d);
+                s.bk_total_iap_spending_in_usd = GHTool::get_float_from_dict("totalIAPSpendingInUSD", d);
+                s.bk_backup_iap_product_identifier = GHTool::get_string_from_dict_1("backupIAPProductIdentifier", d);
+                s.bk_backup_iap_base64_encoded_transaction_receipt = GHTool::get_string_from_dict_1("backupIAPBase64EncodedTransactionReceipt", d);
+                s.bk_first_iap_bonus_shown = GHTool::get_bool_from_dict("firstIAPBonusShown", d);
+                s.bk_iap_sales_end_time = GHTool::get_date_time_from_dict("iapSalesEndTime", d);
+                s.bk_iap_sales_count = GHTool::get_int_from_dict("iapSalesCount", d);
+                s.bk_iap_sales_pop_up_shown_index = GHTool::get_int_from_dict("iapSalesPopUpShownIndex", d);
+                s.bk_has_edited_weapon = GHTool::get_bool_from_dict("hasEditedWeapon", d);
+            }
+        } else {
+            this.m().bk_initial_time_offset = (uc::DateTime::now() - uc::DateTime::utc_now()).total_hours() as i32;
+        }
+        this.recalculate_multiplier();
+        PlayScene::instance().expect("NullReferenceException").select_weapon(this.bk_last_selected_weapon);
+        this
     }
 
     // public string GetJSONString()
@@ -287,7 +374,60 @@ impl PlayerInfo {
     //     return Json.Serialize(dictionary);
     // }
     pub fn get_json_string(self: &Gc<Self>) -> String {
-        todo_port!("PlayerInfo.GetJSONString")
+        fn bx<T: 'static>(v: T) -> uc::Object { Some(std::rc::Rc::new(v)) }
+        fn bs(v: &Option<String>) -> uc::Object { v.clone().map(|s| std::rc::Rc::new(s) as std::rc::Rc<dyn std::any::Any>) }
+        let mut d = uc::Dictionary::<String, uc::Object>::default();
+        let ps = PlayScene::instance().expect("NullReferenceException");
+        let g = gm();
+        d.set("gameHiveToken".into(), bs(&self.bk_game_hive_token));
+        d.set("lastSyncTime".into(), bx(self.bk_last_sync_time));
+        d.set("inGameFreeRewardIgnoreCount".into(), bx(self.bk_in_game_free_reward_ignore_count));
+        d.set("hackerType".into(), bs(&self.bk_hacker_type));
+        d.set("deviceTimeOffset".into(), bx(self.bk_device_time_offset));
+        d.set("initialTimeOffset".into(), bx(self.bk_initial_time_offset));
+        d.set("xp".into(), bx(self.bk_xp));
+        d.set("level".into(), bx(self.get_level()));
+        d.set("coins".into(), bx(self.get_coins()));
+        d.set("diamonds".into(), bx(self.get_diamonds()));
+        d.set("revives".into(), bx(self.get_revives()));
+        d.set("ratePromtCountLeft".into(), bx(self.rate_promt_count_left));
+        d.set("totalKillCount".into(), bx(self.bk_total_kill_count));
+        d.set("isLowHealingRate".into(), bx(self.is_low_healing_rate));
+        d.set("lastSelectedStage".into(), bx(ps.get_current_stage_id() as i32));
+        d.set("lastSelectedWeapon".into(), bx(ps.get_current_weapon_id() as i32));
+        if let Some(b) = g.boss_model().expect("NullReferenceException").current_selected_boss.clone() {
+            d.set("lastSelectedBossIndex".into(), bx(b.boss_index()));
+        }
+        d.set("totalGameTime".into(), bx(g.update_and_get_total_game_time()));
+        d.set("deviceID".into(), bx(self.bk_device_id.clone()));
+        d.set("installedVersion".into(), bx(self.bk_installed_version.clone()));
+        d.set("installedDateTime".into(), bx(self.bk_installed_date_time));
+        d.set("stagesUnlocked".into(), bx(self.bk_stages_unlocked));
+        d.set("totalWeaponsBought".into(), bx(self.bk_total_weapons_bought));
+        d.set("totalWeaponsUpgraded".into(), bx(self.bk_total_weapons_upgraded));
+        d.set("totalWeaponPartCollected".into(), bx(self.bk_total_weapon_part_collected));
+        d.set("totalAssembleWeaponCount".into(), bx(self.bk_total_assemble_weapon_count));
+        d.set("coinWeaponsBought".into(), bx(self.bk_coin_weapons_bought));
+        d.set("uniqueWeaponsBought".into(), bx(self.bk_unique_weapons_bought));
+        d.set("coinWeaponsUpgraded".into(), bx(self.bk_coin_weapons_upgraded));
+        d.set("uniqueWeaponsUpgraded".into(), bx(self.bk_unique_weapons_upgraded));
+        d.set("weaponsSpedUp".into(), bx(self.bk_weapons_sped_up));
+        d.set("videoCount".into(), bx(self.bk_video_count));
+        d.set("freeVideoTime".into(), bx(self.bk_free_video_time));
+        d.set("coinsSpentCoinWeaponUpgrade".into(), bx(self.bk_coins_spent_coin_weapon_upgrade));
+        d.set("coinsSpentUniqueWeaponUpgrade".into(), bx(self.bk_coins_spent_unique_weapon_upgrade));
+        d.set("scratchCardDoneCount".into(), bx(self.bk_scratch_card_done_count));
+        d.set("scratchCardHighChanceCount".into(), bx(self.bk_scratch_card_high_chance_count));
+        d.set("totalIAPBought".into(), bx(self.bk_total_iap_bought));
+        d.set("totalIAPSpendingInUSD".into(), bx(self.bk_total_iap_spending_in_usd));
+        d.set("backupIAPProductIdentifier".into(), bx(self.bk_backup_iap_product_identifier.clone()));
+        d.set("backupIAPBase64EncodedTransactionReceipt".into(), bx(self.bk_backup_iap_base64_encoded_transaction_receipt.clone()));
+        d.set("firstIAPBonusShown".into(), bx(self.bk_first_iap_bonus_shown));
+        d.set("iapSalesEndTime".into(), bx(self.bk_iap_sales_end_time));
+        d.set("iapSalesCount".into(), bx(self.bk_iap_sales_count));
+        d.set("iapSalesPopUpShownIndex".into(), bx(self.bk_iap_sales_pop_up_shown_index));
+        d.set("hasEditedWeapon".into(), bx(self.bk_has_edited_weapon));
+        Json::serialize(cp::box_dictionary(Some(d)))
     }
 
     // public bool IsACheapPlayer()
@@ -304,7 +444,14 @@ impl PlayerInfo {
     //     return result;
     // }
     pub fn is_a_cheap_player(self: &Gc<Self>) -> bool {
-        todo_port!("PlayerInfo.IsACheapPlayer")
+        let mut result = false;
+        if self.bk_total_iap_bought <= 0 && self.get_level() < 10 {
+            result = true;
+        }
+        if self.is_hacker() {
+            result = true;
+        }
+        result
     }
 
     // public bool IsAVeryCheapPlayer()
@@ -321,7 +468,14 @@ impl PlayerInfo {
     //     return result;
     // }
     pub fn is_a_very_cheap_player(self: &Gc<Self>) -> bool {
-        todo_port!("PlayerInfo.IsAVeryCheapPlayer")
+        let mut result = false;
+        if self.bk_total_iap_bought <= 0 && self.get_level() > 10 {
+            result = true;
+        }
+        if self.is_hacker() {
+            result = true;
+        }
+        result
     }
 
     // public float GetCoins()
@@ -329,7 +483,9 @@ impl PlayerInfo {
     //     return 999999900f;
     // }
     pub fn get_coins(self: &Gc<Self>) -> f32 {
-        todo_port!("PlayerInfo.GetCoins")
+        // PORT: un-modded. The APK's build was patched to `return 999999900f` (unlimited coins); this is the
+        // game's own store, the inverse of SetCoins (coins = iAmount - GOODS_OFFSET).
+        self.coins + self.goods_offset as f32
     }
 
     // public void SetCoins(float iAmount)
@@ -337,7 +493,7 @@ impl PlayerInfo {
     //     coins = iAmount - (float)GOODS_OFFSET;
     // }
     pub fn set_coins(self: &Gc<Self>, i_amount: f32) {
-        todo_port!("PlayerInfo.SetCoins")
+        self.m().coins = i_amount - self.goods_offset as f32;
     }
 
     // public float GetDiamonds()
@@ -345,7 +501,8 @@ impl PlayerInfo {
     //     return 999999900f;
     // }
     pub fn get_diamonds(self: &Gc<Self>) -> f32 {
-        todo_port!("PlayerInfo.GetDiamonds")
+        // PORT: un-modded (the APK returned 999999900f = unlimited diamonds); inverse of SetDiamonds.
+        self.diamonds + self.goods_offset as f32
     }
 
     // public void SetDiamonds(float iAmount)
@@ -353,7 +510,7 @@ impl PlayerInfo {
     //     diamonds = iAmount - (float)GOODS_OFFSET;
     // }
     pub fn set_diamonds(self: &Gc<Self>, i_amount: f32) {
-        todo_port!("PlayerInfo.SetDiamonds")
+        self.m().diamonds = i_amount - self.goods_offset as f32;
     }
 
     // public int GetRevives()
@@ -361,7 +518,7 @@ impl PlayerInfo {
     //     return revives + GOODS_OFFSET;
     // }
     pub fn get_revives(self: &Gc<Self>) -> i32 {
-        todo_port!("PlayerInfo.GetRevives")
+        self.revives.wrapping_add(self.goods_offset)
     }
 
     // public void SetRevives(int iAmount)
@@ -369,7 +526,7 @@ impl PlayerInfo {
     //     revives = iAmount - GOODS_OFFSET;
     // }
     pub fn set_revives(self: &Gc<Self>, i_amount: i32) {
-        todo_port!("PlayerInfo.SetRevives")
+        self.m().revives = i_amount.wrapping_sub(self.goods_offset);
     }
 
     // public int GetLevel()
@@ -377,7 +534,7 @@ impl PlayerInfo {
     //     return level + GOODS_OFFSET;
     // }
     pub fn get_level(self: &Gc<Self>) -> i32 {
-        todo_port!("PlayerInfo.GetLevel")
+        self.level.wrapping_add(self.goods_offset)
     }
 
     // public void SetLevel(int iAmount)
@@ -385,7 +542,7 @@ impl PlayerInfo {
     //     level = iAmount - GOODS_OFFSET;
     // }
     pub fn set_level(self: &Gc<Self>, i_amount: i32) {
-        todo_port!("PlayerInfo.SetLevel")
+        self.m().level = i_amount.wrapping_sub(self.goods_offset);
     }
 
     // public bool IsHacker()
@@ -397,7 +554,7 @@ impl PlayerInfo {
     //     return false;
     // }
     pub fn is_hacker(self: &Gc<Self>) -> bool {
-        todo_port!("PlayerInfo.IsHacker")
+        matches!(&self.bk_hacker_type, Some(h) if cq::len(h) > 1)
     }
 
     // public void setIsHacker(string iHackerType)
@@ -405,7 +562,7 @@ impl PlayerInfo {
     //     hackerType = iHackerType;
     // }
     pub fn set_is_hacker(self: &Gc<Self>, i_hacker_type: &str) {
-        todo_port!("PlayerInfo.setIsHacker")
+        self.m().bk_hacker_type = Some(i_hacker_type.to_string());
     }
 
     // public void AddCoins(float iCoins)
@@ -413,7 +570,7 @@ impl PlayerInfo {
     //     coins += iCoins;
     // }
     pub fn add_coins(self: &Gc<Self>, i_coins: f32) {
-        todo_port!("PlayerInfo.AddCoins")
+        self.m().coins += i_coins;
     }
 
     // public void AddDiamonds(float iDiamonds, bool iIsSpending)
@@ -424,7 +581,8 @@ impl PlayerInfo {
     //     }
     // }
     pub fn add_diamonds(self: &Gc<Self>, i_diamonds: f32, i_is_spending: bool) {
-        todo_port!("PlayerInfo.AddDiamonds")
+        let _ = i_is_spending;
+        self.m().diamonds += i_diamonds;
     }
 
     // public void IncrementTotalKillCount()
@@ -432,7 +590,7 @@ impl PlayerInfo {
     //     totalKillCount++;
     // }
     pub fn increment_total_kill_count(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.IncrementTotalKillCount")
+        self.m().bk_total_kill_count += 1;
     }
 
     // public void LevelUp()
@@ -441,7 +599,8 @@ impl PlayerInfo {
     //     AddXP(totalXPForLevel);
     // }
     pub fn level_up(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.LevelUp")
+        let total_xp_for_level = self.get_total_xp_for_level(self.get_level());
+        self.add_xp(total_xp_for_level);
     }
 
     // public void AddXP(float iAmount)
@@ -488,7 +647,36 @@ impl PlayerInfo {
     //     }
     // }
     pub fn add_xp(self: &Gc<Self>, i_amount: f32) {
-        todo_port!("PlayerInfo.AddXP")
+        let mut total_xp_for_level = self.get_total_xp_for_level(self.get_level());
+        if self.get_level() >= gm().server_vars().expect("NullReferenceException").max_player_level {
+            self.m().bk_xp = total_xp_for_level;
+            if let Some(d) = PlayerInfo::update_xp_delegate() {
+                d(total_xp_for_level, self.get_full_rank_title(), false, false);
+            }
+            return;
+        }
+        let mut num = self.bk_xp + i_amount;
+        let mut i_has_leveled_up = false;
+        let mut i_has_new_rank = false;
+        let rank_title = self.get_rank_title();
+        if num >= total_xp_for_level {
+            num -= total_xp_for_level;
+            self.set_level(self.get_level() + 1);
+            i_has_leveled_up = true;
+            ObjectiveModel::instance().expect("NullReferenceException").check_level_objectives(self.get_level());
+            total_xp_for_level = self.get_total_xp_for_level(self.get_level());
+            let _ = total_xp_for_level;
+            self.m().is_low_healing_rate = self.get_level() <= 7;
+            let rank_title2 = self.get_rank_title_1(self.get_level());
+            if !rank_title2.is_empty() && rank_title2 != self.get_rank_title_1(self.get_level() - 1) {
+                i_has_new_rank = true;
+            }
+        }
+        self.m().bk_xp = num;
+        // C#: `rankTitle != null` (GetRankTitle never returns null here).
+        if let Some(d) = PlayerInfo::update_xp_delegate() {
+            d(self.bk_xp, rank_title, i_has_leveled_up, i_has_new_rank);
+        }
     }
 
     // private float GetTotalXPForLevel(int iLevel)
@@ -496,7 +684,7 @@ impl PlayerInfo {
     //     return allRankInfo[iLevel].xpToLevelUp;
     // }
     pub fn get_total_xp_for_level(self: &Gc<Self>, i_level: i32) -> f32 {
-        todo_port!("PlayerInfo.GetTotalXPForLevel")
+        self.get_rank_info(i_level).expect("NullReferenceException: allRankInfo[iLevel]").xp_to_level_up()
     }
 
     // public void IncrementTotalWeaponPartCollected()
@@ -504,7 +692,7 @@ impl PlayerInfo {
     //     totalWeaponPartCollected++;
     // }
     pub fn increment_total_weapon_part_collected(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.IncrementTotalWeaponPartCollected")
+        self.m().bk_total_weapon_part_collected += 1;
     }
 
     // public void IncrementTotalAssembleWeaponCount()
@@ -512,7 +700,7 @@ impl PlayerInfo {
     //     totalAssembleWeaponCount++;
     // }
     pub fn increment_total_assemble_weapon_count(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.IncrementTotalAssembleWeaponCount")
+        self.m().bk_total_assemble_weapon_count += 1;
     }
 
     // public void IncrementScratchCardDoneCount()
@@ -520,7 +708,7 @@ impl PlayerInfo {
     //     scratchCardDoneCount++;
     // }
     pub fn increment_scratch_card_done_count(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.IncrementScratchCardDoneCount")
+        self.m().bk_scratch_card_done_count += 1;
     }
 
     // public void IncrementScratchCardHighChanceCount()
@@ -528,7 +716,7 @@ impl PlayerInfo {
     //     scratchCardHighChanceCount++;
     // }
     pub fn increment_scratch_card_high_chance_count(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.IncrementScratchCardHighChanceCount")
+        self.m().bk_scratch_card_high_chance_count += 1;
     }
 
     // public void RechargeScratchCardHighChanceCountByIAP()
@@ -542,7 +730,13 @@ impl PlayerInfo {
     //     Debug.Log("scratchCardHighChanceCount:" + scratchCardHighChanceCount);
     // }
     pub fn recharge_scratch_card_high_chance_count_by_iap(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.RechargeScratchCardHighChanceCountByIAP")
+        let sv = gm().server_vars().expect("NullReferenceException");
+        let num = sv.high_chance_scratch_max_count - sv.high_chance_scratch_recharge_count;
+        crate::info!("{}", "teampCount:".to_string() + &num.to_string());
+        if self.bk_scratch_card_high_chance_count > num {
+            self.m().bk_scratch_card_high_chance_count = num;
+        }
+        crate::info!("{}", "scratchCardHighChanceCount:".to_string() + &self.bk_scratch_card_high_chance_count.to_string());
     }
 
     // public void IncrementRevives(int iCount)
@@ -550,7 +744,7 @@ impl PlayerInfo {
     //     revives += iCount;
     // }
     pub fn increment_revives(self: &Gc<Self>, i_count: i32) {
-        todo_port!("PlayerInfo.IncrementRevives")
+        self.m().revives += i_count;
     }
 
     // public void DecrementRevives()
@@ -558,7 +752,8 @@ impl PlayerInfo {
     //     revives++;
     // }
     pub fn decrement_revives(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.DecrementRevives")
+        // PORT: un-modded. The APK was patched to revives++ (using a heart gave one back); Decrement is revives--.
+        self.m().revives -= 1;
     }
 
     // public void UpdateDeviceTimeOffset(TimeSpan iTimeOffset)
@@ -566,7 +761,7 @@ impl PlayerInfo {
     //     deviceTimeOffset = iTimeOffset;
     // }
     pub fn update_device_time_offset(self: &Gc<Self>, i_time_offset: uc::TimeSpan) {
-        todo_port!("PlayerInfo.UpdateDeviceTimeOffset")
+        self.m().bk_device_time_offset = i_time_offset;
     }
 
     // private string SetDeviceID()
@@ -580,7 +775,12 @@ impl PlayerInfo {
     //     return text;
     // }
     pub fn set_device_id(self: &Gc<Self>) -> String {
-        todo_port!("PlayerInfo.SetDeviceID")
+        let mut text = GHPlugin::get_advertising_id();
+        if !text.is_empty() {
+            text = text.to_lowercase();
+            text = text.replace('-', "");
+        }
+        text
     }
 
     // public void IncrementIAPBought(IAPItem iIAPItem)
@@ -589,7 +789,8 @@ impl PlayerInfo {
     //     totalIAPSpendingInUSD += IAPController.GetDefaultIAPPriceInUSD(iIAPItem);
     // }
     pub fn increment_iap_bought(self: &Gc<Self>, i_iap_item: IAPItem) {
-        todo_port!("PlayerInfo.IncrementIAPBought")
+        self.m().bk_total_iap_bought += 1;
+        self.m().bk_total_iap_spending_in_usd += IAPController::get_default_iap_price_in_usd(i_iap_item);
     }
 
     // public void IncrementTotalGameTime(TimeSpan iTimeSpan)
@@ -597,7 +798,7 @@ impl PlayerInfo {
     //     totalGameTime += iTimeSpan;
     // }
     pub fn increment_total_game_time(self: &Gc<Self>, i_time_span: uc::TimeSpan) {
-        todo_port!("PlayerInfo.IncrementTotalGameTime")
+        self.m().bk_total_game_time.ticks += i_time_span.ticks;
     }
 
     // public void IncrementStageUnlockCount()
@@ -605,7 +806,8 @@ impl PlayerInfo {
     //     GameModel.instance.playerModel.playerInfo.stagesUnlocked++;
     // }
     pub fn increment_stage_unlock_count(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.IncrementStageUnlockCount")
+        let pi = gm().player_model().expect("NullReferenceException").player_info().expect("NullReferenceException");
+        pi.m().bk_stages_unlocked += 1;
     }
 
     // public void IncrementWeaponUnlock(WeaponID iWeaponID)
@@ -622,7 +824,14 @@ impl PlayerInfo {
     //     }
     // }
     pub fn increment_weapon_unlock(self: &Gc<Self>, i_weapon_id: WeaponID) {
-        todo_port!("PlayerInfo.IncrementWeaponUnlock")
+        let s = self.m();
+        let requires_parts = gm().get_weapon_info(i_weapon_id).expect("NullReferenceException: GetWeaponInfo").requires_parts();
+        s.bk_total_weapons_bought += 1;
+        if requires_parts {
+            s.bk_unique_weapons_bought += 1;
+        } else {
+            s.bk_coin_weapons_bought += 1;
+        }
     }
 
     // public void IncrementWeaponUpgrade(WeaponID iWeaponID, float iCost)
@@ -642,7 +851,17 @@ impl PlayerInfo {
     //     RecalculateMultiplier();
     // }
     pub fn increment_weapon_upgrade(self: &Gc<Self>, i_weapon_id: WeaponID, i_cost: f32) {
-        todo_port!("PlayerInfo.IncrementWeaponUpgrade")
+        let requires_parts = gm().get_weapon_info(i_weapon_id).expect("NullReferenceException: GetWeaponInfo").requires_parts();
+        let s = self.m();
+        s.bk_total_weapons_upgraded += 1;
+        if requires_parts {
+            s.bk_unique_weapons_upgraded += 1;
+            s.bk_coins_spent_unique_weapon_upgrade += i_cost;
+        } else {
+            s.bk_coin_weapons_upgraded += 1;
+            s.bk_coins_spent_coin_weapon_upgrade += i_cost;
+        }
+        self.recalculate_multiplier();
     }
 
     // public void IncrementWeaponsSpedUp()
@@ -650,7 +869,7 @@ impl PlayerInfo {
     //     weaponsSpedUp++;
     // }
     pub fn increment_weapons_sped_up(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.IncrementWeaponsSpedUp")
+        self.m().bk_weapons_sped_up += 1;
     }
 
     // public void SetInstalledDateTime(DateTime iNewInstalledDateTime)
@@ -658,7 +877,7 @@ impl PlayerInfo {
     //     installedDateTime = iNewInstalledDateTime;
     // }
     pub fn set_installed_date_time(self: &Gc<Self>, i_new_installed_date_time: uc::DateTime) {
-        todo_port!("PlayerInfo.SetInstalledDateTime")
+        self.m().bk_installed_date_time = i_new_installed_date_time;
     }
 
     // public float GetCurrentXPTotal()
@@ -666,7 +885,7 @@ impl PlayerInfo {
     //     return allRankInfo[GetLevel()].xpToLevelUp;
     // }
     pub fn get_current_xp_total(self: &Gc<Self>) -> f32 {
-        todo_port!("PlayerInfo.GetCurrentXPTotal")
+        self.get_rank_info(self.get_level()).expect("NullReferenceException: allRankInfo[level]").xp_to_level_up()
     }
 
     // public string GetRankTitle()
@@ -674,7 +893,7 @@ impl PlayerInfo {
     //     return allRankInfo[GetLevel()].GetRankTitle();
     // }
     pub fn get_rank_title(self: &Gc<Self>) -> String {
-        todo_port!("PlayerInfo.GetRankTitle")
+        self.get_rank_title_1(self.get_level())
     }
 
     // public string GetRankTitle(int iLevel)
@@ -682,7 +901,7 @@ impl PlayerInfo {
     //     return allRankInfo[iLevel].GetRankTitle();
     // }
     pub fn get_rank_title_1(self: &Gc<Self>, i_level: i32) -> String {
-        todo_port!("PlayerInfo.GetRankTitle")
+        self.get_rank_info(i_level).expect("NullReferenceException: allRankInfo[iLevel]").get_rank_title()
     }
 
     // public string GetFullRankTitle()
@@ -690,7 +909,7 @@ impl PlayerInfo {
     //     return allRankInfo[GetLevel()].GetFullRankTitle();
     // }
     pub fn get_full_rank_title(self: &Gc<Self>) -> String {
-        todo_port!("PlayerInfo.GetFullRankTitle")
+        self.get_full_rank_title_1(self.get_level())
     }
 
     // public string GetFullRankTitle(int iLevel)
@@ -698,7 +917,7 @@ impl PlayerInfo {
     //     return allRankInfo[iLevel].GetFullRankTitle();
     // }
     pub fn get_full_rank_title_1(self: &Gc<Self>, i_level: i32) -> String {
-        todo_port!("PlayerInfo.GetFullRankTitle")
+        self.get_rank_info(i_level).expect("NullReferenceException: allRankInfo[iLevel]").get_full_rank_title()
     }
 
     // public void SetAllRankInfoByGameModel(Dictionary<int, RankInfo> iAllRankInfo)
@@ -706,7 +925,9 @@ impl PlayerInfo {
     //     allRankInfo = iAllRankInfo;
     // }
     pub fn set_all_rank_info_by_game_model(self: &Gc<Self>, i_all_rank_info: &mut uc::Dictionary<i32, Option<Gc<RankInfo>>>) {
-        todo_port!("PlayerInfo.SetAllRankInfoByGameModel")
+        // PORT: C# shares the GameModel's dictionary by reference; uc::Dictionary is copied (GameModel fills it
+        // before handing it over and never changes it afterwards).
+        self.m().all_rank_info = i_all_rank_info.clone();
     }
 
     // public RankInfo GetRankInfo(int iLevel)
@@ -714,7 +935,7 @@ impl PlayerInfo {
     //     return allRankInfo[iLevel];
     // }
     pub fn get_rank_info(self: &Gc<Self>, i_level: i32) -> Option<Gc<RankInfo>> {
-        todo_port!("PlayerInfo.GetRankInfo")
+        self.all_rank_info[&i_level].clone()
     }
 
     // public int GetLevelUpReward(int iLevel)
@@ -722,7 +943,8 @@ impl PlayerInfo {
     //     return GameModel.instance.serverVars.rankUpDiamondReward;
     // }
     pub fn get_level_up_reward(self: &Gc<Self>, i_level: i32) -> i32 {
-        todo_port!("PlayerInfo.GetLevelUpReward")
+        let _ = i_level;
+        gm().server_vars().expect("NullReferenceException").rank_up_diamond_reward
     }
 
     // private void RecalculateMultiplier()
@@ -736,7 +958,12 @@ impl PlayerInfo {
     //     }
     // }
     pub fn recalculate_multiplier(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.RecalculateMultiplier")
+        let mut num = 1.01f64;
+        num += 0.01 * self.bk_total_weapons_upgraded as f64;
+        self.m().bk_multiplier = num;
+        if let Some(d) = PlayerInfo::update_multiplier_delegate() {
+            d(self.bk_multiplier, self.get_multiplier_as_int());
+        }
     }
 
     // public int GetMultiplierAsInt()
@@ -744,7 +971,7 @@ impl PlayerInfo {
     //     return (int)(multiplier * 100.0 - 100.0);
     // }
     pub fn get_multiplier_as_int(self: &Gc<Self>) -> i32 {
-        todo_port!("PlayerInfo.GetMultiplierAsInt")
+        crate::engine::clr::f64_to_i32(self.bk_multiplier * 100.0 - 100.0)
     }
 
     // public bool IsLowHealingRate()
@@ -757,7 +984,11 @@ impl PlayerInfo {
     //     return result;
     // }
     pub fn is_low_healing_rate(self: &Gc<Self>) -> bool {
-        todo_port!("PlayerInfo.IsLowHealingRate")
+        let mut result = self.is_low_healing_rate;
+        if GameModel::is_test_mode() {
+            result = false;
+        }
+        result
     }
 
     // public new string ToString()
@@ -765,7 +996,7 @@ impl PlayerInfo {
     //     return string.Empty;
     // }
     pub fn to_string(self: &Gc<Self>) -> String {
-        todo_port!("PlayerInfo.ToString")
+        String::new()
     }
 
     // public void UpdateNextFreeVideoTime()
@@ -773,7 +1004,7 @@ impl PlayerInfo {
     //     freeVideoTime = (DateTime.UtcNow + TimeSpan.FromMinutes(GameModel.instance.serverVars.videoCycleMins)).Ticks;
     // }
     pub fn update_next_free_video_time(self: &Gc<Self>) {
-        todo_port!("PlayerInfo.UpdateNextFreeVideoTime")
+        self.m().bk_free_video_time = (uc::DateTime::utc_now() + uc::TimeSpan::from_minutes(gm().server_vars().expect("NullReferenceException").video_cycle_mins as f64)).ticks;
     }
 
     pub fn game_hive_token(self: &Gc<Self>) -> Option<String> {

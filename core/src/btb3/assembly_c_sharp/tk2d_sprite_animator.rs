@@ -86,7 +86,10 @@ impl tk2dSpriteAnimator {
     //     }
     // }
     pub fn on_enable<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("tk2dSpriteAnimator.OnEnable")
+        if !tk2dBaseSprite::alive_dyn(&this.clone().sprite()) {
+            let a = this.tk2d_sprite_animator();
+            crate::btb2::compat_q19::component_set_enabled(&a.base.game_object(), this.addr(), false);
+        }
     }
 
     // private void Start()
@@ -97,7 +100,9 @@ impl tk2dSpriteAnimator {
     //     }
     // }
     pub fn start<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("tk2dSpriteAnimator.Start")
+        if this.tk2d_sprite_animator().play_automatically {
+            Self::play_2(this, Self::default_clip(this));
+        }
     }
 
     // public static tk2dSpriteAnimator AddComponent(GameObject go, tk2dSpriteAnimation anim, int clipId)
@@ -128,7 +133,17 @@ impl tk2dSpriteAnimator {
     //     return clipByName;
     // }
     pub fn get_clip_by_name_verbose<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, name: &str) -> Option<Gc<tk2dSpriteAnimationClip>> {
-        todo_port!("tk2dSpriteAnimator.GetClipByNameVerbose")
+        let library = this.tk2d_sprite_animator().library.clone();
+        if !crate::btb2::compat_q19::alive(&library) {
+            crate::btb2::compat_q19::log_error("Library not set");
+            return None;
+        }
+        let clip_by_name = library.unwrap().get_clip_by_name(name);
+        if clip_by_name.is_none() {
+            crate::btb2::compat_q19::log_error(&format!("Unable to find clip '{}' in library", name));
+            return None;
+        }
+        clip_by_name
     }
 
     // public void Play()
@@ -140,7 +155,11 @@ impl tk2dSpriteAnimator {
     //     Play(currentClip);
     // }
     pub fn play<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("tk2dSpriteAnimator.Play")
+        if this.tk2d_sprite_animator().current_clip.is_none() {
+            let d = Self::default_clip(this);
+            this.m().tk2d_sprite_animator_mut().current_clip = d;
+        }
+        Self::play_2(this, this.tk2d_sprite_animator().current_clip.clone());
     }
 
     // public void Play(string name)
@@ -148,7 +167,7 @@ impl tk2dSpriteAnimator {
     //     Play(GetClipByNameVerbose(name));
     // }
     pub fn play_1<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, name: &str) {
-        todo_port!("tk2dSpriteAnimator.Play")
+        Self::play_2(this, Self::get_clip_by_name_verbose(this, name));
     }
 
     // public void Play(tk2dSpriteAnimationClip clip)
@@ -156,7 +175,7 @@ impl tk2dSpriteAnimator {
     //     Play(clip, 0f, DefaultFps);
     // }
     pub fn play_2<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, clip: Option<Gc<tk2dSpriteAnimationClip>>) {
-        todo_port!("tk2dSpriteAnimator.Play")
+        Self::play_3(this, clip, 0.0, Self::default_fps());
     }
 
     // public void PlayFromFrame(int frame)
@@ -168,7 +187,11 @@ impl tk2dSpriteAnimator {
     //     PlayFromFrame(currentClip, frame);
     // }
     pub fn play_from_frame<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, frame: i32) {
-        todo_port!("tk2dSpriteAnimator.PlayFromFrame")
+        if this.tk2d_sprite_animator().current_clip.is_none() {
+            let d = Self::default_clip(this);
+            this.m().tk2d_sprite_animator_mut().current_clip = d;
+        }
+        Self::play_from_frame_2(this, this.tk2d_sprite_animator().current_clip.clone(), frame);
     }
 
     // public void PlayFromFrame(string name, int frame)
@@ -176,7 +199,7 @@ impl tk2dSpriteAnimator {
     //     PlayFromFrame(GetClipByNameVerbose(name), frame);
     // }
     pub fn play_from_frame_1<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, name: &str, frame: i32) {
-        todo_port!("tk2dSpriteAnimator.PlayFromFrame")
+        Self::play_from_frame_2(this, Self::get_clip_by_name_verbose(this, name), frame);
     }
 
     // public void PlayFromFrame(tk2dSpriteAnimationClip clip, int frame)
@@ -184,7 +207,8 @@ impl tk2dSpriteAnimator {
     //     PlayFrom(clip, ((float)frame + 0.001f) / clip.fps);
     // }
     pub fn play_from_frame_2<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, clip: Option<Gc<tk2dSpriteAnimationClip>>, frame: i32) {
-        todo_port!("tk2dSpriteAnimator.PlayFromFrame")
+        let fps = clip.as_ref().expect("NullReferenceException: clip").fps;
+        Self::play_from_2(this, clip, (frame as f32 + 0.001) / fps);
     }
 
     // public void PlayFrom(float clipStartTime)
@@ -196,7 +220,11 @@ impl tk2dSpriteAnimator {
     //     PlayFrom(currentClip, clipStartTime);
     // }
     pub fn play_from<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, clip_start_time: f32) {
-        todo_port!("tk2dSpriteAnimator.PlayFrom")
+        if this.tk2d_sprite_animator().current_clip.is_none() {
+            let d = Self::default_clip(this);
+            this.m().tk2d_sprite_animator_mut().current_clip = d;
+        }
+        Self::play_from_2(this, this.tk2d_sprite_animator().current_clip.clone(), clip_start_time);
     }
 
     // public void PlayFrom(string name, float clipStartTime)
@@ -212,7 +240,13 @@ impl tk2dSpriteAnimator {
     //     }
     // }
     pub fn play_from_1<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, name: &str, clip_start_time: f32) {
-        todo_port!("tk2dSpriteAnimator.PlayFrom")
+        let library = this.tk2d_sprite_animator().library.clone();
+        let tk2d_sprite_animation_clip2 = if !crate::btb2::compat_q19::alive(&library) { None } else { library.unwrap().get_clip_by_name(name) };
+        if tk2d_sprite_animation_clip2.is_none() {
+            Self::clip_name_error(this, name);
+        } else {
+            Self::play_from_2(this, tk2d_sprite_animation_clip2, clip_start_time);
+        }
     }
 
     // public void PlayFrom(tk2dSpriteAnimationClip clip, float clipStartTime)
@@ -220,7 +254,7 @@ impl tk2dSpriteAnimator {
     //     Play(clip, clipStartTime, DefaultFps);
     // }
     pub fn play_from_2<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, clip: Option<Gc<tk2dSpriteAnimationClip>>, clip_start_time: f32) {
-        todo_port!("tk2dSpriteAnimator.PlayFrom")
+        Self::play_3(this, clip, clip_start_time, Self::default_fps());
     }
 
     // public void Play(tk2dSpriteAnimationClip clip, float clipStartTime, float overrideFps)
@@ -302,7 +336,7 @@ impl tk2dSpriteAnimator {
     //     return Playing && CurrentClip != null && CurrentClip.name == name;
     // }
     pub fn is_playing<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, name: &str) -> bool {
-        todo_port!("tk2dSpriteAnimator.IsPlaying")
+        Self::playing(this) && Self::current_clip(this).is_some() && Self::current_clip(this).unwrap().name == name
     }
 
     // public bool IsPlaying(tk2dSpriteAnimationClip clip)
@@ -310,7 +344,7 @@ impl tk2dSpriteAnimator {
     //     return Playing && CurrentClip != null && CurrentClip == clip;
     // }
     pub fn is_playing_1<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, clip: Option<Gc<tk2dSpriteAnimationClip>>) -> bool {
-        todo_port!("tk2dSpriteAnimator.IsPlaying")
+        Self::playing(this) && Self::current_clip(this).is_some() && Self::current_clip(this) == clip
     }
 
     // public tk2dSpriteAnimationClip GetClipById(int id)
@@ -322,7 +356,11 @@ impl tk2dSpriteAnimator {
     //     return library.GetClipById(id);
     // }
     pub fn get_clip_by_id<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, id: i32) -> Option<Gc<tk2dSpriteAnimationClip>> {
-        todo_port!("tk2dSpriteAnimator.GetClipById")
+        let library = this.tk2d_sprite_animator().library.clone();
+        if !crate::btb2::compat_q19::alive(&library) {
+            return None;
+        }
+        library.unwrap().get_clip_by_id(id)
     }
 
     // public int GetClipIdByName(string name)
@@ -330,7 +368,8 @@ impl tk2dSpriteAnimator {
     //     return (!library) ? (-1) : library.GetClipIdByName(name);
     // }
     pub fn get_clip_id_by_name<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, name: &str) -> i32 {
-        todo_port!("tk2dSpriteAnimator.GetClipIdByName")
+        let library = this.tk2d_sprite_animator().library.clone();
+        if !crate::btb2::compat_q19::alive(&library) { -1 } else { library.unwrap().get_clip_id_by_name(name) }
     }
 
     // public tk2dSpriteAnimationClip GetClipByName(string name)
@@ -338,7 +377,8 @@ impl tk2dSpriteAnimator {
     //     return (!library) ? null : library.GetClipByName(name);
     // }
     pub fn get_clip_by_name<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, name: &str) -> Option<Gc<tk2dSpriteAnimationClip>> {
-        todo_port!("tk2dSpriteAnimator.GetClipByName")
+        let library = this.tk2d_sprite_animator().library.clone();
+        if !crate::btb2::compat_q19::alive(&library) { None } else { library.unwrap().get_clip_by_name(name) }
     }
 
     // public void Pause()
@@ -362,7 +402,7 @@ impl tk2dSpriteAnimator {
     //     SetFrame(currFrame, triggerEvent: true);
     // }
     pub fn set_frame<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, curr_frame: i32) {
-        todo_port!("tk2dSpriteAnimator.SetFrame")
+        Self::set_frame_1(this, curr_frame, true);
     }
 
     // public void SetFrame(int currFrame, bool triggerEvent)
@@ -382,7 +422,17 @@ impl tk2dSpriteAnimator {
     //     }
     // }
     pub fn set_frame_1<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, curr_frame: i32, trigger_event: bool) {
-        todo_port!("tk2dSpriteAnimator.SetFrame")
+        if this.tk2d_sprite_animator().current_clip.is_none() {
+            let d = Self::default_clip(this);
+            this.m().tk2d_sprite_animator_mut().current_clip = d;
+        }
+        if let Some(cc) = this.tk2d_sprite_animator().current_clip.clone() {
+            let num = curr_frame % cc.frames.len() as i32;
+            Self::set_frame_internal(this, num);
+            if trigger_event && cc.frames.len() > 0 && curr_frame >= 0 {
+                Self::process_events(this, num - 1, num, 1);
+            }
+        }
     }
 
     // public void UpdateAnimation(float deltaTime)
@@ -489,7 +539,7 @@ impl tk2dSpriteAnimator {
     //     Debug.LogError("Unable to find clip named '" + name + "' in library");
     // }
     pub fn clip_name_error<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, name: &str) {
-        todo_port!("tk2dSpriteAnimator.ClipNameError")
+        crate::btb2::compat_q19::log_error(&format!("Unable to find clip named '{}' in library", name));
     }
 
     // private void ClipIdError(int id)
@@ -497,7 +547,7 @@ impl tk2dSpriteAnimator {
     //     Debug.LogError("Play - Invalid clip id '" + id + "' in library");
     // }
     pub fn clip_id_error<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, id: i32) {
-        todo_port!("tk2dSpriteAnimator.ClipIdError")
+        crate::btb2::compat_q19::log_error(&format!("Play - Invalid clip id '{}' in library", id));
     }
 
     // private void WarpClipToLocalTime(tk2dSpriteAnimationClip clip, float time)
@@ -565,7 +615,7 @@ impl tk2dSpriteAnimator {
     //     return (globalState & State.Paused) != 0;
     // }
     pub fn g_paused() -> bool {
-        todo_port!("tk2dSpriteAnimator.g_Paused.get")
+        (Self::global_state() as i32 & tk2dSpriteAnimator_State::Paused as i32) != 0
     }
 
     // set
@@ -573,7 +623,7 @@ impl tk2dSpriteAnimator {
     //     globalState = (value ? State.Paused : State.Init);
     // }
     pub fn set_g_paused(value: bool) {
-        todo_port!("tk2dSpriteAnimator.g_Paused.set")
+        Self::set_global_state(if value { tk2dSpriteAnimator_State::Paused } else { tk2dSpriteAnimator_State::Init });
     }
 
     // get
@@ -581,7 +631,7 @@ impl tk2dSpriteAnimator {
     //     return (state & State.Paused) != 0;
     // }
     pub fn paused<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("tk2dSpriteAnimator.Paused.get")
+        (this.tk2d_sprite_animator().state as i32 & tk2dSpriteAnimator_State::Paused as i32) != 0
     }
 
     // set
@@ -604,7 +654,7 @@ impl tk2dSpriteAnimator {
     //     return library;
     // }
     pub fn library<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<tk2dSpriteAnimation>> {
-        todo_port!("tk2dSpriteAnimator.Library.get")
+        this.tk2d_sprite_animator().library.clone()
     }
 
     // set
@@ -612,7 +662,7 @@ impl tk2dSpriteAnimator {
     //     library = value;
     // }
     pub fn set_library<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, value: Option<Gc<tk2dSpriteAnimation>>) {
-        todo_port!("tk2dSpriteAnimator.Library.set")
+        this.m().tk2d_sprite_animator_mut().library = value;
     }
 
     // get
@@ -620,7 +670,7 @@ impl tk2dSpriteAnimator {
     //     return defaultClipId;
     // }
     pub fn default_clip_id<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>) -> i32 {
-        todo_port!("tk2dSpriteAnimator.DefaultClipId.get")
+        this.tk2d_sprite_animator().default_clip_id
     }
 
     // set
@@ -628,22 +678,22 @@ impl tk2dSpriteAnimator {
     //     defaultClipId = value;
     // }
     pub fn set_default_clip_id<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, value: i32) {
-        todo_port!("tk2dSpriteAnimator.DefaultClipId.set")
+        this.m().tk2d_sprite_animator_mut().default_clip_id = value;
     }
 
     // => GetClipById(defaultClipId)
     pub fn default_clip<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<tk2dSpriteAnimationClip>> {
-        todo_port!("tk2dSpriteAnimator.DefaultClip.get")
+        Self::get_clip_by_id(this, this.tk2d_sprite_animator().default_clip_id)
     }
 
     // => (state & State.Playing) != 0
     pub fn playing<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("tk2dSpriteAnimator.Playing.get")
+        (this.tk2d_sprite_animator().state as i32 & tk2dSpriteAnimator_State::Playing as i32) != 0
     }
 
     // => currentClip
     pub fn current_clip<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<tk2dSpriteAnimationClip>> {
-        todo_port!("tk2dSpriteAnimator.CurrentClip.get")
+        this.tk2d_sprite_animator().current_clip.clone()
     }
 
     // => (!(clipFps > 0f)) ? (clipTime / currentClip.fps) : (clipTime / clipFps)
@@ -656,7 +706,7 @@ impl tk2dSpriteAnimator {
     //     return clipFps;
     // }
     pub fn clip_fps<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("tk2dSpriteAnimator.ClipFps.get")
+        this.tk2d_sprite_animator().clip_fps
     }
 
     // set
@@ -667,12 +717,14 @@ impl tk2dSpriteAnimator {
     //     }
     // }
     pub fn set_clip_fps<__T: tk2dSpriteAnimatorVirtual + ?Sized>(this: &Gc<__T>, value: f32) {
-        todo_port!("tk2dSpriteAnimator.ClipFps.set")
+        if let Some(cc) = this.tk2d_sprite_animator().current_clip.clone() {
+            this.m().tk2d_sprite_animator_mut().clip_fps = if !(value > 0.0) { cc.fps } else { value };
+        }
     }
 
     // => 0f
     pub fn default_fps() -> f32 {
-        todo_port!("tk2dSpriteAnimator.DefaultFps.get")
+        0.0
     }
 
     // get
@@ -767,7 +819,7 @@ pub trait tk2dSpriteAnimatorVirtual: std::any::Any {
     //     UpdateAnimation(Time.deltaTime);
     // }
     fn late_update(self: Gc<Self>) {
-        todo_port!("tk2dSpriteAnimator.LateUpdate")
+        tk2dSpriteAnimator::update_animation(&self, crate::engine::time::delta_time());
     }
 
     // public virtual void SetSprite(tk2dSpriteCollectionData spriteCollection, int spriteId)
@@ -775,7 +827,8 @@ pub trait tk2dSpriteAnimatorVirtual: std::any::Any {
     //     Sprite.SetSprite(spriteCollection, spriteId);
     // }
     fn set_sprite(self: Gc<Self>, sprite_collection: Option<Gc<tk2dSpriteCollectionData>>, sprite_id: i32) {
-        todo_port!("tk2dSpriteAnimator.SetSprite")
+        let spr = self.sprite().expect("NullReferenceException: Sprite");
+        tk2dBaseSprite::set_sprite_2(&spr, sprite_collection, sprite_id);
     }
 }
 

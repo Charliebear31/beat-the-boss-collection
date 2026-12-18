@@ -22,6 +22,32 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q18 as q;
+use crate::btb3::assembly_c_sharp::auto_destroy_object::AutoDestroyObject;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::income_type::IncomeType;
+use crate::btb3::assembly_c_sharp::narrator_message_type::NarratorMessageType;
+use crate::btb3::assembly_c_sharp::play_scene::PlayScene;
+use crate::btb3::assembly_c_sharp::player_info::PlayerInfo;
+use crate::btb3::assembly_c_sharp::screen_ratio::ScreenRatio;
+use crate::btb3::assembly_c_sharp::stage_drop_item_script::StageDropItemScriptVirtual;
+use crate::btb3::assembly_c_sharp::stage_drop_item_weapon_part_script::StageDropItemWeaponPartScript;
+use crate::btb3::assembly_c_sharp::stage_id::StageID;
+use crate::btb3::assembly_c_sharp::stage_state::StageState;
+use crate::btb3::assembly_c_sharp::tk2d_base_sprite::{tk2dBaseSprite, tk2dBaseSpriteVirtual};
+use crate::btb3::assembly_c_sharp::ui_scroll_list::UIScrollList;
+use crate::btb3::assembly_c_sharp::weapon_level::WeaponLevel;
+use crate::btb3::assembly_c_sharp::workshop_handler::WorkshopHandler;
+use crate::engine::coroutine;
+use crate::engine::{Quat, Vec4};
+use std::rc::Rc;
+use crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSprite;
+use crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSpriteVirtual;
+use crate::btb3::compat_b2::*;
+use crate::btb3::assembly_c_sharp::boss_script::{BossScript};
 
 // ==================================================================== Narrator
 /// C# MonoBehaviour `Narrator : UnityEngine.MonoBehaviour` (Assembly-CSharp\Narrator.cs:6).
@@ -253,7 +279,7 @@ impl Narrator {
     //     SetFont();
     // }
     pub fn changed_language_handler(self: &Gc<Self>, i_language: Language) {
-        todo_port!("Narrator.ChangedLanguageHandler")
+        self.set_font();
     }
 
     // public void PlayWeaponCollectedMessage(WeaponID weaponID)
@@ -1351,7 +1377,8 @@ impl Narrator {
     //     fontModel.SetNarratorFont(bubbleText);
     // }
     pub fn set_font(self: &Gc<Self>) {
-        todo_port!("Narrator.SetFont")
+        let font_model = gm().font_model.clone().expect("NullReferenceException: fontModel");
+        font_model.set_narrator_font(self.bubble_text.clone());
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.
@@ -1421,3 +1448,15 @@ impl LoadFields for Narrator {
     fn load_fields(self: &Gc<Self>, f: &Value, cx: &LoadCtx) { Self::load_serialized(self.m(), f, cx) }
 }
 
+// PORT: helpers carried over with the reused BTB1/BTB2 bodies.
+fn gm() -> Gc<GameModel> { GameModel::instance().expect("NullReferenceException: GameModel.instance") }
+
+fn ps() -> Gc<PlayScene> { PlayScene::instance().expect("NullReferenceException: PlayScene.instance") }
+
+/// C# `boss == null` for a BossScript reference.
+fn boss_null(b: &Option<Gc<BossScript>>) -> bool {
+    match b { None => true, Some(b) => b.base.is_destroyed() }
+}
+
+/// `Color.grey + Color.white * 0.2f`.
+fn grey_plus() -> Vec4 { Vec4::new(0.5, 0.5, 0.5, 1.0) + Vec4::ONE * 0.2 }

@@ -28,6 +28,14 @@ use crate::engine::scene::CompSlot;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q10 as c7;
+use crate::btb3::assembly_c_sharp::ez_animator::EZAnimator;
+use crate::btb3::assembly_c_sharp::ez_transition::EZTransition_OnTransitionEndDelegate_Fn;
+use crate::btb3::assembly_c_sharp::sprite_root::SpriteRoot;
+use crate::btb3::assembly_c_sharp::sprite_text::SpriteText;
+use crate::btb3::assembly_c_sharp::ui_manager::UIManager;
+use crate::btb3::assembly_c_sharp::ui_panel_manager::UIPanelManager;
 
 // ==================================================================== UIPanelBase
 /// C# MonoBehaviour `UIPanelBase : UnityEngine.MonoBehaviour` (Assembly-CSharp\UIPanelBase.cs:5).
@@ -200,7 +208,41 @@ impl UIPanelBase {
     //     RemoveSubject(go);
     // }
     pub fn remove_child<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, go: Option<Gc<GameObject>>) {
-        todo_port!("UIPanelBase.RemoveChild")
+        let go = go.unwrap();
+        let i_ui_object = c7::get_iui_object(&go);
+        if let Some(i_ui_object) = i_ui_object {
+            let ui_objs = this.m().ui_panel_base_mut().ui_objs.clone().unwrap();
+            if ui_objs.rewind() {
+                loop {
+                    if c7::same(&ui_objs.current().unwrap().val, &Some(i_ui_object.clone())) {
+                        ui_objs.remove(ui_objs.current());
+                        break;
+                    }
+                    if !ui_objs.move_next() { break; }
+                }
+            }
+            if c7::same(&i_ui_object.clone().container(), &Some(this.clone())) {
+                i_ui_object.clone().set_container(None);
+            }
+        } else {
+            let u_i_panel_base = c7::get_dyn(&go, UIPanelBase::dyn_from_slot);
+            if let Some(u_i_panel_base) = u_i_panel_base {
+                let child_panels = this.m().ui_panel_base_mut().child_panels.clone().unwrap();
+                if child_panels.rewind() {
+                    loop {
+                        if c7::same(&child_panels.current().unwrap().val, &Some(u_i_panel_base.clone())) {
+                            child_panels.remove(child_panels.current());
+                            break;
+                        }
+                        if !child_panels.move_next() { break; }
+                    }
+                }
+                if c7::same(&u_i_panel_base.clone().container(), &Some(this.clone())) {
+                    u_i_panel_base.clone().set_container(None);
+                }
+            }
+        }
+        Self::remove_subject(this, Some(go));
     }
 
     // public void MakeChild(GameObject go)
@@ -232,7 +274,18 @@ impl UIPanelBase {
     //     }
     // }
     pub fn add_subject<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, go: Option<Gc<GameObject>>) {
-        todo_port!("UIPanelBase.AddSubject")
+        let s = this.m().ui_panel_base_mut();
+        let hash_code = c7::go_hash(go.as_ref().unwrap());
+        if !s.subjects.contains_key(&hash_code) {
+            s.subjects.add(hash_code, go.clone());
+            let transitions = this.clone().transitions().unwrap();
+            for i in 0..transitions.list.len() {
+                transitions.list[i].clone().unwrap().add_sub_subject(go.clone());
+            }
+            if let Some(container) = s.container.clone() {
+                container.add_subject(go.clone());
+            }
+        }
     }
 
     // public void RemoveSubject(GameObject go)
@@ -252,7 +305,18 @@ impl UIPanelBase {
     //     }
     // }
     pub fn remove_subject<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, go: Option<Gc<GameObject>>) {
-        todo_port!("UIPanelBase.RemoveSubject")
+        let s = this.m().ui_panel_base_mut();
+        let hash_code = c7::go_hash(go.as_ref().unwrap());
+        if s.subjects.contains_key(&hash_code) {
+            s.subjects.remove(&hash_code);
+            let transitions = this.clone().transitions().unwrap();
+            for i in 0..transitions.list.len() {
+                transitions.list[i].clone().unwrap().remove_sub_subject(go.clone());
+            }
+            if let Some(container) = s.container.clone() {
+                container.remove_subject(go.clone());
+            }
+        }
     }
 
     // public string[] GetTransitionNames()
@@ -269,7 +333,16 @@ impl UIPanelBase {
     //     return array;
     // }
     pub fn get_transition_names<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> Vec<String> {
-        todo_port!("UIPanelBase.GetTransitionNames")
+        let transitions = this.clone().transitions();
+        let Some(transitions) = transitions else {
+            // PORT: C# returns null; the skeleton's return type is a Vec, so an empty one.
+            return Vec::new();
+        };
+        let mut array = vec![String::new(); transitions.list.len()];
+        for i in 0..transitions.list.len() {
+            array[i] = transitions.list[i].as_ref().unwrap().name.clone();
+        }
+        array
     }
 
     // public EZTransition GetTransition(int index)
@@ -289,7 +362,13 @@ impl UIPanelBase {
     //     return Transitions.list[index];
     // }
     pub fn get_transition<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, index: i32) -> Option<Gc<EZTransition>> {
-        todo_port!("UIPanelBase.GetTransition")
+        let transitions = this.clone().transitions();
+        let Some(transitions) = transitions else { return None; };
+        // (Transitions.list == null) cannot happen: list is a Vec.
+        if transitions.list.len() as i32 <= index || index < 0 {
+            return None;
+        }
+        transitions.list[index as usize].clone()
     }
 
     // public EZTransition GetTransition(UIPanelManager.SHOW_MODE transition)
@@ -297,7 +376,7 @@ impl UIPanelBase {
     //     return GetTransition((int)transition);
     // }
     pub fn get_transition_1<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, transition: UIPanelManager_SHOW_MODE) -> Option<Gc<EZTransition>> {
-        todo_port!("UIPanelBase.GetTransition")
+        Self::get_transition(this, transition as i32)
     }
 
     // public EZTransition GetTransition(string transName)
@@ -321,7 +400,15 @@ impl UIPanelBase {
     //     return null;
     // }
     pub fn get_transition_2<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, trans_name: &str) -> Option<Gc<EZTransition>> {
-        todo_port!("UIPanelBase.GetTransition")
+        let transitions = this.clone().transitions();
+        let Some(transitions) = transitions else { return None; };
+        let list = transitions.list.clone();
+        for i in 0..list.len() {
+            if c7::eq_ignore_case(&list[i].as_ref().unwrap().name, trans_name) {
+                return list[i].clone();
+            }
+        }
+        None
     }
 
     // public void TransitionCompleted(EZTransition transition)
@@ -354,7 +441,7 @@ impl UIPanelBase {
     //     return a.index - b.index;
     // }
     pub fn compare_indices(a: Option<Gc<dyn UIPanelBaseVirtual>>, b: Option<Gc<dyn UIPanelBaseVirtual>>) -> i32 {
-        todo_port!("UIPanelBase.CompareIndices")
+        a.as_ref().unwrap().ui_panel_base().index - b.as_ref().unwrap().ui_panel_base().index
     }
 
     // public void AddTempTransitionDelegate(TransitionCompleteDelegate del)
@@ -362,7 +449,8 @@ impl UIPanelBase {
     //     tempTransCompleteDel = (TransitionCompleteDelegate)Delegate.Combine(tempTransCompleteDel, del);
     // }
     pub fn add_temp_transition_delegate<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, del: UIPanelBase_TransitionCompleteDelegate) {
-        todo_port!("UIPanelBase.AddTempTransitionDelegate")
+        let s = this.m().ui_panel_base_mut();
+        s.temp_trans_complete_del = c7::combine(&s.temp_trans_complete_del, &del, c7::make2);
     }
 
     // public IUIObject GetControl(ref POINTER_INFO ptr)
@@ -401,21 +489,20 @@ impl UIPanelBase {
     //     return false;
     // }
     pub fn got_focus<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("UIPanelBase.GotFocus")
+        false
     }
 
     // public void DragUpdatePosition(POINTER_INFO ptr)
     // {
     // }
     pub fn drag_update_position<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, ptr: POINTER_INFO) {
-        todo_port!("UIPanelBase.DragUpdatePosition")
+        let _ = ptr;
     }
 
     // public void CancelDrag()
     // {
     // }
     pub fn cancel_drag<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("UIPanelBase.CancelDrag")
     }
 
     // public void OnEZDragDrop_Internal(EZDragDropParams parms)
@@ -426,7 +513,9 @@ impl UIPanelBase {
     //     }
     // }
     pub fn on_ez_drag_drop_internal<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, parms: EZDragDropParams) {
-        todo_port!("UIPanelBase.OnEZDragDrop_Internal")
+        if let Some(d) = this.m().ui_panel_base_mut().drag_drop_delegate.clone() {
+            d(parms);
+        }
     }
 
     // public void AddDragDropDelegate(EZDragDropDelegate del)
@@ -434,7 +523,8 @@ impl UIPanelBase {
     //     dragDropDelegate = (EZDragDropDelegate)Delegate.Combine(dragDropDelegate, del);
     // }
     pub fn add_drag_drop_delegate<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropDelegate) {
-        todo_port!("UIPanelBase.AddDragDropDelegate")
+        let s = this.m().ui_panel_base_mut();
+        s.drag_drop_delegate = c7::combine(&s.drag_drop_delegate, &del, c7::make1);
     }
 
     // public void RemoveDragDropDelegate(EZDragDropDelegate del)
@@ -442,7 +532,8 @@ impl UIPanelBase {
     //     dragDropDelegate = (EZDragDropDelegate)Delegate.Remove(dragDropDelegate, del);
     // }
     pub fn remove_drag_drop_delegate<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropDelegate) {
-        todo_port!("UIPanelBase.RemoveDragDropDelegate")
+        let s = this.m().ui_panel_base_mut();
+        s.drag_drop_delegate = c7::remove(&s.drag_drop_delegate, &del, c7::make1);
     }
 
     // public void SetDragDropDelegate(EZDragDropDelegate del)
@@ -450,28 +541,28 @@ impl UIPanelBase {
     //     dragDropDelegate = del;
     // }
     pub fn set_drag_drop_delegate<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropDelegate) {
-        todo_port!("UIPanelBase.SetDragDropDelegate")
+        this.m().ui_panel_base_mut().drag_drop_delegate = del;
     }
 
     // public void SetDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn set_drag_drop_internal_delegate<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIPanelBase.SetDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public void AddDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn add_drag_drop_internal_delegate<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIPanelBase.AddDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public void RemoveDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
     // {
     // }
     pub fn remove_drag_drop_internal_delegate<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("UIPanelBase.RemoveDragDropInternalDelegate")
+        let _ = del;
     }
 
     // public EZDragDropHelper.DragDrop_InternalDelegate GetDragDropInternalDelegate()
@@ -479,7 +570,7 @@ impl UIPanelBase {
     //     return null;
     // }
     pub fn get_drag_drop_internal_delegate<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> EZDragDropHelper_DragDrop_InternalDelegate {
-        todo_port!("UIPanelBase.GetDragDropInternalDelegate")
+        None
     }
 
     // GameObject IUIObject.get_gameObject()
@@ -487,7 +578,7 @@ impl UIPanelBase {
     //     return base.gameObject;
     // }
     pub fn get_game_object<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<GameObject>> {
-        todo_port!("UIPanelBase.IUIObject.get_gameObject")
+        Some(this.ui_panel_base().base.game_object())
     }
 
     // Transform IUIObject.get_transform()
@@ -495,7 +586,7 @@ impl UIPanelBase {
     //     return base.transform;
     // }
     pub fn get_transform<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<Transform>> {
-        todo_port!("UIPanelBase.IUIObject.get_transform")
+        Some(this.ui_panel_base().base.transform())
     }
 
     // string IUIObject.get_name()
@@ -503,12 +594,12 @@ impl UIPanelBase {
     //     return base.name;
     // }
     pub fn get_name<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> String {
-        todo_port!("UIPanelBase.IUIObject.get_name")
+        this.ui_panel_base().base.game_object().name.clone()
     }
 
     // => prevTransition != null
     pub fn is_transitioning<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("UIPanelBase.IsTransitioning.get")
+        this.ui_panel_base().prev_transition.is_some()
     }
 
     // get
@@ -516,14 +607,14 @@ impl UIPanelBase {
     //     return null;
     // }
     pub fn data<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> uc::Object {
-        todo_port!("UIPanelBase.Data.get")
+        None
     }
 
     // set
     // {
     // }
     pub fn set_data<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, value: uc::Object) {
-        todo_port!("UIPanelBase.Data.set")
+        let _ = value;
     }
 
     // get
@@ -531,14 +622,14 @@ impl UIPanelBase {
     //     return false;
     // }
     pub fn is_draggable<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("UIPanelBase.IsDraggable.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_is_draggable<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("UIPanelBase.IsDraggable.set")
+        let _ = value;
     }
 
     // get
@@ -546,14 +637,14 @@ impl UIPanelBase {
     //     return -1;
     // }
     pub fn drop_mask<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> i32 {
-        todo_port!("UIPanelBase.DropMask.get")
+        -1
     }
 
     // set
     // {
     // }
     pub fn set_drop_mask<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, value: i32) {
-        todo_port!("UIPanelBase.DropMask.set")
+        let _ = value;
     }
 
     // get
@@ -561,14 +652,14 @@ impl UIPanelBase {
     //     return 0f;
     // }
     pub fn drag_offset<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("UIPanelBase.DragOffset.get")
+        0.0
     }
 
     // set
     // {
     // }
     pub fn set_drag_offset<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, value: f32) {
-        todo_port!("UIPanelBase.DragOffset.set")
+        let _ = value;
     }
 
     // get
@@ -576,14 +667,14 @@ impl UIPanelBase {
     //     return EZAnimation.EASING_TYPE.Default;
     // }
     pub fn cancel_drag_easing<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> EZAnimation_EASING_TYPE {
-        todo_port!("UIPanelBase.CancelDragEasing.get")
+        EZAnimation_EASING_TYPE::Default
     }
 
     // set
     // {
     // }
     pub fn set_cancel_drag_easing<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, value: EZAnimation_EASING_TYPE) {
-        todo_port!("UIPanelBase.CancelDragEasing.set")
+        let _ = value;
     }
 
     // get
@@ -591,14 +682,14 @@ impl UIPanelBase {
     //     return 0f;
     // }
     pub fn cancel_drag_duration<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("UIPanelBase.CancelDragDuration.get")
+        0.0
     }
 
     // set
     // {
     // }
     pub fn set_cancel_drag_duration<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, value: f32) {
-        todo_port!("UIPanelBase.CancelDragDuration.set")
+        let _ = value;
     }
 
     // get
@@ -606,14 +697,14 @@ impl UIPanelBase {
     //     return false;
     // }
     pub fn is_dragging<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("UIPanelBase.IsDragging.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_is_dragging<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("UIPanelBase.IsDragging.set")
+        let _ = value;
     }
 
     // get
@@ -621,14 +712,14 @@ impl UIPanelBase {
     //     return null;
     // }
     pub fn drop_target<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<GameObject>> {
-        todo_port!("UIPanelBase.DropTarget.get")
+        None
     }
 
     // set
     // {
     // }
     pub fn set_drop_target<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, value: Option<Gc<GameObject>>) {
-        todo_port!("UIPanelBase.DropTarget.set")
+        let _ = value;
     }
 
     // get
@@ -636,14 +727,14 @@ impl UIPanelBase {
     //     return false;
     // }
     pub fn drop_handled<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("UIPanelBase.DropHandled.get")
+        false
     }
 
     // set
     // {
     // }
     pub fn set_drop_handled<__T: UIPanelBaseVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("UIPanelBase.DropHandled.set")
+        let _ = value;
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.
@@ -699,7 +790,7 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     m_controlIsEnabled = value;
     // }
     fn set_control_is_enabled(self: Gc<Self>, value: bool) {
-        todo_port!("UIPanelBase.controlIsEnabled.set")
+        self.m().ui_panel_base_mut().m_control_is_enabled = value;
     }
 
     // get
@@ -707,7 +798,7 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     return detargetOnDisable;
     // }
     fn detarget_on_disable(self: Gc<Self>) -> bool {
-        todo_port!("UIPanelBase.DetargetOnDisable.get")
+        self.ui_panel_base().detarget_on_disable
     }
 
     // set
@@ -715,7 +806,7 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     detargetOnDisable = value;
     // }
     fn set_detarget_on_disable(self: Gc<Self>, value: bool) {
-        todo_port!("UIPanelBase.DetargetOnDisable.set")
+        self.m().ui_panel_base_mut().detarget_on_disable = value;
     }
 
     // get
@@ -723,7 +814,7 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     return container;
     // }
     fn container(self: Gc<Self>) -> Option<Gc<dyn IUIContainer>> {
-        todo_port!("UIPanelBase.Container.get")
+        self.ui_panel_base().container.clone()
     }
 
     // set
@@ -747,7 +838,22 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     }
     // }
     fn set_container(self: Gc<Self>, value: Option<Gc<dyn IUIContainer>>) {
-        todo_port!("UIPanelBase.Container.set")
+        let s = self.m().ui_panel_base_mut();
+        let i_ui_container = s.container.clone();
+        s.container = value;
+        if let Some(container) = s.container.clone() {
+            let subjects: Vec<Option<Gc<GameObject>>> = s.subjects.iter().map(|(_, v)| v.clone()).collect();
+            for subject in subjects {
+                container.clone().add_subject(subject);
+            }
+        }
+        if i_ui_container.is_none() || c7::same(&i_ui_container, &s.container) {
+            return;
+        }
+        let subjects: Vec<Option<Gc<GameObject>>> = s.subjects.iter().map(|(_, v)| v.clone()).collect();
+        for subject2 in subjects {
+            i_ui_container.clone().unwrap().remove_subject(subject2);
+        }
     }
 
     // protected virtual void OnDisable()
@@ -790,7 +896,15 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     }
     // }
     fn start(self: Gc<Self>) {
-        todo_port!("UIPanelBase.Start")
+        if !self.ui_panel_base().m_started {
+            self.m().ui_panel_base_mut().m_started = true;
+            UIPanelBase::scan_children(&self);
+            let transitions = self.clone().transitions().unwrap();
+            for i in 0..transitions.list.len() {
+                transitions.list[i].clone().unwrap().set_main_subject(Some(self.ui_panel_base().base.game_object()));
+            }
+            self.clone().setup_transition_subjects();
+        }
     }
 
     // protected virtual void SetupTransitionSubjects()
@@ -941,7 +1055,7 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     StartTransition(UIPanelManager.SHOW_MODE.BringInForward);
     // }
     fn bring_in(self: Gc<Self>) {
-        todo_port!("UIPanelBase.BringIn")
+        self.start_transition(UIPanelManager_SHOW_MODE::BringInForward);
     }
 
     // public virtual void Dismiss()
@@ -949,7 +1063,7 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     StartTransition(UIPanelManager.SHOW_MODE.DismissForward);
     // }
     fn dismiss(self: Gc<Self>) {
-        todo_port!("UIPanelBase.Dismiss")
+        self.start_transition(UIPanelManager_SHOW_MODE::DismissForward);
     }
 
     // public virtual void SetInputDelegate(EZInputDelegate del)
@@ -957,7 +1071,7 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     inputDelegate = del;
     // }
     fn set_input_delegate(self: Gc<Self>, del: EZInputDelegate) {
-        todo_port!("UIPanelBase.SetInputDelegate")
+        self.m().ui_panel_base_mut().input_delegate = del;
     }
 
     // public virtual void AddInputDelegate(EZInputDelegate del)
@@ -965,7 +1079,8 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     inputDelegate = (EZInputDelegate)Delegate.Combine(inputDelegate, del);
     // }
     fn add_input_delegate(self: Gc<Self>, del: EZInputDelegate) {
-        todo_port!("UIPanelBase.AddInputDelegate")
+        let s = self.m().ui_panel_base_mut();
+        s.input_delegate = c7::combine(&s.input_delegate, &del, c7::make_ref1);
     }
 
     // public virtual void RemoveInputDelegate(EZInputDelegate del)
@@ -973,7 +1088,8 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     inputDelegate = (EZInputDelegate)Delegate.Remove(inputDelegate, del);
     // }
     fn remove_input_delegate(self: Gc<Self>, del: EZInputDelegate) {
-        todo_port!("UIPanelBase.RemoveInputDelegate")
+        let s = self.m().ui_panel_base_mut();
+        s.input_delegate = c7::remove(&s.input_delegate, &del, c7::make_ref1);
     }
 
     // public virtual void SetValueChangedDelegate(EZValueChangedDelegate del)
@@ -981,7 +1097,7 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     changeDelegate = del;
     // }
     fn set_value_changed_delegate(self: Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("UIPanelBase.SetValueChangedDelegate")
+        self.m().ui_panel_base_mut().change_delegate = del;
     }
 
     // public virtual void AddValueChangedDelegate(EZValueChangedDelegate del)
@@ -989,7 +1105,8 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     changeDelegate = (EZValueChangedDelegate)Delegate.Combine(changeDelegate, del);
     // }
     fn add_value_changed_delegate(self: Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("UIPanelBase.AddValueChangedDelegate")
+        let s = self.m().ui_panel_base_mut();
+        s.change_delegate = c7::combine(&s.change_delegate, &del, c7::make1);
     }
 
     // public virtual void RemoveValueChangedDelegate(EZValueChangedDelegate del)
@@ -997,7 +1114,8 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     changeDelegate = (EZValueChangedDelegate)Delegate.Remove(changeDelegate, del);
     // }
     fn remove_value_changed_delegate(self: Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("UIPanelBase.RemoveValueChangedDelegate")
+        let s = self.m().ui_panel_base_mut();
+        s.change_delegate = c7::remove(&s.change_delegate, &del, c7::make1);
     }
 
     // public virtual void OnInput(POINTER_INFO ptr)
@@ -1009,7 +1127,11 @@ pub trait UIPanelBaseVirtual: std::any::Any {
     //     }
     // }
     fn on_input(self: Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("UIPanelBase.OnInput")
+        let mut ptr = ptr;
+        if let Some(container) = self.clone().container() {
+            ptr.caller_is_control = true;
+            container.on_input(ptr);
+        }
     }
 }
 

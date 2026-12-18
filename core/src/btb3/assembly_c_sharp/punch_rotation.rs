@@ -11,6 +11,11 @@ use crate::engine::Gc;
 use crate::engine::Vec3;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::engine::random;
+use crate::btb2::compat_q7 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_MODE;
 
 // ==================================================================== PunchRotation
 /// C# class `PunchRotation : EZAnimation` (Assembly-CSharp\PunchRotation.cs:3).
@@ -67,7 +72,10 @@ impl PunchRotation {
     //     }
     // }
     pub fn start_1(self: &Gc<Self>, sub: Option<Gc<GameObject>>, mag: Vec3, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("PunchRotation.Start")
+        if !compat::go_null(&sub) {
+            let le = compat::local_euler_angles(&sub.as_ref().unwrap().transform);
+            self.start_2(sub, le, mag, dur, delay, start_del, del);
+        }
     }
 
     // public void Start(GameObject sub, Vector3 begin, Vector3 mag, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -113,7 +121,7 @@ impl EZAnimationVirtual for PunchRotation {
     //     return subject;
     // }
     fn get_subject(self: Gc<Self>) -> uc::Object {
-        todo_port!("PunchRotation.GetSubject")
+        compat::as_object(&self.subject)
     }
 
     // public override void _end()
@@ -126,7 +134,13 @@ impl EZAnimationVirtual for PunchRotation {
     //     base._end();
     // }
     fn _end(self: Gc<Self>) {
-        todo_port!("PunchRotation._end")
+        let s = self.m();
+        if let Some(t) = compat::live_trans(&s.sub_trans) {
+            compat::set_local_euler_angles(&t, s.start);
+            compat::broadcast_message(&t, "OnEZRotated");
+        }
+        // base._end() = _stop()
+        EZAnimation::_stop(&self);
     }
 
     // protected override void WaitDone()
@@ -138,7 +152,11 @@ impl EZAnimationVirtual for PunchRotation {
     //     }
     // }
     fn wait_done(self: Gc<Self>) {
-        todo_port!("PunchRotation.WaitDone")
+        let s = self.m();
+        // base.WaitDone(): empty
+        if let Some(t) = compat::live_trans(&s.sub_trans) {
+            s.start = compat::local_euler_angles(&t);
+        }
     }
 
     // protected override void DoAnim()
@@ -156,7 +174,17 @@ impl EZAnimationVirtual for PunchRotation {
     //     subTrans.BroadcastMessage("OnEZRotated", SendMessageOptions.DontRequireReceiver);
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("PunchRotation.DoAnim")
+        let s = self.m();
+        let Some(t) = compat::live_trans(&s.sub_trans) else {
+            EZAnimation::_stop(&self);
+            return;
+        };
+        s.factor = s.base_class.time_elapsed / s.base_class.interval;
+        s.temp.x = s.start.x + EZAnimation::punch(s.magnitude.x, s.factor);
+        s.temp.y = s.start.y + EZAnimation::punch(s.magnitude.y, s.factor);
+        s.temp.z = s.start.z + EZAnimation::punch(s.magnitude.z, s.factor);
+        t.m().local_rotation = compat::euler(s.temp);
+        compat::broadcast_message(&t, "OnEZRotated");
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)

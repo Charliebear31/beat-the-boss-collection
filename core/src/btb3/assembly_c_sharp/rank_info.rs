@@ -3,6 +3,8 @@
 
 use crate::btb3::unity_compat as uc;
 use crate::engine::Gc;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
 
 // ==================================================================== RankInfo
 /// C# class `RankInfo` (Assembly-CSharp\RankInfo.cs:1).
@@ -49,7 +51,7 @@ impl RankInfo {
     //     return fullRankTitle[(int)GameModel.language];
     // }
     pub fn get_full_rank_title(self: &Gc<Self>) -> String {
-        todo_port!("RankInfo.GetFullRankTitle")
+        self.full_rank_title[GameModel::language() as usize].clone()
     }
 
     // public string GetRankTitle()
@@ -57,7 +59,7 @@ impl RankInfo {
     //     return rankTitle[(int)GameModel.language];
     // }
     pub fn get_rank_title(self: &Gc<Self>) -> String {
-        todo_port!("RankInfo.GetRankTitle")
+        self.rank_title[GameModel::language() as usize].clone()
     }
 
     pub fn level(self: &Gc<Self>) -> i32 {

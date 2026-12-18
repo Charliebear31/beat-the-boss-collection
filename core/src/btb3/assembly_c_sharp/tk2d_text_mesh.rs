@@ -115,7 +115,27 @@ impl tk2dTextMesh {
     //     data.version = 1;
     // }
     pub fn upgrade_data(self: &Gc<Self>) {
-        todo_port!("tk2dTextMesh.UpgradeData")
+        let s = self.m();
+        let data = s.data.clone().expect("NullReferenceException: data");
+        let d = data.m();
+        if d.version != 1 {
+            d.font = s._font.clone();
+            d.text = s._text.clone();
+            d.color = s._color;
+            d.color2 = s._color2;
+            d.use_gradient = s._use_gradient;
+            d.texture_gradient = s._texture_gradient;
+            d.anchor = s._anchor;
+            d.scale = s._scale;
+            d.kerning = s._kerning;
+            d.max_chars = s._max_chars;
+            d.inline_styling = s._inline_styling;
+            d.formatting = s._formatting;
+            d.word_wrap_width = s._word_wrap_width;
+            d.spacing = s.spacing;
+            d.line_spacing = s.line_spacing;
+        }
+        d.version = 1;
     }
 
     // private static int GetInlineStyleCommandLength(int cmdSymbol)
@@ -139,7 +159,15 @@ impl tk2dTextMesh {
     //     return result;
     // }
     pub fn get_inline_style_command_length(cmd_symbol: i32) -> i32 {
-        todo_port!("tk2dTextMesh.GetInlineStyleCommandLength")
+        let mut result = 0;
+        match cmd_symbol {
+            99 => result = 5,
+            67 => result = 9,
+            103 => result = 9,
+            71 => result = 17,
+            _ => {}
+        }
+        result
     }
 
     // public string FormatText(string unformattedString)
@@ -149,7 +177,9 @@ impl tk2dTextMesh {
     //     return _targetString;
     // }
     pub fn format_text(self: &Gc<Self>, unformatted_string: &str) -> String {
-        todo_port!("tk2dTextMesh.FormatText")
+        let mut _target_string = String::new();
+        self.format_text_2(&mut _target_string, unformatted_string);
+        _target_string
     }
 
     // private void FormatText()
@@ -157,7 +187,11 @@ impl tk2dTextMesh {
     //     FormatText(ref _formattedText, data.text);
     // }
     pub fn format_text_1(self: &Gc<Self>) {
-        todo_port!("tk2dTextMesh.FormatText")
+        let s = self.m();
+        let src = s.data.as_ref().expect("NullReferenceException: data").text.clone();
+        let mut t = s._formatted_text.clone();
+        self.format_text_2(&mut t, &src);
+        s._formatted_text = t;
     }
 
     // private void FormatText(ref string _targetString, string _source)
@@ -264,7 +298,101 @@ impl tk2dTextMesh {
     //     _targetString = stringBuilder.ToString();
     // }
     pub fn format_text_2(self: &Gc<Self>, _target_string: &mut String, _source: &str) {
-        todo_port!("tk2dTextMesh.FormatText")
+        use crate::btb2::compat_q20::{utf16, from_utf16, v2_eq};
+        self.init_instance();
+        let s = self.m();
+        let fi = s._font_inst.clone().expect("NullReferenceException: _fontInst");
+        if !self.formatting() || self.word_wrap_width() == 0 || v2_eq(fi.texel_size, Vec2::ZERO) {
+            *_target_string = _source.to_string();
+            return;
+        }
+        let data = s.data.clone().expect("NullReferenceException: data");
+        let src = utf16(_source);
+        let num = fi.texel_size.x * self.word_wrap_width() as f32;
+        let mut string_builder: Vec<u16> = Vec::with_capacity(src.len());
+        let mut num2 = 0.0f32;
+        let mut num3 = 0.0f32;
+        let mut num4: i32 = -1;
+        let mut num5: i32 = -1;
+        let mut flag = false;
+        let mut i: i32 = 0;
+        while (i as usize) < src.len() {
+            let mut c = src[i as usize];
+            let flag2 = c == '^' as u16;
+            let tk2d_font_char2;
+            if fi.use_dictionary {
+                if !fi.char_dict.contains_key(&(c as i32)) {
+                    c = 0;
+                }
+                tk2d_font_char2 = fi.char_dict[&(c as i32)].clone().expect("NullReferenceException: charDict[c]");
+            } else {
+                if c as usize >= fi.chars.len() {
+                    c = 0;
+                }
+                tk2d_font_char2 = fi.chars[c as usize].clone().expect("NullReferenceException: chars[c]");
+            }
+            if flag2 {
+                c = '^' as u16;
+            }
+            if flag {
+                flag = false;
+                i += 1;
+                continue;
+            }
+            if data.inline_styling && c == '^' as u16 && ((i + 1) as usize) < src.len() {
+                if src[(i + 1) as usize] != '^' as u16 {
+                    let inline_style_command_length = Self::get_inline_style_command_length(src[(i + 1) as usize] as i32);
+                    let num6 = 1 + inline_style_command_length;
+                    for j in 0..num6 {
+                        if ((i + j) as usize) < src.len() {
+                            string_builder.push(src[(i + j) as usize]);
+                        }
+                    }
+                    i += num6 - 1;
+                    i += 1;
+                    continue;
+                }
+                flag = true;
+                string_builder.push('^' as u16);
+            }
+            match c {
+                10 => {
+                    num2 = 0.0;
+                    num3 = 0.0;
+                    num4 = string_builder.len() as i32;
+                    num5 = i;
+                }
+                32 => {
+                    num2 += (tk2d_font_char2.advance + data.spacing) * data.scale.x;
+                    num3 = num2;
+                    num4 = string_builder.len() as i32;
+                    num5 = i;
+                }
+                _ => {
+                    if num2 + tk2d_font_char2.p1.x * data.scale.x > num {
+                        if num3 > 0.0 {
+                            num3 = 0.0;
+                            num2 = 0.0;
+                            // stringBuilder.Remove(num4 + 1, stringBuilder.Length - num4 - 1)
+                            let start = (num4 + 1) as usize;
+                            if start > string_builder.len() { panic!("ArgumentOutOfRangeException: StringBuilder.Remove"); }
+                            string_builder.truncate(start);
+                            string_builder.push('\n' as u16);
+                            i = num5;
+                            i += 1;
+                            continue;
+                        }
+                        string_builder.push('\n' as u16);
+                        num2 = (tk2d_font_char2.advance + data.spacing) * data.scale.x;
+                    } else {
+                        num2 += (tk2d_font_char2.advance + data.spacing) * data.scale.x;
+                    }
+                }
+            }
+            string_builder.push(c);
+            i += 1;
+        }
+        *_target_string = from_utf16(&string_builder);
     }
 
     // private void SetNeedUpdate(UpdateFlags uf)
@@ -280,7 +408,13 @@ impl tk2dTextMesh {
     //     }
     // }
     pub fn set_need_update(self: &Gc<Self>, uf: tk2dTextMesh_UpdateFlags) {
-        todo_port!("tk2dTextMesh.SetNeedUpdate")
+        let s = self.m();
+        if s.update_flags == tk2dTextMesh_UpdateFlags::UpdateNone {
+            s.update_flags = s.update_flags | uf;
+            crate::btb3::assembly_c_sharp::tk2d_update_manager::tk2dUpdateManager::queue_commit(Some(self.clone()));
+        } else {
+            s.update_flags = s.update_flags | uf;
+        }
     }
 
     // private void InitInstance()
@@ -292,7 +426,13 @@ impl tk2dTextMesh {
     //     }
     // }
     pub fn init_instance(self: &Gc<Self>) {
-        todo_port!("tk2dTextMesh.InitInstance")
+        let s = self.m();
+        if let Some(data) = s.data.clone() {
+            if let Some(font) = data.font.clone().filter(|f| !f.base.is_destroyed()) {
+                s._font_inst = font.inst();
+                s._font_inst.as_ref().expect("NullReferenceException: _fontInst").init_dictionary();
+            }
+        }
     }
 
     // private void Awake()
@@ -311,7 +451,18 @@ impl tk2dTextMesh {
     //     updateFlags = UpdateFlags.UpdateNone;
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dTextMesh.Awake")
+        self.upgrade_data();
+        let s = self.m();
+        let data = s.data.clone().expect("NullReferenceException: data");
+        if let Some(font) = data.font.clone().filter(|f| !f.base.is_destroyed()) {
+            s._font_inst = font.inst();
+        }
+        s.update_flags = tk2dTextMesh_UpdateFlags::UpdateBuffers;
+        if crate::btb2::compat_q20::alive(&data.font) {
+            self.init_1();
+            self.update_material();
+        }
+        s.update_flags = tk2dTextMesh_UpdateFlags::UpdateNone;
     }
 
     // protected void OnDestroy()
@@ -331,7 +482,20 @@ impl tk2dTextMesh {
     //     }
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("tk2dTextMesh.OnDestroy")
+        use crate::btb2::compat_q20::{alive, mesh_alive};
+        let s = self.m();
+        if !alive(&s.mesh_filter) {
+            s.mesh_filter = s.base.game_object().get_component::<MeshFilter>();
+        }
+        if alive(&s.mesh_filter) {
+            s.mesh = s.mesh_filter.as_ref().unwrap().shared_mesh();
+        }
+        if mesh_alive(&s.mesh) {
+            crate::btb2::compat_q20::destroy_mesh_immediate(s.mesh.as_ref().unwrap());
+            // PORT: Unity still has the MeshFilter here (components of a destroyed object go together, after
+            // OnDestroy); this engine may have removed it already, so there is nothing left to clear.
+            if let Some(mf) = s.mesh_filter.as_ref().filter(|_| alive(&s.mesh_filter)) { mf.set_mesh(None); }
+        }
     }
 
     // public int NumDrawnCharacters()
@@ -344,7 +508,12 @@ impl tk2dTextMesh {
     //     return num;
     // }
     pub fn num_drawn_characters(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dTextMesh.NumDrawnCharacters")
+        let mut num = self.num_total_characters();
+        let max_chars = self.data.as_ref().expect("NullReferenceException: data").max_chars;
+        if num > max_chars {
+            num = max_chars;
+        }
+        num
     }
 
     // public int NumTotalCharacters()
@@ -392,7 +561,45 @@ impl tk2dTextMesh {
     //     return num;
     // }
     pub fn num_total_characters(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dTextMesh.NumTotalCharacters")
+        self.init_instance();
+        let s = self.m();
+        if (s.update_flags.0 & (tk2dTextMesh_UpdateFlags::UpdateText.0 | tk2dTextMesh_UpdateFlags::UpdateBuffers.0)) != 0 {
+            self.format_text_1();
+        }
+        let fi = s._font_inst.clone().expect("NullReferenceException: _fontInst");
+        let data = s.data.clone().expect("NullReferenceException: data");
+        let ft = crate::btb2::compat_q20::utf16(&s._formatted_text);
+        let mut num = 0;
+        let mut i: i32 = 0;
+        while (i as usize) < ft.len() {
+            let mut num2 = ft[i as usize] as i32;
+            let flag = num2 == 94;
+            if fi.use_dictionary {
+                if !fi.char_dict.contains_key(&num2) {
+                    num2 = 0;
+                }
+            } else if num2 >= fi.chars.len() as i32 {
+                num2 = 0;
+            }
+            if flag {
+                num2 = 94;
+            }
+            if num2 == 10 {
+                i += 1;
+                continue;
+            }
+            if data.inline_styling && num2 == 94 && ((i + 1) as usize) < ft.len() {
+                if ft[(i + 1) as usize] != '^' as u16 {
+                    i += Self::get_inline_style_command_length(ft[(i + 1) as usize] as i32);
+                    i += 1;
+                    continue;
+                }
+                i += 1;
+            }
+            num += 1;
+            i += 1;
+        }
+        num
     }
 
     // [Obsolete("Use GetEstimatedMeshBoundsForString().size instead")]
@@ -401,7 +608,9 @@ impl tk2dTextMesh {
     //     return tk2dTextGeomGen.GetMeshDimensionsForString(str, tk2dTextGeomGen.Data(data, _fontInst, _formattedText));
     // }
     pub fn get_mesh_dimensions_for_string(self: &Gc<Self>, str: &str) -> Vec2 {
-        todo_port!("tk2dTextMesh.GetMeshDimensionsForString")
+        use crate::btb3::assembly_c_sharp::tk2d_text_geom_gen::tk2dTextGeomGen;
+        let s = self.m();
+        tk2dTextGeomGen::get_mesh_dimensions_for_string(str, tk2dTextGeomGen::data(s.data.clone(), s._font_inst.clone(), &s._formatted_text.clone()))
     }
 
     // public Bounds GetEstimatedMeshBoundsForString(string str)
@@ -415,7 +624,21 @@ impl tk2dTextMesh {
     //     return new Bounds(new Vector3(xAnchorForWidth + meshDimensionsForString.x * 0.5f, yAnchorForHeight + meshDimensionsForString.y * 0.5f + num, 0f), Vector3.Scale(meshDimensionsForString, new Vector3(1f, -1f, 1f)));
     // }
     pub fn get_estimated_mesh_bounds_for_string(self: &Gc<Self>, str: &str) -> Bounds {
-        todo_port!("tk2dTextMesh.GetEstimatedMeshBoundsForString")
+        use crate::btb3::assembly_c_sharp::tk2d_text_geom_gen::tk2dTextGeomGen;
+        self.init_instance();
+        let s = self.m();
+        let geom_data = tk2dTextGeomGen::data(s.data.clone(), s._font_inst.clone(), &s._formatted_text.clone());
+        let formatted = self.format_text(str);
+        let mesh_dimensions_for_string = tk2dTextGeomGen::get_mesh_dimensions_for_string(&formatted, geom_data.clone());
+        let y_anchor_for_height = tk2dTextGeomGen::get_y_anchor_for_height(mesh_dimensions_for_string.y, geom_data.clone());
+        let x_anchor_for_width = tk2dTextGeomGen::get_x_anchor_for_width(mesh_dimensions_for_string.x, geom_data.clone());
+        let fi = s._font_inst.clone().expect("NullReferenceException: _fontInst");
+        let data = s.data.clone().expect("NullReferenceException: data");
+        let num = (fi.line_height + data.line_spacing) * data.scale.y;
+        crate::btb2::compat_q20::bounds_new(
+            Vec3::new(x_anchor_for_width + mesh_dimensions_for_string.x * 0.5, y_anchor_for_height + mesh_dimensions_for_string.y * 0.5 + num, 0.0),
+            Vec3::new(mesh_dimensions_for_string.x, mesh_dimensions_for_string.y, 0.0) * Vec3::new(1.0, -1.0, 1.0),
+        )
     }
 
     // public void Init(bool force)
@@ -427,7 +650,10 @@ impl tk2dTextMesh {
     //     Init();
     // }
     pub fn init(self: &Gc<Self>, force: bool) {
-        todo_port!("tk2dTextMesh.Init")
+        if force {
+            self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateBuffers);
+        }
+        self.init_1();
     }
 
     // public void Init()
@@ -512,7 +738,7 @@ impl tk2dTextMesh {
     //     tk2dUpdateManager.FlushQueues();
     // }
     pub fn commit(self: &Gc<Self>) {
-        todo_port!("tk2dTextMesh.Commit")
+        crate::btb3::assembly_c_sharp::tk2d_update_manager::tk2dUpdateManager::flush_queues();
     }
 
     // public void DoNotUse__CommitInternal()
@@ -586,7 +812,76 @@ impl tk2dTextMesh {
     //     updateFlags = UpdateFlags.UpdateNone;
     // }
     pub fn do_not_use__commit_internal(self: &Gc<Self>) {
-        todo_port!("tk2dTextMesh.DoNotUse__CommitInternal")
+        use crate::btb3::assembly_c_sharp::tk2d_text_geom_gen::tk2dTextGeomGen;
+        use crate::btb2::compat_q20::{mesh_alive, color32_from};
+        self.init_instance();
+        let s = self.m();
+        if !crate::btb2::compat_q20::alive(&s._font_inst) {
+            return;
+        }
+        let fi = s._font_inst.clone().unwrap();
+        fi.init_dictionary();
+        let data = s.data.clone().expect("NullReferenceException: data");
+        if (s.update_flags.0 & tk2dTextMesh_UpdateFlags::UpdateBuffers.0) != 0 || !mesh_alive(&s.mesh) {
+            self.init_1();
+        } else {
+            if (s.update_flags.0 & tk2dTextMesh_UpdateFlags::UpdateText.0) != 0 {
+                self.format_text_1();
+                let geom_data = tk2dTextGeomGen::data(s.data.clone(), s._font_inst.clone(), &s._formatted_text.clone());
+                let mut vertices = std::mem::take(&mut s.vertices);
+                let mut uvs = std::mem::take(&mut s.uvs);
+                let mut uv2 = std::mem::take(&mut s.uv2);
+                let mut untinted = std::mem::take(&mut s.untinted_colors);
+                let num = tk2dTextGeomGen::set_text_mesh_geom(&mut vertices, &mut uvs, &mut uv2, &mut untinted, 0, geom_data);
+                s.vertices = vertices;
+                s.uvs = uvs;
+                s.uv2 = uv2;
+                s.untinted_colors = untinted;
+                for i in num..data.max_chars {
+                    let o = (i * 4) as usize;
+                    s.vertices[o] = Vec3::ZERO;
+                    s.vertices[o + 1] = Vec3::ZERO;
+                    s.vertices[o + 2] = Vec3::ZERO;
+                    s.vertices[o + 3] = Vec3::ZERO;
+                }
+                let mesh = s.mesh.clone().unwrap();
+                mesh.m().set_vertices(s.vertices.clone());
+                crate::btb2::compat_q20::mesh_set_uv(&mesh, &s.uvs);
+                if fi.texture_gradients {
+                    crate::btb2::compat_q20::mesh_set_uv2(&mesh, &s.uv2);
+                }
+                if fi.is_packed {
+                    s.colors = s.untinted_colors.clone();
+                    crate::btb2::compat_q20::mesh_set_colors32(&mesh, &s.colors);
+                }
+                if data.inline_styling {
+                    self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateColors);
+                }
+                mesh.m().recalculate_bounds();
+                let b = crate::btb3::assembly_c_sharp::tk2d_base_sprite::tk2dBaseSprite::adjusted_mesh_bounds(crate::btb2::compat_q20::mesh_bounds(&mesh), data.render_layer);
+                crate::btb2::compat_q20::mesh_set_bounds(&mesh, b);
+            }
+            if !self.font().expect("NullReferenceException: font").is_packed && (s.update_flags.0 & tk2dTextMesh_UpdateFlags::UpdateColors.0) != 0 {
+                let color = color32_from(data.color);
+                let color2 = if !data.use_gradient { color32_from(data.color) } else { color32_from(data.color2) };
+                for j in 0..s.colors.len() {
+                    let color3 = if j % 4 >= 2 { color2 } else { color };
+                    let u = s.untinted_colors[j];
+                    let mut b = (u.r as i32 * color3.r as i32 / 255) as u8;
+                    let mut b2 = (u.g as i32 * color3.g as i32 / 255) as u8;
+                    let mut b3 = (u.b as i32 * color3.b as i32 / 255) as u8;
+                    let b4 = (u.a as i32 * color3.a as i32 / 255) as u8;
+                    if fi.premultiplied_alpha {
+                        b = (b as i32 * b4 as i32 / 255) as u8;
+                        b2 = (b2 as i32 * b4 as i32 / 255) as u8;
+                        b3 = (b3 as i32 * b4 as i32 / 255) as u8;
+                    }
+                    s.colors[j] = uc::Color32::new(b, b2, b3, b4);
+                }
+                crate::btb2::compat_q20::mesh_set_colors32(s.mesh.as_ref().unwrap(), &s.colors);
+            }
+        }
+        s.update_flags = tk2dTextMesh_UpdateFlags::UpdateNone;
     }
 
     // public void MakePixelPerfect()
@@ -631,7 +926,13 @@ impl tk2dTextMesh {
     //     return true;
     // }
     pub fn uses_sprite_collection(self: &Gc<Self>, sprite_collection: Option<Gc<tk2dSpriteCollectionData>>) -> bool {
-        todo_port!("tk2dTextMesh.UsesSpriteCollection")
+        let data = self.data.clone().expect("NullReferenceException: data");
+        if let Some(font) = data.font.clone().filter(|f| !f.base.is_destroyed()) {
+            if crate::btb2::compat_q20::alive(&font.sprite_collection) {
+                return crate::btb2::compat_q20::same(&font.sprite_collection, &sprite_collection);
+            }
+        }
+        true
     }
 
     // private void UpdateMaterial()
@@ -655,12 +956,18 @@ impl tk2dTextMesh {
     //     Init(force: true);
     // }
     pub fn force_build(self: &Gc<Self>) {
-        todo_port!("tk2dTextMesh.ForceBuild")
+        let s = self.m();
+        let data = s.data.clone().expect("NullReferenceException: data");
+        if let Some(font) = data.font.clone() {
+            s._font_inst = font.inst();
+            self.update_material();
+        }
+        self.init(true);
     }
 
     // => _formattedText
     pub fn formatted_text(self: &Gc<Self>) -> String {
-        todo_port!("tk2dTextMesh.FormattedText.get")
+        self._formatted_text.clone()
     }
 
     // get
@@ -669,7 +976,8 @@ impl tk2dTextMesh {
     //     return data.font;
     // }
     pub fn font(self: &Gc<Self>) -> Option<Gc<tk2dFontData>> {
-        todo_port!("tk2dTextMesh.font.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").font.clone()
     }
 
     // set
@@ -681,7 +989,13 @@ impl tk2dTextMesh {
     //     UpdateMaterial();
     // }
     pub fn set_font(self: &Gc<Self>, value: Option<Gc<tk2dFontData>>) {
-        todo_port!("tk2dTextMesh.font.set")
+        self.upgrade_data();
+        let s = self.m();
+        let data = s.data.clone().expect("NullReferenceException: data");
+        data.m().font = value;
+        s._font_inst = data.font.as_ref().expect("NullReferenceException: data.font").inst();
+        self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateText);
+        self.update_material();
     }
 
     // get
@@ -690,7 +1004,8 @@ impl tk2dTextMesh {
     //     return data.formatting;
     // }
     pub fn formatting(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dTextMesh.formatting.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").formatting
     }
 
     // set
@@ -703,7 +1018,12 @@ impl tk2dTextMesh {
     //     }
     // }
     pub fn set_formatting(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dTextMesh.formatting.set")
+        self.upgrade_data();
+        let data = self.data.clone().expect("NullReferenceException: data");
+        if data.formatting != value {
+            data.m().formatting = value;
+            self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateText);
+        }
     }
 
     // get
@@ -712,7 +1032,8 @@ impl tk2dTextMesh {
     //     return data.wordWrapWidth;
     // }
     pub fn word_wrap_width(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dTextMesh.wordWrapWidth.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").word_wrap_width
     }
 
     // set
@@ -725,7 +1046,12 @@ impl tk2dTextMesh {
     //     }
     // }
     pub fn set_word_wrap_width(self: &Gc<Self>, value: i32) {
-        todo_port!("tk2dTextMesh.wordWrapWidth.set")
+        self.upgrade_data();
+        let data = self.data.clone().expect("NullReferenceException: data");
+        if data.word_wrap_width != value {
+            data.m().word_wrap_width = value;
+            self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateText);
+        }
     }
 
     // get
@@ -734,7 +1060,8 @@ impl tk2dTextMesh {
     //     return data.text;
     // }
     pub fn text(self: &Gc<Self>) -> String {
-        todo_port!("tk2dTextMesh.text.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").text.clone()
     }
 
     // set
@@ -744,7 +1071,9 @@ impl tk2dTextMesh {
     //     SetNeedUpdate(UpdateFlags.UpdateText);
     // }
     pub fn set_text(self: &Gc<Self>, value: String) {
-        todo_port!("tk2dTextMesh.text.set")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").m().text = value;
+        self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateText);
     }
 
     // get
@@ -753,7 +1082,8 @@ impl tk2dTextMesh {
     //     return data.color;
     // }
     pub fn color(self: &Gc<Self>) -> Vec4 {
-        todo_port!("tk2dTextMesh.color.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").color
     }
 
     // set
@@ -763,7 +1093,9 @@ impl tk2dTextMesh {
     //     SetNeedUpdate(UpdateFlags.UpdateColors);
     // }
     pub fn set_color(self: &Gc<Self>, value: Vec4) {
-        todo_port!("tk2dTextMesh.color.set")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").m().color = value;
+        self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateColors);
     }
 
     // get
@@ -772,7 +1104,8 @@ impl tk2dTextMesh {
     //     return data.color2;
     // }
     pub fn color2(self: &Gc<Self>) -> Vec4 {
-        todo_port!("tk2dTextMesh.color2.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").color2
     }
 
     // set
@@ -782,7 +1115,9 @@ impl tk2dTextMesh {
     //     SetNeedUpdate(UpdateFlags.UpdateColors);
     // }
     pub fn set_color2(self: &Gc<Self>, value: Vec4) {
-        todo_port!("tk2dTextMesh.color2.set")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").m().color2 = value;
+        self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateColors);
     }
 
     // get
@@ -791,7 +1126,8 @@ impl tk2dTextMesh {
     //     return data.useGradient;
     // }
     pub fn use_gradient(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dTextMesh.useGradient.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").use_gradient
     }
 
     // set
@@ -801,7 +1137,9 @@ impl tk2dTextMesh {
     //     SetNeedUpdate(UpdateFlags.UpdateColors);
     // }
     pub fn set_use_gradient(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dTextMesh.useGradient.set")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").m().use_gradient = value;
+        self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateColors);
     }
 
     // get
@@ -810,7 +1148,8 @@ impl tk2dTextMesh {
     //     return data.anchor;
     // }
     pub fn anchor(self: &Gc<Self>) -> uc::TextAnchor {
-        todo_port!("tk2dTextMesh.anchor.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").anchor
     }
 
     // set
@@ -820,7 +1159,9 @@ impl tk2dTextMesh {
     //     SetNeedUpdate(UpdateFlags.UpdateText);
     // }
     pub fn set_anchor(self: &Gc<Self>, value: uc::TextAnchor) {
-        todo_port!("tk2dTextMesh.anchor.set")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").m().anchor = value;
+        self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateText);
     }
 
     // get
@@ -829,7 +1170,8 @@ impl tk2dTextMesh {
     //     return data.scale;
     // }
     pub fn scale(self: &Gc<Self>) -> Vec3 {
-        todo_port!("tk2dTextMesh.scale.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").scale
     }
 
     // set
@@ -839,7 +1181,9 @@ impl tk2dTextMesh {
     //     SetNeedUpdate(UpdateFlags.UpdateText);
     // }
     pub fn set_scale(self: &Gc<Self>, value: Vec3) {
-        todo_port!("tk2dTextMesh.scale.set")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").m().scale = value;
+        self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateText);
     }
 
     // get
@@ -848,7 +1192,8 @@ impl tk2dTextMesh {
     //     return data.kerning;
     // }
     pub fn kerning(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dTextMesh.kerning.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").kerning
     }
 
     // set
@@ -858,7 +1203,9 @@ impl tk2dTextMesh {
     //     SetNeedUpdate(UpdateFlags.UpdateText);
     // }
     pub fn set_kerning(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dTextMesh.kerning.set")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").m().kerning = value;
+        self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateText);
     }
 
     // get
@@ -867,7 +1214,8 @@ impl tk2dTextMesh {
     //     return data.maxChars;
     // }
     pub fn max_chars(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dTextMesh.maxChars.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").max_chars
     }
 
     // set
@@ -877,7 +1225,9 @@ impl tk2dTextMesh {
     //     SetNeedUpdate(UpdateFlags.UpdateBuffers);
     // }
     pub fn set_max_chars(self: &Gc<Self>, value: i32) {
-        todo_port!("tk2dTextMesh.maxChars.set")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").m().max_chars = value;
+        self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateBuffers);
     }
 
     // get
@@ -886,7 +1236,8 @@ impl tk2dTextMesh {
     //     return data.textureGradient;
     // }
     pub fn texture_gradient(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dTextMesh.textureGradient.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").texture_gradient
     }
 
     // set
@@ -896,7 +1247,10 @@ impl tk2dTextMesh {
     //     SetNeedUpdate(UpdateFlags.UpdateText);
     // }
     pub fn set_texture_gradient(self: &Gc<Self>, value: i32) {
-        todo_port!("tk2dTextMesh.textureGradient.set")
+        self.upgrade_data();
+        let gc = self.font().expect("NullReferenceException: font").gradient_count;
+        self.data.as_ref().expect("NullReferenceException: data").m().texture_gradient = value % gc;
+        self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateText);
     }
 
     // get
@@ -905,7 +1259,8 @@ impl tk2dTextMesh {
     //     return data.inlineStyling;
     // }
     pub fn inline_styling(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dTextMesh.inlineStyling.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").inline_styling
     }
 
     // set
@@ -915,7 +1270,9 @@ impl tk2dTextMesh {
     //     SetNeedUpdate(UpdateFlags.UpdateText);
     // }
     pub fn set_inline_styling(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dTextMesh.inlineStyling.set")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").m().inline_styling = value;
+        self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateText);
     }
 
     // get
@@ -924,7 +1281,8 @@ impl tk2dTextMesh {
     //     return data.spacing;
     // }
     pub fn spacing(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dTextMesh.Spacing.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").spacing
     }
 
     // set
@@ -937,7 +1295,12 @@ impl tk2dTextMesh {
     //     }
     // }
     pub fn set_spacing(self: &Gc<Self>, value: f32) {
-        todo_port!("tk2dTextMesh.Spacing.set")
+        self.upgrade_data();
+        let data = self.data.clone().expect("NullReferenceException: data");
+        if data.spacing != value {
+            data.m().spacing = value;
+            self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateText);
+        }
     }
 
     // get
@@ -946,7 +1309,8 @@ impl tk2dTextMesh {
     //     return data.lineSpacing;
     // }
     pub fn line_spacing(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dTextMesh.LineSpacing.get")
+        self.upgrade_data();
+        self.data.as_ref().expect("NullReferenceException: data").line_spacing
     }
 
     // set
@@ -959,7 +1323,12 @@ impl tk2dTextMesh {
     //     }
     // }
     pub fn set_line_spacing(self: &Gc<Self>, value: f32) {
-        todo_port!("tk2dTextMesh.LineSpacing.set")
+        self.upgrade_data();
+        let data = self.data.clone().expect("NullReferenceException: data");
+        if data.line_spacing != value {
+            data.m().line_spacing = value;
+            self.set_need_update(tk2dTextMesh_UpdateFlags::UpdateText);
+        }
     }
 
     // get
@@ -967,7 +1336,7 @@ impl tk2dTextMesh {
     //     return CachedRenderer.sortingOrder;
     // }
     pub fn sorting_order(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dTextMesh.SortingOrder.get")
+        crate::btb2::compat_q20::renderer_sorting_order(&self.cached_renderer().expect("NullReferenceException: CachedRenderer"))
     }
 
     // set
@@ -979,7 +1348,11 @@ impl tk2dTextMesh {
     //     }
     // }
     pub fn set_sorting_order(self: &Gc<Self>, value: i32) {
-        todo_port!("tk2dTextMesh.SortingOrder.set")
+        let r = self.cached_renderer().expect("NullReferenceException: CachedRenderer");
+        if crate::btb2::compat_q20::renderer_sorting_order(&r) != value {
+            self.data.as_ref().expect("NullReferenceException: data").m().render_layer = value;
+            crate::btb2::compat_q20::renderer_set_sorting_order(&r, value);
+        }
     }
 
     // get
@@ -996,7 +1369,7 @@ impl tk2dTextMesh {
 
     // => inlineStyling && _fontInst.textureGradients
     pub fn use_inline_styling(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dTextMesh.useInlineStyling.get")
+        self.inline_styling() && self._font_inst.as_ref().expect("NullReferenceException: _fontInst").texture_gradients
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

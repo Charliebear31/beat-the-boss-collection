@@ -62,6 +62,10 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
 use crate::engine::ui::Rect;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q11::p9 as compat;
+use crate::btb3::assembly_c_sharp::ui_button::{UIButtonVirtual, UIButton_CONTROL_STATE};
+use crate::btb3::assembly_c_sharp::uv_animation::UVAnimation;
 
 // ==================================================================== UISlider
 /// C# MonoBehaviour `UISlider : AutoSpriteControlBase` (Assembly-CSharp\UISlider.cs:3).
@@ -167,7 +171,22 @@ impl UISlider {
     //     return zero;
     // }
     pub fn calc_knob_start_pos(self: &Gc<Self>) -> Vec3 {
-        todo_port!("UISlider.CalcKnobStartPos")
+        let r = self.sprite_root();
+        let (width, height, stop) = (r.width, r.height, self.stop_knob_from_edge);
+        let mut zero = Vec3::ZERO;
+        match r.anchor {
+            SpriteRoot_ANCHOR_METHOD::TEXTURE_OFFSET => { zero.x = width * -0.5 + stop; }
+            SpriteRoot_ANCHOR_METHOD::UPPER_LEFT => { zero.x = stop; zero.y = height * -0.5; }
+            SpriteRoot_ANCHOR_METHOD::UPPER_CENTER => { zero.x = width * -0.5 + stop; zero.y = height * -0.5; }
+            SpriteRoot_ANCHOR_METHOD::UPPER_RIGHT => { zero.x = width * -1.0 + stop; zero.y = height * -0.5; }
+            SpriteRoot_ANCHOR_METHOD::MIDDLE_LEFT => { zero.x = stop; }
+            SpriteRoot_ANCHOR_METHOD::MIDDLE_CENTER => { zero.x = width * -0.5 + stop; }
+            SpriteRoot_ANCHOR_METHOD::MIDDLE_RIGHT => { zero.x = width * -1.0 + stop; }
+            SpriteRoot_ANCHOR_METHOD::BOTTOM_LEFT => { zero.x = stop; zero.y = height * 0.5; }
+            SpriteRoot_ANCHOR_METHOD::BOTTOM_CENTER => { zero.x = width * -0.5 + stop; zero.y = height * 0.5; }
+            SpriteRoot_ANCHOR_METHOD::BOTTOM_RIGHT => { zero.x = width * -1.0 + stop; zero.y = height * 0.5; }
+        }
+        zero
     }
 
     // protected void UpdateValue()
@@ -206,7 +225,16 @@ impl UISlider {
     //     }
     // }
     pub fn scroll_knob_moved(self: &Gc<Self>, knob: Option<Gc<UIScrollKnob>>, val: f32) {
-        todo_port!("UISlider.ScrollKnobMoved")
+        let _ = knob;
+        self.m().m_value = val;
+        let trunc_val = self.trunc_floor + self.m_value * self.trunc_range;
+        self.update_appearance(trunc_val);
+        if compat::slot_live(&self.script_with_method_to_invoke) {
+            compat::invoke(&self.script_with_method_to_invoke, &self.method_to_invoke, 0.0);
+        }
+        if let Some(d) = self.base_class.change_delegate.clone() {
+            d(Some(self.clone()));
+        }
     }
 
     // protected void UpdateAppearance(float truncVal)
@@ -234,7 +262,7 @@ impl UISlider {
     //     return knob;
     // }
     pub fn get_knob(self: &Gc<Self>) -> Option<Gc<UIScrollKnob>> {
-        todo_port!("UISlider.GetKnob")
+        self.knob.clone()
     }
 
     // public static UISlider Create(string name, Vector3 pos)
@@ -244,7 +272,9 @@ impl UISlider {
     //     return (UISlider)gameObject.AddComponent(typeof(UISlider));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UISlider>> {
-        todo_port!("UISlider.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UISlider::default()))
     }
 
     // public static UISlider Create(string name, Vector3 pos, Quaternion rotation)
@@ -255,7 +285,10 @@ impl UISlider {
     //     return (UISlider)gameObject.AddComponent(typeof(UISlider));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UISlider>> {
-        todo_port!("UISlider.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UISlider::default()))
     }
 
     // get
@@ -263,7 +296,7 @@ impl UISlider {
     //     return m_value;
     // }
     pub fn value(self: &Gc<Self>) -> f32 {
-        todo_port!("UISlider.Value.get")
+        self.m_value
     }
 
     // set
@@ -340,7 +373,7 @@ impl AutoSpriteControlBaseVirtual for UISlider {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("UISlider.controlIsEnabled.get")
+        self.base_class.m_control_is_enabled
     }
 
     // set
@@ -361,7 +394,7 @@ impl AutoSpriteControlBaseVirtual for UISlider {
     //     return transitions;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UISlider.Transitions.get")
+        self.transitions.clone()
     }
 
     // set
@@ -369,7 +402,7 @@ impl AutoSpriteControlBaseVirtual for UISlider {
     //     transitions = value;
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UISlider.Transitions.set")
+        self.m().transitions = value;
     }
 
     // get
@@ -377,7 +410,8 @@ impl AutoSpriteControlBaseVirtual for UISlider {
     //     return base.Container;
     // }
     fn container(self: Gc<Self>) -> Option<Gc<dyn IUIContainer>> {
-        todo_port!("UISlider.Container.get")
+        // base.Container (AutoSpriteControlBase.Container.get)
+        self.base_class.container.clone()
     }
 
     // set
@@ -422,7 +456,10 @@ impl AutoSpriteControlBaseVirtual for UISlider {
     //     return transitions[index];
     // }
     fn get_transitions(self: Gc<Self>, index: i32) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UISlider.GetTransitions")
+        if index as i64 >= self.transitions.len() as i64 {
+            return None;
+        }
+        self.transitions[index as usize].clone()
     }
 
     // public override void OnInput(ref POINTER_INFO ptr)
@@ -525,7 +562,11 @@ impl AutoSpriteControlBaseVirtual for UISlider {
     //     scriptWithMethodToInvoke = gui.DrawScriptSelection(scriptWithMethodToInvoke, ref methodToInvoke);
     // }
     fn draw_pre_transition_ui(self: Gc<Self>, sel_state: i32, gui: Option<Gc<dyn IGUIScriptSelector>>) {
-        todo_port!("UISlider.DrawPreTransitionUI")
+        let _ = sel_state;
+        let mut method = self.method_to_invoke.clone();
+        let script = gui.unwrap().draw_script_selection(self.script_with_method_to_invoke.clone(), &mut method);
+        self.m().method_to_invoke = method;
+        self.m().script_with_method_to_invoke = script;
     }
 }
 
@@ -539,7 +580,7 @@ impl AutoSpriteBaseVirtual for UISlider {
     //     return states;
     // }
     fn states(self: Gc<Self>) -> Vec<Option<Gc<TextureAnim>>> {
-        todo_port!("UISlider.States.get")
+        self.states.clone()
     }
 
     // set
@@ -547,7 +588,7 @@ impl AutoSpriteBaseVirtual for UISlider {
     //     states = value;
     // }
     fn set_states(self: Gc<Self>, value: Vec<Option<Gc<TextureAnim>>>) {
-        todo_port!("UISlider.States.set")
+        self.m().states = value;
     }
 }
 
@@ -775,7 +816,7 @@ impl SpriteRootVirtual for UISlider {
     //     return base.Clipped;
     // }
     fn clipped(self: Gc<Self>) -> bool {
-        todo_port!("UISlider.Clipped.get")
+        self.sprite_root().clipped
     }
 
     // set
@@ -802,7 +843,7 @@ impl SpriteRootVirtual for UISlider {
     //     return base.ClippingRect;
     // }
     fn clipping_rect(self: Gc<Self>) -> Rect3D {
-        todo_port!("UISlider.ClippingRect.get")
+        self.sprite_root().clipping_rect
     }
 
     // set
@@ -1030,7 +1071,7 @@ impl SpriteRootVirtual for UISlider {
     //     Copy(s, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, s: Option<Gc<dyn SpriteRootVirtual>>) {
-        todo_port!("UISlider.Copy")
+        <Self as AutoSpriteControlBaseVirtual>::copy_3(self, s, ControlCopyFlags::All);
     }
 
     // public override void InitUVs()
@@ -1102,7 +1143,7 @@ impl SpriteRootVirtual for UISlider {
     //     return base.RenderCamera;
     // }
     fn render_camera(self: Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("AutoSpriteControlBase.RenderCamera.get")
+        self.sprite_root().render_camera.clone()
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 

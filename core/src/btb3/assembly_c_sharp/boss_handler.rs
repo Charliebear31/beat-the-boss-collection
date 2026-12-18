@@ -25,6 +25,13 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::engine::audio::AudioClip;
+use crate::btb3::assembly_c_sharp::stage_script::StageScriptVirtual;
+use crate::engine::coroutine::wait_seconds;
+use crate::engine::Quat;
+use crate::btb3::compat_b2::*;
+
 
 // ==================================================================== BossHandler
 /// C# MonoBehaviour `BossHandler : UnityEngine.MonoBehaviour` (Assembly-CSharp\BossHandler.cs:5).
@@ -124,7 +131,7 @@ impl BossHandler {
     //     return currentBoss;
     // }
     pub fn get_boss(self: &Gc<Self>) -> Option<Gc<BossScript>> {
-        todo_port!("BossHandler.GetBoss")
+        self.current_boss.clone()
     }
 
     // public float GetDefaultMaxHP()
@@ -132,7 +139,7 @@ impl BossHandler {
     //     return GameModel.instance.serverVars.boosDefaultHP;
     // }
     pub fn get_default_max_hp(self: &Gc<Self>) -> f32 {
-        todo_port!("BossHandler.GetDefaultMaxHP")
+        server_vars().boos_default_hp
     }
 
     // public void RememberBossHP()
@@ -165,7 +172,7 @@ impl BossHandler {
     //     GetCurrentBoss().MakeBossKinematic(iIsKinematic: true);
     // }
     pub fn make_boss_kinematic(self: &Gc<Self>) {
-        todo_port!("BossHandler.MakeBossKinematic")
+        BossScript::make_boss_kinematic(&self.get_current_boss().expect("GetCurrentBoss() is null"), true);
     }
 
     // public void MakeBossNotKinematic()
@@ -173,7 +180,7 @@ impl BossHandler {
     //     GetCurrentBoss().MakeBossKinematic(iIsKinematic: false);
     // }
     pub fn make_boss_not_kinematic(self: &Gc<Self>) {
-        todo_port!("BossHandler.MakeBossNotKinematic")
+        BossScript::make_boss_kinematic(&self.get_current_boss().expect("GetCurrentBoss() is null"), false);
     }
 
     // public void ReviveBoss()
@@ -398,7 +405,7 @@ impl BossHandler {
     //     allBosses.Add(iBossScript);
     // }
     pub fn add_boss(self: &Gc<Self>, i_boss_script: Option<Gc<BossScript>>) {
-        todo_port!("BossHandler.AddBoss")
+        self.m().all_bosses.push(i_boss_script);
     }
 
     // public void RemoveBoss(BossScript iBossScript)
@@ -406,7 +413,7 @@ impl BossHandler {
     //     RemoveBoss(iBossScript, destroyBoss: true);
     // }
     pub fn remove_boss(self: &Gc<Self>, i_boss_script: Option<Gc<BossScript>>) {
-        todo_port!("BossHandler.RemoveBoss")
+        self.remove_boss_1(i_boss_script, true);
     }
 
     // public void RemoveBoss(BossScript iBossScript, bool destroyBoss)
@@ -433,7 +440,11 @@ impl BossHandler {
     //     }
     // }
     pub fn remove_all_bosses(self: &Gc<Self>) {
-        todo_port!("BossHandler.RemoveAllBosses")
+        let mut num = self.all_bosses.len() as i32 - 1;
+        while num >= 0 {
+            self.remove_boss(self.all_bosses[num as usize].clone());
+            num -= 1;
+        }
     }
 
     // public void LoadBossCustomizationProfile(BossCustomizationProfile bossCustomizationProfile)

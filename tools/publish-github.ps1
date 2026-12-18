@@ -15,7 +15,7 @@ if (-not (Test-Path $EXE)) { throw "no exe at $EXE" }
 # Source: commit anything changed and push (MinGit + gh login; msys git cannot push).
 $ErrorActionPreference = 'Continue'
 & $GIT -C $BTBDIR add -A 2>$null
-& $GIT -C $BTBDIR commit -q -m "v$Version" 2>$null
+& $GIT -C $BTBDIR commit -q -m "v$Version" -m "Co-authored-by: Claude <noreply@anthropic.com>" 2>$null
 & $GIT -C $BTBDIR -c "credential.helper=" -c "credential.helper=!'C:/Program Files/GitHub CLI/gh.exe' auth git-credential" push origin main 2>&1 | ForEach-Object { "$_" }
 $ErrorActionPreference = 'Stop'
 

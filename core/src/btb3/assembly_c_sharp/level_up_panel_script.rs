@@ -16,6 +16,10 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::engine::Vec3;
+use crate::engine::scene::MSG_UPDATE;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== LevelUpPanelScript
 /// C# MonoBehaviour `LevelUpPanelScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\LevelUpPanelScript.cs:4).
@@ -184,7 +188,20 @@ impl LevelUpPanelScript {
     //     return iColor;
     // }
     pub fn play_color_change_action(self: &Gc<Self>, i_color: Vec4, color_diffr: f32, color_diffb: f32, color_diffg: f32, color_diffa: f32, is_add_values: bool) -> Vec4 {
-        todo_port!("LevelUpPanelScript.PlayColorChangeAction")
+        let _ = self;
+        let mut i_color = i_color;
+        if is_add_values {
+            i_color.x += color_diffr;
+            i_color.z += color_diffb;
+            i_color.y += color_diffg;
+            i_color.w += color_diffa;
+        } else {
+            i_color.x -= color_diffr;
+            i_color.z -= color_diffb;
+            i_color.y -= color_diffg;
+            i_color.w -= color_diffa;
+        }
+        i_color
     }
 
     // public void SetNewLevel(int iLevel)
@@ -192,7 +209,7 @@ impl LevelUpPanelScript {
     //     LevelText.GetComponent<SpriteText>().text = string.Empty + iLevel;
     // }
     pub fn set_new_level(self: &Gc<Self>, i_level: i32) {
-        todo_port!("LevelUpPanelScript.SetNewLevel")
+        self.level_text.as_ref().expect("NullReferenceException: LevelText").get_component::<SpriteText>().expect("NullReferenceException: SpriteText").m().text = format!("{}", i_level);
     }
 
     // public void SetNewReward(int iReward)
@@ -201,7 +218,10 @@ impl LevelUpPanelScript {
     //     StartCoroutine(AnimateRewardNumber(iReward, 1f));
     // }
     pub fn set_new_reward(self: &Gc<Self>, i_reward: i32) {
-        todo_port!("LevelUpPanelScript.SetNewReward")
+        use crate::btb3::assembly_c_sharp::game_model::GameModel;
+        use crate::btb3::assembly_c_sharp::income_type::IncomeType;
+        GameModel::instance().expect("NullReferenceException: GameModel.instance").add_diamonds_1(i_reward as f32, 10.0, IncomeType::LevelUp);
+        crate::engine::coroutine::start_coroutine(&self.base, Self::animate_reward_number(self.clone(), i_reward, 1.0));
     }
 
     // private IEnumerator AnimateRewardNumber(int iReward, float iTime)

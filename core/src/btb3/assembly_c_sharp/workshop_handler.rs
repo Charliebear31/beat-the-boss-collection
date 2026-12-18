@@ -39,7 +39,7 @@ impl WorkshopHandler {
     // {
     // }
     pub fn update(self: &Gc<Self>) {
-        todo_port!("WorkshopHandler.Update")
+        let _ = self;
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

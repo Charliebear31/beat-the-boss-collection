@@ -36,6 +36,11 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q9 as c6;
+use crate::btb3::assembly_c_sharp::ez_animator::EZAnimator;
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_POINTER_TYPE;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== UIButton3D
 /// C# MonoBehaviour `UIButton3D : ControlBase` (Assembly-CSharp\UIButton3D.cs:3).
@@ -94,7 +99,7 @@ impl UIButton3D {
     //     SetControlState(s, suppressTransitions: false);
     // }
     pub fn set_control_state(self: &Gc<Self>, s: UIButton3D_CONTROL_STATE) {
-        todo_port!("UIButton3D.SetControlState")
+        self.set_control_state_1(s, false)
     }
 
     // public virtual void SetControlState(CONTROL_STATE s, bool suppressTransitions)
@@ -131,7 +136,36 @@ impl UIButton3D {
     //     }
     // }
     pub fn set_control_state_1(self: &Gc<Self>, s: UIButton3D_CONTROL_STATE, suppress_transitions: bool) {
-        todo_port!("UIButton3D.SetControlState")
+        let b = self.m();
+        if b.m_ctrl_state == s {
+            return;
+        }
+        let pt = b.prev_transition.clone();
+        let ne = |o: Option<Gc<EZTransition>>| -> bool {
+            match (&pt, &o) {
+                (Some(a), Some(c)) => !Gc::ptr_eq(a, c),
+                (None, None) => false,
+                _ => true,
+            }
+        };
+        if !b.always_finish_active_transition || (ne(tl_get(&b.transitions, 2, 0)) && ne(tl_get(&b.transitions, 2, 1))) {
+            let ctrl_state = b.m_ctrl_state as i32;
+            b.m_ctrl_state = s;
+            ControlBase::use_state_label(self, s as i32);
+            if s == UIButton3D_CONTROL_STATE::DISABLED {
+                b.base_class.m_control_is_enabled = false;
+            } else {
+                b.base_class.m_control_is_enabled = true;
+            }
+            if !suppress_transitions {
+                if let Some(p) = b.prev_transition.clone() {
+                    p.stop_safe();
+                }
+                self.start_transition(s as i32, ctrl_state);
+            }
+        } else if !suppress_transitions {
+            self.queue_transition(s as i32, 2);
+        }
     }
 
     // protected int DetermineNextTransition(int newState, int prevState)
@@ -193,7 +227,7 @@ impl UIButton3D {
     //     return result;
     // }
     pub fn determine_next_transition(self: &Gc<Self>, new_state: i32, prev_state: i32) -> i32 {
-        todo_port!("UIButton3D.DetermineNextTransition")
+        c6::btn_determine_next_transition(new_state, prev_state)
     }
 
     // protected void StartTransition(int newState, int prevState)
@@ -203,7 +237,10 @@ impl UIButton3D {
     //     prevTransition.Start();
     // }
     pub fn start_transition(self: &Gc<Self>, new_state: i32, prev_state: i32) {
-        todo_port!("UIButton3D.StartTransition")
+        let num = self.determine_next_transition(new_state, prev_state);
+        let b = self.m();
+        b.prev_transition = tl_get(&b.transitions, new_state, num);
+        b.prev_transition.clone().unwrap().start();
     }
 
     // protected void QueueTransition(int newState, int prevState)
@@ -220,7 +257,15 @@ impl UIButton3D {
     //     }
     // }
     pub fn queue_transition(self: &Gc<Self>, new_state: i32, prev_state: i32) {
-        todo_port!("UIButton3D.QueueTransition")
+        let b = self.m();
+        if !b.base_class.deleted {
+            b.next_transition = tl_get(&b.transitions, new_state, self.determine_next_transition(new_state, prev_state));
+            b.next_state = UIButton3D_CONTROL_STATE::from_i32(new_state);
+            if !b.transition_queued {
+                if let Some(p) = b.prev_transition.clone() { p.add_transition_end_delegate(run_followup_del(self)); }
+            }
+            b.transition_queued = true;
+        }
     }
 
     // protected void RunFollowupTrans(EZTransition trans)
@@ -237,7 +282,16 @@ impl UIButton3D {
     //     SetControlState(nextState);
     // }
     pub fn run_followup_trans(self: &Gc<Self>, trans: Option<Gc<EZTransition>>) {
-        todo_port!("UIButton3D.RunFollowupTrans")
+        let b = self.m();
+        if b.base_class.deleted {
+            if let Some(t) = &trans { t.remove_transition_end_delegate(run_followup_del(self)); }
+            return;
+        }
+        b.prev_transition = None;
+        b.next_transition = None;
+        if let Some(t) = &trans { t.remove_transition_end_delegate(run_followup_del(self)); }
+        b.transition_queued = false;
+        self.set_control_state(b.next_state);
     }
 
     // public static UIButton3D Create(string name, Vector3 pos)
@@ -247,7 +301,9 @@ impl UIButton3D {
     //     return (UIButton3D)gameObject.AddComponent(typeof(UIButton3D));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UIButton3D>> {
-        todo_port!("UIButton3D.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIButton3D::default()))
     }
 
     // public static UIButton3D Create(string name, Vector3 pos, Quaternion rotation)
@@ -258,12 +314,15 @@ impl UIButton3D {
     //     return (UIButton3D)gameObject.AddComponent(typeof(UIButton3D));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UIButton3D>> {
-        todo_port!("UIButton3D.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIButton3D::default()))
     }
 
     // => m_ctrlState
     pub fn control_state(self: &Gc<Self>) -> UIButton3D_CONTROL_STATE {
-        todo_port!("UIButton3D.controlState.get")
+        self.m_ctrl_state
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -315,7 +374,7 @@ impl ControlBaseVirtual for UIButton3D {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("UIButton3D.controlIsEnabled.get")
+        self.base_class.m_control_is_enabled
     }
 
     // set
@@ -331,12 +390,17 @@ impl ControlBaseVirtual for UIButton3D {
     //     }
     // }
     fn set_control_is_enabled(self: Gc<Self>, value: bool) {
-        todo_port!("UIButton3D.controlIsEnabled.set")
+        self.m().base_class.m_control_is_enabled = value;
+        if !value {
+            self.set_control_state(UIButton3D_CONTROL_STATE::DISABLED);
+        } else {
+            self.set_control_state(UIButton3D_CONTROL_STATE::NORMAL);
+        }
     }
 
     // => states
     fn states(self: Gc<Self>) -> Vec<String> {
-        todo_port!("UIButton3D.States.get")
+        self.states.clone()
     }
 
     // get
@@ -344,7 +408,7 @@ impl ControlBaseVirtual for UIButton3D {
     //     return transitions;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UIButton3D.Transitions.get")
+        self.transitions.clone()
     }
 
     // set
@@ -352,7 +416,7 @@ impl ControlBaseVirtual for UIButton3D {
     //     transitions = value;
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UIButton3D.Transitions.set")
+        self.m().transitions = value;
     }
 
     // get
@@ -394,7 +458,10 @@ impl ControlBaseVirtual for UIButton3D {
     //     return transitions[index];
     // }
     fn get_transitions(self: Gc<Self>, index: i32) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UIButton3D.GetTransitions")
+        if index as usize >= self.transitions.len() {
+            return None;
+        }
+        self.transitions[index as usize].clone()
     }
 
     // public override string GetStateLabel(int index)
@@ -402,7 +469,7 @@ impl ControlBaseVirtual for UIButton3D {
     //     return stateLabels[index];
     // }
     fn get_state_label(self: Gc<Self>, index: i32) -> String {
-        todo_port!("UIButton3D.GetStateLabel")
+        self.state_labels[index as usize].clone()
     }
 
     // public override void SetStateLabel(int index, string label)
@@ -414,7 +481,10 @@ impl ControlBaseVirtual for UIButton3D {
     //     }
     // }
     fn set_state_label(self: Gc<Self>, index: i32, label: &str) {
-        todo_port!("UIButton3D.SetStateLabel")
+        self.m().state_labels[index as usize] = label.to_string();
+        if index == self.m_ctrl_state as i32 {
+            ControlBase::use_state_label(&self, index);
+        }
     }
 
     // public override void OnInput(ref POINTER_INFO ptr)
@@ -579,7 +649,7 @@ impl ControlBaseVirtual for UIButton3D {
     //     Copy(c, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, c: Option<Gc<dyn IControl>>) {
-        todo_port!("UIButton3D.Copy")
+        <Self as ControlBaseVirtual>::copy_1(self, c, ControlCopyFlags::All)
     }
 
     // public override void Copy(IControl c, ControlCopyFlags flags)
@@ -757,3 +827,27 @@ impl UIButton3D_CONTROL_STATE {
     }
 }
 
+// PORT: helpers carried over with the reused BTB1/BTB2 bodies.
+fn tl_get(l: &Vec<Option<Gc<EZTransitionList>>>, i: i32, j: i32) -> Option<Gc<EZTransition>> {
+    l.get(i as usize).cloned().flatten().and_then(|t| t.list.get(j as usize).cloned().flatten())
+}
+
+/// `RunFollowupTrans` as a delegate: one Rc per button (C# compares delegates by target+method, so
+/// Add/RemoveTransitionEndDelegate must see the same Rc).
+fn run_followup_del(this: &Gc<UIButton3D>) -> crate::btb3::assembly_c_sharp::ez_transition::EZTransition_OnTransitionEndDelegate {
+    let key = this.addr();
+    FOLLOWUP_DELS.with(|m| {
+        let mut m = m.borrow_mut();
+        if let Some(d) = m.get(&key) {
+            return Some(d.clone());
+        }
+        let w = this.downgrade();
+        let d: std::rc::Rc<dyn Fn(Option<Gc<EZTransition>>)> = std::rc::Rc::new(move |trans| {
+            if let Some(t) = w.upgrade() {
+                t.run_followup_trans(trans);
+            }
+        });
+        m.insert(key, d.clone());
+        Some(d)
+    })
+}

@@ -42,7 +42,7 @@ impl tk2dUILayoutContainer {
     //     return innerSize;
     // }
     pub fn get_inner_size<__T: tk2dUILayoutContainerVirtual + ?Sized>(this: &Gc<__T>) -> Vec2 {
-        todo_port!("tk2dUILayoutContainer.GetInnerSize")
+        this.tk2d_ui_layout_container().inner_size
     }
 
     // public void AddLayout(tk2dUILayout layout, tk2dUILayoutItem item)
@@ -54,7 +54,13 @@ impl tk2dUILayoutContainer {
     //     Refresh();
     // }
     pub fn add_layout<__T: tk2dUILayoutContainerVirtual + ?Sized>(this: &Gc<__T>, layout: Option<Gc<dyn tk2dUILayoutVirtual>>, item: Option<Gc<tk2dUILayoutItem>>) {
-        todo_port!("tk2dUILayoutContainer.AddLayout")
+        let layout_g = layout.clone().expect("NullReferenceException: layout");
+        let item_g = item.clone().expect("NullReferenceException: item");
+        item_g.m().game_obj = Some(layout_g.tk2d_ui_layout().base.game_object());
+        item_g.m().layout = layout.clone();
+        this.m().tk2d_ui_layout_mut().layout_items.push(item);
+        crate::btb2::compat_q20::set_parent(&layout_g.tk2d_ui_layout().base.game_object().transform, Some(&this.tk2d_ui_layout().base.transform()));
+        tk2dUILayout::refresh(this);
     }
 
     // public void AddLayoutAtIndex(tk2dUILayout layout, tk2dUILayoutItem item, int index)
@@ -66,7 +72,17 @@ impl tk2dUILayoutContainer {
     //     Refresh();
     // }
     pub fn add_layout_at_index<__T: tk2dUILayoutContainerVirtual + ?Sized>(this: &Gc<__T>, layout: Option<Gc<dyn tk2dUILayoutVirtual>>, item: Option<Gc<tk2dUILayoutItem>>, index: i32) {
-        todo_port!("tk2dUILayoutContainer.AddLayoutAtIndex")
+        let layout_g = layout.clone().expect("NullReferenceException: layout");
+        let item_g = item.clone().expect("NullReferenceException: item");
+        item_g.m().game_obj = Some(layout_g.tk2d_ui_layout().base.game_object());
+        item_g.m().layout = layout.clone();
+        let items = &mut this.m().tk2d_ui_layout_mut().layout_items;
+        if index < 0 || index as usize > items.len() {
+            panic!("ArgumentOutOfRangeException: List.Insert({index}) of count {}", items.len());
+        }
+        items.insert(index as usize, item);
+        crate::btb2::compat_q20::set_parent(&layout_g.tk2d_ui_layout().base.game_object().transform, Some(&this.tk2d_ui_layout().base.transform()));
+        tk2dUILayout::refresh(this);
     }
 
     // public void RemoveLayout(tk2dUILayout layout)
@@ -83,7 +99,20 @@ impl tk2dUILayoutContainer {
     //     Refresh();
     // }
     pub fn remove_layout<__T: tk2dUILayoutContainerVirtual + ?Sized>(this: &Gc<__T>, layout: Option<Gc<dyn tk2dUILayoutVirtual>>) {
-        todo_port!("tk2dUILayoutContainer.RemoveLayout")
+        use crate::btb2::compat_q20 as cq;
+        let items = this.tk2d_ui_layout().layout_items.clone();
+        for layout_item in items.iter() {
+            let li = layout_item.as_ref().expect("NullReferenceException: layoutItem");
+            if cq::same(&li.layout, &layout) {
+                let list = &mut this.m().tk2d_ui_layout_mut().layout_items;
+                if let Some(i) = list.iter().position(|x| cq::same(x, layout_item)) {
+                    list.remove(i);
+                }
+                cq::set_parent(&layout.as_ref().expect("NullReferenceException: layout").tk2d_ui_layout().base.game_object().transform, None);
+                break;
+            }
+        }
+        tk2dUILayout::refresh(this);
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.

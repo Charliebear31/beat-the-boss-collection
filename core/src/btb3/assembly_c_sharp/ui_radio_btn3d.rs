@@ -38,6 +38,7 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== UIRadioBtn3D
 /// C# MonoBehaviour `UIRadioBtn3D : ControlBase` (Assembly-CSharp\UIRadioBtn3D.cs:3).
@@ -94,7 +95,8 @@ impl UIRadioBtn3D {
     //     SetGroup(parent.transform.GetHashCode());
     // }
     pub fn set_group(self: &Gc<Self>, parent: Option<Gc<GameObject>>) {
-        todo_port!("UIRadioBtn3D.SetGroup")
+        // PORT: Object.GetHashCode() of a Transform is its instance id in Unity.
+        self.set_group_1(parent.map(|p| p.transform.get_instance_id()).unwrap_or(0));
     }
 
     // public void SetGroup(int groupID)
@@ -198,7 +200,18 @@ impl UIRadioBtn3D {
     //     prevTransition = transitions[newState].list[num];
     // }
     pub fn start_transition(self: &Gc<Self>, new_state: i32, prev_state: i32) {
-        todo_port!("UIRadioBtn3D.StartTransition")
+        let mut num = 0usize;
+        match new_state {
+            0 => match prev_state { 1 => num = 0, 2 => num = 1, _ => {} },
+            1 => match prev_state { 0 => num = 0, 2 => num = 1, _ => {} },
+            2 => match prev_state { 0 => num = 0, 1 => num = 1, _ => {} },
+            _ => {}
+        }
+        let tr = self.transitions.get(new_state as usize).cloned().flatten().and_then(|tl| tl.list.get(num).cloned().flatten());
+        if let Some(tr) = tr.clone() {
+            tr.start();
+        }
+        self.m().prev_transition = tr;
     }
 
     // protected void DisableMe()
@@ -212,7 +225,12 @@ impl UIRadioBtn3D {
     //     state = CONTROL_STATE.Disabled;
     // }
     pub fn disable_me(self: &Gc<Self>) {
-        todo_port!("UIRadioBtn3D.DisableMe")
+        ControlBase::use_state_label(self, self.states.len() as i32 - 1);
+        if let Some(p) = self.prev_transition.clone() {
+            p.stop_safe();
+        }
+        self.start_transition(2, self.state as i32);
+        self.m().state = UIRadioBtn3D_CONTROL_STATE::Disabled;
     }
 
     // public static UIRadioBtn3D Create(string name, Vector3 pos)
@@ -222,7 +240,9 @@ impl UIRadioBtn3D {
     //     return (UIRadioBtn3D)gameObject.AddComponent(typeof(UIRadioBtn3D));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UIRadioBtn3D>> {
-        todo_port!("UIRadioBtn3D.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIRadioBtn3D::default()))
     }
 
     // public static UIRadioBtn3D Create(string name, Vector3 pos, Quaternion rotation)
@@ -233,7 +253,10 @@ impl UIRadioBtn3D {
     //     return (UIRadioBtn3D)gameObject.AddComponent(typeof(UIRadioBtn3D));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UIRadioBtn3D>> {
-        todo_port!("UIRadioBtn3D.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIRadioBtn3D::default()))
     }
 
     // string IRadioButton.get_name()
@@ -241,7 +264,7 @@ impl UIRadioBtn3D {
     //     return base.name;
     // }
     pub fn get_name(self: &Gc<Self>) -> String {
-        todo_port!("UIRadioBtn3D.IRadioButton.get_name")
+        cb_go(self).name.clone()
     }
 
     // void IRadioButton.set_name(string value)
@@ -249,7 +272,7 @@ impl UIRadioBtn3D {
     //     base.name = value;
     // }
     pub fn set_name(self: &Gc<Self>, value: &str) {
-        todo_port!("UIRadioBtn3D.IRadioButton.set_name")
+        cb_go(self).m().name = value.to_string();
     }
 
     // get
@@ -257,7 +280,7 @@ impl UIRadioBtn3D {
     //     return btnValue;
     // }
     pub fn value(self: &Gc<Self>) -> bool {
-        todo_port!("UIRadioBtn3D.Value.get")
+        self.btn_value
     }
 
     // set
@@ -275,7 +298,17 @@ impl UIRadioBtn3D {
     //     }
     // }
     pub fn set_value(self: &Gc<Self>, value: bool) {
-        todo_port!("UIRadioBtn3D.Value.set")
+        let flag = self.btn_value;
+        self.m().btn_value = value;
+        if self.btn_value {
+            self.pop_other_buttons_in_group();
+        }
+        self.set_button_state();
+        if flag != self.btn_value {
+            if let Some(d) = cb(self).change_delegate.clone() {
+                d(Some(self.clone() as Gc<dyn IUIObject>));
+            }
+        }
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -326,7 +359,7 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("UIRadioBtn3D.controlIsEnabled.get")
+        cb(&self).m_control_is_enabled
     }
 
     // set
@@ -342,12 +375,17 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     }
     // }
     fn set_control_is_enabled(self: Gc<Self>, value: bool) {
-        todo_port!("UIRadioBtn3D.controlIsEnabled.set")
+        cb(&self).m_control_is_enabled = value;
+        if !value {
+            self.disable_me();
+        } else {
+            self.set_button_state();
+        }
     }
 
     // => states
     fn states(self: Gc<Self>) -> Vec<String> {
-        todo_port!("UIRadioBtn3D.States.get")
+        self.states.clone()
     }
 
     // get
@@ -355,7 +393,7 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     return transitions;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UIRadioBtn3D.Transitions.get")
+        self.transitions.clone()
     }
 
     // set
@@ -363,7 +401,7 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     transitions = value;
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UIRadioBtn3D.Transitions.set")
+        self.m().transitions = value;
     }
 
     // get
@@ -371,7 +409,7 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     return base.Text;
     // }
     fn text(self: Gc<Self>) -> String {
-        todo_port!("UIRadioBtn3D.Text.get")
+        cb_text(&self)
     }
 
     // set
@@ -403,7 +441,10 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     return transitions[index];
     // }
     fn get_transitions(self: Gc<Self>, index: i32) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UIRadioBtn3D.GetTransitions")
+        if index >= self.transitions.len() as i32 {
+            return None;
+        }
+        self.transitions[index as usize].clone()
     }
 
     // public override string GetStateLabel(int index)
@@ -411,7 +452,7 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     return stateLabels[index];
     // }
     fn get_state_label(self: Gc<Self>, index: i32) -> String {
-        todo_port!("UIRadioBtn3D.GetStateLabel")
+        self.state_labels[index as usize].clone()
     }
 
     // public override void SetStateLabel(int index, string label)
@@ -423,7 +464,10 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     }
     // }
     fn set_state_label(self: Gc<Self>, index: i32, label: &str) {
-        todo_port!("UIRadioBtn3D.SetStateLabel")
+        self.m().state_labels[index as usize] = label.to_string();
+        if index == self.state as i32 {
+            ControlBase::use_state_label(&self, index);
+        }
     }
 
     // public override void OnInput(ref POINTER_INFO ptr)
@@ -461,7 +505,32 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     base.OnInput(ref ptr);
     // }
     fn on_input_1(self: Gc<Self>, ptr: &mut POINTER_INFO) {
-        todo_port!("UIRadioBtn3D.OnInput")
+        let t = &self;
+        if cb(t).deleted {
+            return;
+        }
+        if !cb(t).m_control_is_enabled {
+            cb_on_input_1(t, ptr);
+            return;
+        }
+        if let Some(d) = cb(t).input_delegate.clone() {
+            d(ptr);
+        }
+        if !cb(t).m_control_is_enabled {
+            cb_on_input_1(t, ptr);
+            return;
+        }
+        if ptr.evt == t.when_to_invoke {
+            t.set_value(true);
+            if let Some(a) = t.sound_to_play.clone() {
+                play_one_shot_own_clip(&a);
+            }
+            // Unity `scriptWithMethodToInvoke != null` (a destroyed script compares equal to null).
+            if let Some(s) = t.script_with_method_to_invoke.clone().filter(|s| !s.c.base().is_destroyed()) {
+                mono_invoke(&s, &t.method_to_invoke, t.delay);
+            }
+        }
+        cb_on_input_1(t, ptr);
     }
 
     // public override void OnEnable()
@@ -542,7 +611,7 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     Copy(c, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, c: Option<Gc<dyn IControl>>) {
-        todo_port!("UIRadioBtn3D.Copy")
+        cb_copy(&self, c)
     }
 
     // public override void Copy(IControl c, ControlCopyFlags flags)
@@ -579,7 +648,32 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     }
     // }
     fn copy_1(self: Gc<Self>, c: Option<Gc<dyn IControl>>, flags: ControlCopyFlags) {
-        todo_port!("UIRadioBtn3D.Copy")
+        let t = &self;
+        let c = match c { Some(c) => c, None => return };
+        let u_i_radio_btn3_d = match icontrol_as::<UIRadioBtn3D>(&c) { Some(r) => r, None => return };
+        // PORT: C# base.Copy(c) is ControlBase.Copy(IControl) = virtual Copy(c, All), which re-enters this
+        // override forever (stack overflow in the original too); kept as written.
+        cb_copy(t, Some(c));
+        let o = u_i_radio_btn3_d.clone();
+        if has_flag(flags, ControlCopyFlags::Settings) {
+            t.m().group = o.group.clone();
+            t.m().default_value = o.default_value;
+        }
+        if has_flag(flags, ControlCopyFlags::State) {
+            t.m().prev_transition = o.prev_transition.clone();
+            if crate::engine::application::is_playing() {
+                t.set_value(UIRadioBtn3D::value(&o));
+            }
+        }
+        if has_flag(flags, ControlCopyFlags::Invocation) {
+            t.m().script_with_method_to_invoke = o.script_with_method_to_invoke.clone();
+            t.m().method_to_invoke = o.method_to_invoke.clone();
+            t.m().when_to_invoke = o.when_to_invoke;
+            t.m().delay = o.delay;
+        }
+        if has_flag(flags, ControlCopyFlags::Sound) {
+            t.m().sound_to_play = o.sound_to_play.clone();
+        }
     }
 
     // public override void DrawPreTransitionUI(int selState, IGUIScriptSelector gui)
@@ -587,7 +681,7 @@ impl ControlBaseVirtual for UIRadioBtn3D {
     //     scriptWithMethodToInvoke = gui.DrawScriptSelection(scriptWithMethodToInvoke, ref methodToInvoke);
     // }
     fn draw_pre_transition_ui(self: Gc<Self>, sel_state: i32, gui: Option<Gc<dyn IGUIScriptSelector>>) {
-        todo_port!("UIRadioBtn3D.DrawPreTransitionUI")
+        // PORT: editor-only inspector GUI (IGUIScriptSelector.DrawScriptSelection); no editor in the port.
     }
 }
 

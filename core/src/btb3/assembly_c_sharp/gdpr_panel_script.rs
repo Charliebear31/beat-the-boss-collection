@@ -10,6 +10,25 @@ use crate::engine::assets::Value;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+use crate::engine::render::Camera;
+use crate::btb3::assembly_c_sharp::loading_model::LoadingModel;
+
+// UnityEngine.SystemLanguage values (engine/application.rs system_language()).
+const SL_DANISH: i32 = 8;
+const SL_DUTCH: i32 = 9;
+const SL_FRENCH: i32 = 14;
+const SL_GERMAN: i32 = 15;
+const SL_ITALIAN: i32 = 21;
+const SL_JAPANESE: i32 = 22;
+const SL_KOREAN: i32 = 23;
+const SL_NORWEGIAN: i32 = 26;
+const SL_PORTUGUESE: i32 = 28;
+const SL_RUSSIAN: i32 = 30;
+const SL_SPANISH: i32 = 34;
+const SL_SWEDISH: i32 = 35;
+const SL_TURKISH: i32 = 37;
+const SL_CHINESE_SIMPLIFIED: i32 = 40;
+const SL_CHINESE_TRADITIONAL: i32 = 41;
 
 // ==================================================================== GDPRPanelScript
 /// C# MonoBehaviour `GDPRPanelScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\GDPRPanelScript.cs:4).
@@ -54,7 +73,6 @@ impl GDPRPanelScript {
     // {
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("GDPRPanelScript.Awake")
     }
 
     // protected virtual void Start()
@@ -266,14 +284,93 @@ impl GDPRPanelScript {
     //     yesButtonText.text = empty;
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("GDPRPanelScript.Start")
+        self.set_localizations();
+        let s = self.m();
+        let yes = s.yes_button.clone().expect("NullReferenceException");
+        yes.m().view_camera = Camera::main();
+        let me = self.clone();
+        yes.m().button_pressed_event.push(std::rc::Rc::new(move |b| me.yes_button_handler(b)));
+        let me = self.clone();
+        s.no_button.clone().expect("NullReferenceException").m().button_pressed_event.push(std::rc::Rc::new(move |b| me.no_button_handler(b)));
+        let lang = crate::engine::application::system_language();
+        let empty = match lang {
+            SL_CHINESE_SIMPLIFIED | SL_CHINESE_TRADITIONAL => "隱私條款",
+            SL_JAPANESE => "個人情報保護方針",
+            SL_SWEDISH => "Integritetspolicy",
+            SL_FRENCH => "Politique de Confidentialité",
+            SL_GERMAN => "Datenschutz-Bestimmungen",
+            SL_SPANISH => "Política de Privacidad",
+            SL_KOREAN => "개인 정보 정책",
+            SL_RUSSIAN => "политика конфиденциальности",
+            SL_ITALIAN => "Politica sulla Riservatezza",
+            SL_DANISH => "Fortrolighedspolitik",
+            SL_DUTCH => "Privacybeleid",
+            SL_TURKISH => "Gizlilik Politikası",
+            SL_NORWEGIAN => "Personvernregler",
+            SL_PORTUGUESE => "Política de Privacidade",
+            _ => "Privacy Policy",
+        };
+        s.title.clone().expect("NullReferenceException").set_text(empty);
+        let empty = match lang {
+            SL_CHINESE_SIMPLIFIED | SL_CHINESE_TRADITIONAL => "我已經閱讀並且接受Game Hive的數據收集條款，隱私條款，以及服務條款。",
+            SL_JAPANESE => "私はGame Hiveのプライバシーポリシー、利用規約、およびEULAを読み、同意します。",
+            SL_SWEDISH => "Jag har läst och accepterar Privacy Policy, användarvillkoren och EULA.",
+            SL_FRENCH => "J'ai lu et accepte la polique de collecte des données, de confidentialité et les conditions d'utilisation de Game Hive.",
+            SL_GERMAN => "Ich habe die Datenschutzbestimmungen von Game Hive, die Nutzungsbedingungen und die EULA gelesen und akzeptiere sie.",
+            SL_SPANISH => "He leído y aceptado la Política de Recabación de Datos de Game Hive, así como la Política de Privacidad , y los Terminos de Servicios.",
+            SL_KOREAN => "본인은 Game Hive 개인 정보 취급 방침, 서비스 약관 및 EULA를 읽고 동의합니다.",
+            SL_RUSSIAN => "Я прочитал и согласен с Политикой конфиденциальности, Пользовательским соглашением, Условиями обслуживания и Лицензионным соглашением Game Hive.",
+            SL_ITALIAN => "Ho letto e acconsento alle Norme sulla Raccolta Rati di Game Hive, le Norme sulla Privacy e i Termini di Servizio.",
+            SL_DANISH => "Jeg har læst og accepteret Game Hives dataindsamling, fortrolighedspolitik og vilkår for service",
+            SL_DUTCH => "Ik heb het Game Hive Gegevensverzamelbeleid, Privacybeleid en de Servicevoorwaarden gelezen en geaccepteerd",
+            SL_TURKISH => "Game Hive Gizlilik Politikası'nı, Hizmet Şartlarını ve EULA'yı okudum ve kabul ediyorum.",
+            SL_NORWEGIAN => "Jeg har lest og aksepterer Privacy Policy, vilkårene for bruk og EULA. ",
+            SL_PORTUGUESE => "Li e aceito a Política de Privacidade do Game Hive, os Termos de Serviço e o EULA.",
+            _ => "This game utilizes third party advertising and analytics services. These services require the use of an advertising identifier to show you ads. They also track in game behaviour so we can improve the game. For more information please read our privacy policy and be sure you agree to all policies before continuing.",
+        };
+        s.description.clone().expect("NullReferenceException").set_text(empty);
+        let empty = match lang {
+            SL_CHINESE_SIMPLIFIED | SL_CHINESE_TRADITIONAL => "閱讀更多",
+            SL_JAPANESE => "続きを読む",
+            SL_SWEDISH => "Läs mer",
+            SL_FRENCH => "En savoir plus",
+            SL_GERMAN => "Weiterlesen",
+            SL_SPANISH => "Leer más",
+            SL_KOREAN => "더 읽기",
+            SL_RUSSIAN => "Прочитать больше",
+            SL_ITALIAN => "Leggi ancora",
+            SL_DANISH => "Læs mere",
+            SL_DUTCH => "Lees meer",
+            SL_TURKISH => "Daha fazla oku",
+            SL_NORWEGIAN => "Les mer",
+            SL_PORTUGUESE => "Consulte Mais informação",
+            _ => "Read More",
+        };
+        s.no_button_text.clone().expect("NullReferenceException").set_text(empty);
+        let empty = match lang {
+            SL_CHINESE_SIMPLIFIED | SL_CHINESE_TRADITIONAL => "接受",
+            SL_JAPANESE => "同意する",
+            SL_SWEDISH => "Acceptera",
+            SL_FRENCH => "Accepter",
+            SL_GERMAN => "Akzeptieren",
+            SL_SPANISH => "Aceptar",
+            SL_KOREAN => "동의",
+            SL_RUSSIAN => "принять",
+            SL_ITALIAN => "Accettare",
+            SL_DANISH => "Accepter",
+            SL_DUTCH => "Accepteren",
+            SL_TURKISH => "Kabul etmek",
+            SL_NORWEGIAN => "Aksepterer",
+            SL_PORTUGUESE => "Aceitar",
+            _ => "Accept",
+        };
+        s.yes_button_text.clone().expect("NullReferenceException").set_text(empty);
     }
 
     // private void OnDestroy()
     // {
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("GDPRPanelScript.OnDestroy")
     }
 
     // protected virtual void YesButtonHandler(tk2dButton iButton)
@@ -285,7 +382,10 @@ impl GDPRPanelScript {
     //     Object.Destroy(base.gameObject);
     // }
     pub fn yes_button_handler(self: &Gc<Self>, i_button: Option<Gc<tk2dButton>>) {
-        todo_port!("GDPRPanelScript.YesButtonHandler")
+        if let Some(lm) = LoadingModel::instance() {
+            lm.set_privacy_accepted();
+        }
+        crate::engine::scene::destroy(&self.base.game_object());
     }
 
     // protected virtual void NoButtonHandler(tk2dButton iButton)
@@ -293,7 +393,7 @@ impl GDPRPanelScript {
     //     Application.OpenURL("https://www.gamehive.com/privacy");
     // }
     pub fn no_button_handler(self: &Gc<Self>, i_button: Option<Gc<tk2dButton>>) {
-        todo_port!("GDPRPanelScript.NoButtonHandler")
+        crate::engine::application::open_url("https://www.gamehive.com/privacy");
     }
 
     // private void SetLocalizations()
@@ -308,7 +408,15 @@ impl GDPRPanelScript {
     //     noButtonText.text = noString;
     // }
     pub fn set_localizations(self: &Gc<Self>) {
-        todo_port!("GDPRPanelScript.SetLocalizations")
+        let s = self.m();
+        s.title_string = "title".to_string();
+        s.description_string = "desc".to_string();
+        s.yes_string = "yes".to_string();
+        s.no_string = "no".to_string();
+        s.title.clone().expect("NullReferenceException").set_text(&s.title_string);
+        s.description.clone().expect("NullReferenceException").set_text(&s.description_string);
+        s.yes_button_text.clone().expect("NullReferenceException").set_text(&s.yes_string);
+        s.no_button_text.clone().expect("NullReferenceException").set_text(&s.no_string);
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

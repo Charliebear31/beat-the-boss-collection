@@ -24,6 +24,11 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q3 as cq;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::engine::{coroutine, umath3, Quat};
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== RPGWeaponManager
 /// C# MonoBehaviour `RPGWeaponManager : GunWeaponManager` (Assembly-CSharp\RPGWeaponManager.cs:5).
@@ -91,7 +96,7 @@ impl RPGWeaponManager {
     //     StartCoroutine(CockRPGHelper());
     // }
     pub fn cock_rpg(self: &Gc<Self>) {
-        todo_port!("RPGWeaponManager.CockRPG")
+        cq::start(&self.weapon_manager().base, Self::cock_rpg_helper(self.clone()));
     }
 
     // private IEnumerator CockRPGHelper()

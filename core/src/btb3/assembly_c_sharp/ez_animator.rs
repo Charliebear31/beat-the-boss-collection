@@ -14,6 +14,7 @@ use crate::engine::assets::Value;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== EZAnimator
 /// C# MonoBehaviour `EZAnimator : UnityEngine.MonoBehaviour` (Assembly-CSharp\EZAnimator.cs:5).
@@ -99,7 +100,7 @@ impl EZAnimator {
     //     return s_Instance != null;
     // }
     pub fn exists() -> bool {
-        todo_port!("EZAnimator.Exists")
+        Self::s_instance().is_some()
     }
 
     // public void OnDestroy()
@@ -110,7 +111,11 @@ impl EZAnimator {
     //     s_Instance = null;
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("EZAnimator.OnDestroy")
+        // PORT: freeAnimPool = null -> an empty dictionary (the field is a value here).
+        Self::set_free_anim_pool(Default::default());
+        Self::set_animations(None);
+        Self::set_anim(None);
+        Self::set_s_instance(None);
     }
 
     // private void Awake()
@@ -122,7 +127,11 @@ impl EZAnimator {
     //     _timeScale = 1f;
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("EZAnimator.Awake")
+        Self::set_free_anim_pool(uc::Dictionary::default());
+        Self::set_animations(Some(Gc::new(EZLinkedList::default())));
+        Self::set_pump_is_running(false);
+        Self::set_pump_is_done(true);
+        Self::set__time_scale(1.0);
     }
 
     // private void OnLevelWasLoaded(int level)
@@ -155,7 +164,12 @@ impl EZAnimator {
     //     startTime += num;
     // }
     pub fn on_application_pause(self: &Gc<Self>, paused: bool) {
-        todo_port!("EZAnimator.OnApplicationPause")
+        if paused {
+            Self::set_time_paused(crate::engine::time::realtime_since_startup());
+            return;
+        }
+        let num = crate::engine::time::realtime_since_startup() - Self::time_paused();
+        Self::set_start_time(Self::start_time() + num);
     }
 
     // protected static IEnumerator AnimPump()
@@ -218,7 +232,6 @@ impl EZAnimator {
     // {
     // }
     pub fn stop_animation_pump() {
-        todo_port!("EZAnimator.StopAnimationPump")
     }
 
     // protected EZAnimation CreateNewAnimation(EZAnimation.ANIM_TYPE type)
@@ -250,7 +263,33 @@ impl EZAnimator {
     //     };
     // }
     pub fn create_new_animation(self: &Gc<Self>, type_: EZAnimation_ANIM_TYPE) -> Option<Gc<dyn EZAnimationVirtual>> {
-        todo_port!("EZAnimator.CreateNewAnimation")
+        use crate::btb3::assembly_c_sharp as a;
+        use EZAnimation_ANIM_TYPE as T;
+        match type_ {
+            T::AnimClip => Some(a::run_anim_clip::RunAnimClip::new()),
+            T::Crash => Some(a::crash::Crash::new()),
+            T::CrashRotation => Some(a::crash_rotation::CrashRotation::new()),
+            T::FadeAudio => Some(a::fade_audio::FadeAudio::new()),
+            T::FadeSprite => Some(a::fade_sprite::FadeSprite::new()),
+            T::FadeMaterial => Some(a::fade_material::FadeMaterial::new()),
+            T::FadeText => Some(a::fade_text::FadeText::new()),
+            T::PunchPosition => Some(a::punch_position::PunchPosition::new()),
+            T::PunchRotation => Some(a::punch_rotation::PunchRotation::new()),
+            T::PunchScale => Some(a::punch_scale::PunchScale::new()),
+            T::Rotate => Some(a::animate_rotation::AnimateRotation::new()),
+            T::Scale => Some(a::animate_scale::AnimateScale::new()),
+            T::Shake => Some(a::shake::Shake::new()),
+            T::ShakeRotation => Some(a::shake_rotation::ShakeRotation::new()),
+            T::SmoothCrash => Some(a::smooth_crash::SmoothCrash::new()),
+            T::Translate => Some(a::animate_position::AnimatePosition::new()),
+            T::TranslateScreen => Some(a::animate_screen_position::AnimateScreenPosition::new()),
+            T::TuneAudio => Some(a::tune_audio::TuneAudio::new()),
+            T::FadeSpriteAlpha => Some(a::fade_sprite_alpha::FadeSpriteAlpha::new()),
+            T::FadeTextAlpha => Some(a::fade_text_alpha::FadeTextAlpha::new()),
+            T::RotateEuler => Some(a::animate_rotation_euler::AnimateRotationEuler::new()),
+            #[allow(unreachable_patterns)]
+            _ => None,
+        }
     }
 
     // public EZAnimation GetAnimation(EZAnimation.ANIM_TYPE type)
@@ -279,7 +318,19 @@ impl EZAnimator {
     //     anim.ResetDefaults();
     // }
     pub fn return_anim_to_pool(anim: Option<Gc<dyn EZAnimationVirtual>>) {
-        todo_port!("EZAnimator.ReturnAnimToPool")
+        let anim_g = anim.clone().expect("NullReferenceException");
+        EZAnimation::clear(&anim_g);
+        let ty = anim_g.ez_animation().type_;
+        let value = match Self::statics().free_anim_pool.get(&ty).cloned() {
+            Some(v) => v,
+            None => {
+                let v = Some(Gc::new(EZLinkedList::default()));
+                Self::statics().m().free_anim_pool.add(ty, v.clone());
+                v
+            }
+        };
+        value.expect("NullReferenceException").add(anim);
+        EZAnimation::reset_defaults(&anim_g);
     }
 
     // public void AddAnimation(EZAnimation a)
@@ -292,7 +343,12 @@ impl EZAnimator {
     //     StartAnimationPump();
     // }
     pub fn add_animation(self: &Gc<Self>, a: Option<Gc<dyn EZAnimationVirtual>>) {
-        todo_port!("EZAnimator.AddAnimation")
+        let ag = a.clone().expect("NullReferenceException");
+        if !ag.ez_animation().running {
+            Self::animations().expect("NullReferenceException").add(a);
+            ag.m().ez_animation_mut().running = true;
+        }
+        self.start_animation_pump();
     }
 
     // public void AddTransition(EZTransition t)
@@ -377,7 +433,7 @@ impl EZAnimator {
     //     StopAnimation(a, end: false);
     // }
     pub fn stop_animation(self: &Gc<Self>, a: Option<Gc<dyn EZAnimationVirtual>>) {
-        todo_port!("EZAnimator.StopAnimation")
+        self.stop_animation_1(a, false);
     }
 
     // public void StopAnimation(EZAnimation a, bool end)
@@ -479,7 +535,7 @@ impl EZAnimator {
     //     Stop(obj, end: true);
     // }
     pub fn end(self: &Gc<Self>, obj: uc::Object) {
-        todo_port!("EZAnimator.End")
+        self.stop_1(obj, true);
     }
 
     // public void EndAll()
@@ -554,7 +610,11 @@ impl EZAnimator {
     //     return s_Instance;
     // }
     pub fn instance() -> Option<Gc<EZAnimator>> {
-        todo_port!("EZAnimator.instance.get")
+        if Self::s_instance().is_none() {
+            let game_object = crate::engine::scene::GameObject::new("EZAnimator");
+            Self::set_s_instance(Some(crate::engine::scene::add_component(&game_object, EZAnimator::default())));
+        }
+        Self::s_instance()
     }
 
     // get
@@ -562,7 +622,7 @@ impl EZAnimator {
     //     return _timeScale;
     // }
     pub fn time_scale() -> f32 {
-        todo_port!("EZAnimator.timeScale.get")
+        Self::_time_scale()
     }
 
     // set
@@ -570,7 +630,7 @@ impl EZAnimator {
     //     _timeScale = Mathf.Max(0f, value);
     // }
     pub fn set_time_scale(value: f32) {
-        todo_port!("EZAnimator.timeScale.set")
+        Self::set__time_scale(crate::engine::umath3::mathf::max(0.0, value));
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

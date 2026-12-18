@@ -66,6 +66,13 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
 use crate::engine::ui::Rect;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q12 as compat;
+use crate::btb3::assembly_c_sharp::sprite_root_mirror::SpriteRootMirrorVirtual;
+use crate::btb3::assembly_c_sharp::ui_manager::UIManager;
+use crate::btb3::assembly_c_sharp::ui_text_field_mirror::UITextFieldMirror;
+use crate::btb3::assembly_c_sharp::uv_animation::UVAnimation;
+use crate::engine::umath3::mathf;
 
 // ==================================================================== UITextField
 /// C# MonoBehaviour `UITextField : AutoSpriteControlBase` (Assembly-CSharp\UITextField.cs:4).
@@ -175,7 +182,15 @@ impl UITextField {
     //     return text;
     // }
     pub fn get_input_text(self: &Gc<Self>, info: &mut KEYBOARD_INFO) -> String {
-        todo_port!("UITextField.GetInputText")
+        info.insert = self.insert;
+        info.type_ = self.type_;
+        info.auto_correct = self.auto_correct;
+        info.multiline = self.multiline;
+        info.secure = self.password;
+        info.alert = self.alert;
+        info.hide_input = self.hide_input;
+        self.show_caret();
+        <Self as AutoSpriteControlBaseVirtual>::text(self.clone())
     }
 
     // public string SetInputText(string inputText, ref int insertPt)
@@ -255,7 +270,11 @@ impl UITextField {
     //     HideCaret();
     // }
     pub fn lost_focus(self: &Gc<Self>) {
-        todo_port!("UITextField.LostFocus")
+        if self.commit_on_lost_focus {
+            self.commit();
+        }
+        self.m().has_focus = false;
+        self.hide_caret();
     }
 
     // public void Commit()
@@ -270,7 +289,12 @@ impl UITextField {
     //     }
     // }
     pub fn commit(self: &Gc<Self>) {
-        todo_port!("UITextField.Commit")
+        if self.script_with_method_to_invoke.is_some() && !self.method_to_invoke.as_deref().unwrap_or("").is_empty() {
+            compat::invoke(&self.script_with_method_to_invoke, self.method_to_invoke.as_deref().unwrap(), 0.0);
+        }
+        if let Some(d) = self.commit_delegate.clone() {
+            d(Some(self.clone()));
+        }
     }
 
     // protected void ShowCaret()
@@ -357,7 +381,7 @@ impl UITextField {
     //     PositionCaret(recur: true);
     // }
     pub fn position_caret(self: &Gc<Self>) {
-        todo_port!("UITextField.PositionCaret")
+        self.position_caret_1(true);
     }
 
     // protected void PositionCaret(bool recur)
@@ -470,7 +494,7 @@ impl UITextField {
     //     commitDelegate = del;
     // }
     pub fn set_commit_delegate(self: &Gc<Self>, del: EZKeyboardCommitDelegate) {
-        todo_port!("UITextField.SetCommitDelegate")
+        self.m().commit_delegate = del;
     }
 
     // public void AddCommitDelegate(EZKeyboardCommitDelegate del)
@@ -494,7 +518,7 @@ impl UITextField {
     //     focusDelegate = del;
     // }
     pub fn set_focus_delegate(self: &Gc<Self>, del: UITextField_FocusDelegate) {
-        todo_port!("UITextField.SetFocusDelegate")
+        self.m().focus_delegate = del;
     }
 
     // public void AddFocusDelegate(FocusDelegate del)
@@ -518,7 +542,7 @@ impl UITextField {
     //     validationDelegate = del;
     // }
     pub fn set_validation_delegate(self: &Gc<Self>, del: UITextField_ValidationDelegate) {
-        todo_port!("UITextField.SetValidationDelegate")
+        self.m().validation_delegate = del;
     }
 
     // public void AddValidationDelegate(ValidationDelegate del)
@@ -628,7 +652,28 @@ impl UITextField {
     //     }
     // }
     pub fn calc_clipping_rect(self: &Gc<Self>) {
-        todo_port!("UITextField.CalcClippingRect")
+        let Some(st) = self.base_class.sprite_text.clone() else {
+            return;
+        };
+        let mut vector = self.margin_top_left.extend(0.0);
+        let mut vector2 = self.margin_bottom_right.extend(0.0);
+        if self.sprite_root().clipped {
+            let vector3 = vector;
+            let vector4 = vector2;
+            let lcr = self.sprite_root().local_clip_rect;
+            vector.x = clamp_f(lcr.x, vector3.x, vector4.x);
+            vector2.x = clamp_f(lcr.x_max(), vector3.x, vector4.x);
+            vector.y = clamp_f(lcr.y_max(), vector4.y, vector3.y);
+            vector2.y = clamp_f(lcr.y, vector4.y, vector3.y);
+        }
+        let m = self.sprite_root().base.transform().local_to_world();
+        let s = self.m();
+        s.client_clipping_rect.from_rect(Rect::min_max(Vec2::new(vector.x, vector2.y), Vec2::new(vector2.x, vector.y)));
+        s.client_clipping_rect.mult_fast(m);
+        st.set_clipping_rect(s.client_clipping_rect);
+        if let Some(caret) = s.caret.clone() {
+            <AutoSprite as SpriteRootVirtual>::set_clipping_rect(caret, s.client_clipping_rect);
+        }
     }
 
     // public void OnEZTranslated()
@@ -636,7 +681,7 @@ impl UITextField {
     //     CalcClippingRect();
     // }
     pub fn on_ez_translated(self: &Gc<Self>) {
-        todo_port!("UITextField.OnEZTranslated")
+        self.calc_clipping_rect();
     }
 
     // public void OnEZRotated()
@@ -644,7 +689,7 @@ impl UITextField {
     //     CalcClippingRect();
     // }
     pub fn on_ez_rotated(self: &Gc<Self>) {
-        todo_port!("UITextField.OnEZRotated")
+        self.calc_clipping_rect();
     }
 
     // public void OnEZScaled()
@@ -652,7 +697,7 @@ impl UITextField {
     //     CalcClippingRect();
     // }
     pub fn on_ez_scaled(self: &Gc<Self>) {
-        todo_port!("UITextField.OnEZScaled")
+        self.calc_clipping_rect();
     }
 
     // public void SetMargins(Vector2 marg)
@@ -711,17 +756,20 @@ impl UITextField {
     //     return (UITextField)gameObject.AddComponent(typeof(UITextField));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UITextField>> {
-        todo_port!("UITextField.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UITextField::default()))
     }
 
     // => Text
     pub fn content(self: &Gc<Self>) -> String {
-        todo_port!("UITextField.Content.get")
+        <Self as AutoSpriteControlBaseVirtual>::text(self.clone())
     }
 
     // => maxLengthExceeded
     pub fn max_length_exceeded(self: &Gc<Self>) -> bool {
-        todo_port!("UITextField.MaxLengthExceeded.get")
+        self.max_length_exceeded
     }
 
     // get
@@ -817,7 +865,7 @@ impl AutoSpriteControlBaseVirtual for UITextField {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("UITextField.controlIsEnabled.get")
+        self.base_class.m_control_is_enabled
     }
 
     // set
@@ -825,7 +873,7 @@ impl AutoSpriteControlBaseVirtual for UITextField {
     //     m_controlIsEnabled = value;
     // }
     fn set_control_is_enabled(self: Gc<Self>, value: bool) {
-        todo_port!("UITextField.controlIsEnabled.set")
+        self.m().base_class.m_control_is_enabled = value;
     }
 
     // get
@@ -833,7 +881,7 @@ impl AutoSpriteControlBaseVirtual for UITextField {
     //     return transitions;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UITextField.Transitions.get")
+        self.transitions.clone()
     }
 
     // set
@@ -841,7 +889,7 @@ impl AutoSpriteControlBaseVirtual for UITextField {
     //     transitions = value;
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UITextField.Transitions.set")
+        self.m().transitions = value;
     }
 
     // => SpriteText.Alignment_Type.Left
@@ -859,7 +907,7 @@ impl AutoSpriteControlBaseVirtual for UITextField {
     //     return base.Container;
     // }
     fn container(self: Gc<Self>) -> Option<Gc<dyn IUIContainer>> {
-        todo_port!("UITextField.Container.get")
+        self.base_class.container.clone()
     }
 
     // set
@@ -946,7 +994,10 @@ impl AutoSpriteControlBaseVirtual for UITextField {
     //     return transitions[index];
     // }
     fn get_transitions(self: Gc<Self>, index: i32) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UITextField.GetTransitions")
+        if index as i64 >= self.transitions.len() as i64 {
+            return None;
+        }
+        self.transitions[index as usize].clone()
     }
 
     // public override void OnInput(ref POINTER_INFO ptr)
@@ -1036,7 +1087,11 @@ impl AutoSpriteControlBaseVirtual for UITextField {
     //     return m_controlIsEnabled;
     // }
     fn got_focus(self: Gc<Self>) -> bool {
-        todo_port!("UITextField.GotFocus")
+        if self.custom_keyboard {
+            return false;
+        }
+        self.m().has_focus = self.base_class.m_control_is_enabled;
+        self.base_class.m_control_is_enabled
     }
 
     // public override void DrawPreTransitionUI(int selState, IGUIScriptSelector gui)
@@ -1044,7 +1099,11 @@ impl AutoSpriteControlBaseVirtual for UITextField {
     //     scriptWithMethodToInvoke = gui.DrawScriptSelection(scriptWithMethodToInvoke, ref methodToInvoke);
     // }
     fn draw_pre_transition_ui(self: Gc<Self>, sel_state: i32, gui: Option<Gc<dyn IGUIScriptSelector>>) {
-        todo_port!("UITextField.DrawPreTransitionUI")
+        let _ = sel_state;
+        let mut method = self.method_to_invoke.clone().unwrap_or_default();
+        let script = gui.unwrap().draw_script_selection(self.script_with_method_to_invoke.clone(), &mut method);
+        self.m().method_to_invoke = Some(method);
+        self.m().script_with_method_to_invoke = script;
     }
 }
 
@@ -1058,7 +1117,7 @@ impl AutoSpriteBaseVirtual for UITextField {
     //     return states;
     // }
     fn states(self: Gc<Self>) -> Vec<Option<Gc<TextureAnim>>> {
-        todo_port!("UITextField.States.get")
+        self.states.clone()
     }
 
     // set
@@ -1066,7 +1125,7 @@ impl AutoSpriteBaseVirtual for UITextField {
     //     states = value;
     // }
     fn set_states(self: Gc<Self>, value: Vec<Option<Gc<TextureAnim>>>) {
-        todo_port!("UITextField.States.set")
+        self.m().states = value;
     }
 }
 
@@ -1294,7 +1353,7 @@ impl SpriteRootVirtual for UITextField {
     //     return base.ClippingRect;
     // }
     fn clipping_rect(self: Gc<Self>) -> Rect3D {
-        todo_port!("UITextField.ClippingRect.get")
+        self.sprite_root().clipping_rect
     }
 
     // set
@@ -1314,7 +1373,7 @@ impl SpriteRootVirtual for UITextField {
     //     return base.Clipped;
     // }
     fn clipped(self: Gc<Self>) -> bool {
-        todo_port!("UITextField.Clipped.get")
+        self.sprite_root().clipped
     }
 
     // set
@@ -1334,7 +1393,7 @@ impl SpriteRootVirtual for UITextField {
     //     Copy(s, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, s: Option<Gc<dyn SpriteRootVirtual>>) {
-        todo_port!("UITextField.Copy")
+        <Self as AutoSpriteControlBaseVirtual>::copy_3(self, s, ControlCopyFlags::All);
     }
 
     // public override void Hide(bool tf)
@@ -1445,7 +1504,10 @@ impl SpriteRootVirtual for UITextField {
     //     Gizmos.DrawLine(clientClippingRect.topRight, clientClippingRect.topLeft);
     // }
     fn on_draw_gizmos_selected(self: Gc<Self>) {
-        todo_port!("UITextField.OnDrawGizmosSelected")
+        // base.OnDrawGizmosSelected() (SpriteRoot) = DoMirror().
+        <Self as SpriteRootVirtual>::do_mirror(self.clone());
+        self.calc_clipping_rect();
+        // PORT: Gizmos.color / Gizmos.DrawLine are editor-only scene-view drawing (no gizmos in a player build).
     }
 
     // public override void DoMirror()
@@ -1470,7 +1532,23 @@ impl SpriteRootVirtual for UITextField {
     //     }
     // }
     fn do_mirror(self: Gc<Self>) {
-        todo_port!("UITextField.DoMirror")
+        if !crate::engine::application::is_playing() {
+            let ss = self.sprite_root().screen_size;
+            if ss.x == 0.0 || ss.y == 0.0 {
+                <Self as SpriteRootVirtual>::start(self.clone());
+            }
+            if self.sprite_root().mirror.is_none() {
+                let m: Gc<dyn SpriteRootMirrorVirtual> = Gc::new(UITextFieldMirror::default());
+                self.m().sprite_root_mut().mirror = Some(m.clone());
+                m.mirror(Some(self.clone()));
+            }
+            let m = self.sprite_root().mirror.clone().unwrap();
+            m.clone().validate(Some(self.clone()));
+            if m.clone().did_change(Some(self.clone())) {
+                <Self as SpriteRootVirtual>::init(self.clone());
+                m.mirror(Some(self.clone()));
+            }
+        }
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1479,7 +1557,7 @@ impl SpriteRootVirtual for UITextField {
     //     return base.RenderCamera;
     // }
     fn render_camera(self: Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("AutoSpriteControlBase.RenderCamera.get")
+        self.sprite_root().render_camera.clone()
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1939,3 +2017,13 @@ pub type UITextField_FocusDelegate_Fn = std::rc::Rc<dyn Fn(Option<Gc<UITextField
 pub type UITextField_ValidationDelegate = Option<std::rc::Rc<dyn Fn(Option<Gc<UITextField>>, String, &mut i32) -> String>>;
 pub type UITextField_ValidationDelegate_Fn = std::rc::Rc<dyn Fn(Option<Gc<UITextField>>, String, &mut i32) -> String>;
 
+// PORT: helpers carried over with the reused BTB1/BTB2 bodies.
+/// `Mathf.Clamp(int, int, int)` (no panic when min > max, like Unity).
+fn clamp_i(value: i32, min: i32, max: i32) -> i32 {
+    if value < min { min } else if value > max { max } else { value }
+}
+
+/// `Mathf.Clamp(float, float, float)` (no panic when min > max, like Unity).
+fn clamp_f(value: f32, min: f32, max: f32) -> f32 {
+    if value < min { min } else if value > max { max } else { value }
+}

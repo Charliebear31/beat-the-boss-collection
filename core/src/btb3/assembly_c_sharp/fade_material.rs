@@ -13,6 +13,9 @@ use crate::engine::Gc;
 use crate::engine::Vec4;
 use crate::engine::render::Material;
 use crate::engine::scene::GameObject;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q7 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
 
 // ==================================================================== FadeMaterial
 /// C# class `FadeMaterial : EZAnimation` (Assembly-CSharp\FadeMaterial.cs:3).
@@ -74,7 +77,8 @@ impl FadeMaterial {
     //     Start(material, mode, material.color, dest, interp, dur, delay, startDel, del);
     // }
     pub fn start_1(self: &Gc<Self>, material: Option<Gc<Material>>, mode: EZAnimation_ANIM_MODE, dest: Vec4, interp: EZAnimation_Interpolator, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("FadeMaterial.Start")
+        let c = material.as_ref().expect("material").color();
+        self.start_2(material, mode, c, dest, interp, dur, delay, start_del, del);
     }
 
     // public void Start(Material material, ANIM_MODE mode, Color begin, Color dest, Interpolator interp, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -137,7 +141,7 @@ impl EZAnimationVirtual for FadeMaterial {
     //     return mat;
     // }
     fn get_subject(self: Gc<Self>) -> uc::Object {
-        todo_port!("FadeMaterial.GetSubject")
+        compat::as_object(&self.mat)
     }
 
     // public override void _end()
@@ -149,7 +153,12 @@ impl EZAnimationVirtual for FadeMaterial {
     //     base._end();
     // }
     fn _end(self: Gc<Self>) {
-        todo_port!("FadeMaterial._end")
+        let s = self.m();
+        if let Some(mat) = s.mat.clone() {
+            mat.m().set_main_color(s.end);
+        }
+        // base._end() = _stop()
+        EZAnimation::_stop(&self);
     }
 
     // protected override void LoopReset()
@@ -161,7 +170,11 @@ impl EZAnimationVirtual for FadeMaterial {
     //     }
     // }
     fn loop_reset(self: Gc<Self>) {
-        todo_port!("FadeMaterial.LoopReset")
+        let s = self.m();
+        if EZAnimation::mode(&self) == EZAnimation_ANIM_MODE::By && !s.base_class.restart_on_repeat {
+            s.start = s.end;
+            s.end = s.start + s.delta;
+        }
     }
 
     // protected override void WaitDone()
@@ -191,7 +204,17 @@ impl EZAnimationVirtual for FadeMaterial {
     //     mat.color = temp;
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("FadeMaterial.DoAnim")
+        let s = self.m();
+        let Some(mat) = s.mat.clone() else {
+            EZAnimation::_stop(&self);
+            return;
+        };
+        let b = &s.base_class;
+        s.temp.x = compat::interp(&b.interpolator, b.time_elapsed, s.start.x, s.delta.x, b.interval);
+        s.temp.y = compat::interp(&b.interpolator, b.time_elapsed, s.start.y, s.delta.y, b.interval);
+        s.temp.z = compat::interp(&b.interpolator, b.time_elapsed, s.start.z, s.delta.z, b.interval);
+        s.temp.w = compat::interp(&b.interpolator, b.time_elapsed, s.start.w, s.delta.w, b.interval);
+        mat.m().set_main_color(s.temp);
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)

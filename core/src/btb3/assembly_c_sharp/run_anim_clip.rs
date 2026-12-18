@@ -10,6 +10,9 @@ use crate::btb3::assembly_c_sharp::iez_linked_list_item::IEZLinkedListItem;
 use crate::engine::Gc;
 use crate::engine::animation::Animation;
 use crate::engine::scene::GameObject;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q16 as compat;
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
 
 // ==================================================================== RunAnimClip
 /// C# class `RunAnimClip : EZAnimation` (Assembly-CSharp\RunAnimClip.cs:3).
@@ -94,7 +97,7 @@ impl EZAnimationVirtual for RunAnimClip {
     //     return subject;
     // }
     fn get_subject(self: Gc<Self>) -> uc::Object {
-        todo_port!("RunAnimClip.GetSubject")
+        compat::as_object(&self.subject)
     }
 
     // public override bool Step(float timeDelta)
@@ -136,7 +139,6 @@ impl EZAnimationVirtual for RunAnimClip {
     // {
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("RunAnimClip.DoAnim")
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)

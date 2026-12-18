@@ -10,6 +10,17 @@ use crate::engine::assets::Value;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+use crate::engine::application;
+use crate::engine::coroutine;
+use crate::btb3::compat_q17 as cq;
+use crate::btb3::compat_q23::gm;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::ads_model::AdsModel;
+use crate::btb3::assembly_c_sharp::play_scene::PlayScene;
+use crate::btb3::assembly_c_sharp::language::Language;
+
+const RUNTIME_PLATFORM_ANDROID: i32 = 11;
+const RUNTIME_PLATFORM_IPHONE_PLAYER: i32 = 8;
 
 // ==================================================================== SaveModel
 /// C# MonoBehaviour `SaveModel : UnityEngine.MonoBehaviour` (Assembly-CSharp\SaveModel.cs:8).
@@ -40,7 +51,7 @@ impl SaveModel {
     //     StartCoroutine(AutoSaveLoop());
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("SaveModel.Awake")
+        coroutine::start_coroutine(&self.base, SaveModel::auto_save_loop(self.clone()));
     }
 
     // public void SaveToSaveFile()
@@ -84,7 +95,39 @@ impl SaveModel {
     //     }
     // }
     pub fn save_to_save_file(self: &Gc<Self>) {
-        todo_port!("SaveModel.SaveToSaveFile")
+        let g = gm();
+        if g.is_game_loaded() {
+            let f = self.current_save_file.clone().expect("NullReferenceException");
+            if f.need_to_save_server_vars {
+                f.m().need_to_save_server_vars = false;
+                f.m().server_vars_save_string = g.server_vars().expect("NullReferenceException").get_json_string();
+            }
+            if f.need_to_save_weapon_model {
+                f.m().need_to_save_weapon_model = false;
+                f.m().weapon_model_save_string = g.weapon_model().expect("NullReferenceException").get_json_string();
+            }
+            if f.need_to_save_boss_model {
+                f.m().need_to_save_boss_model = false;
+                f.m().boss_model_save_string = g.boss_model().expect("NullReferenceException").get_json_string();
+            }
+            if f.need_to_save_stage_model {
+                f.m().need_to_save_stage_model = false;
+                f.m().stage_model_save_string = g.stage_model().expect("NullReferenceException").get_json_string();
+            }
+            if f.need_to_save_objective_model {
+                f.m().need_to_save_objective_model = false;
+                f.m().objective_model_save_string = g.objective_model().expect("NullReferenceException").get_json_objectives();
+            }
+            if f.need_to_save_narrator_model {
+                // C#: the flag is not cleared here.
+                f.m().narrator_model_save_string = g.narrator_model().expect("NullReferenceException").get_json_string();
+            }
+            f.m().player_info_save_string = g.player_model().expect("NullReferenceException").player_info().expect("NullReferenceException").get_json_string();
+            f.m().ads_model_save_string = AdsModel::instance().expect("NullReferenceException").get_json_string();
+            f.m().instant_battle_model_save_string = g.instant_battle_model().expect("NullReferenceException").get_json_string();
+            f.m().game_model_save_string = g.get_json_string();
+            f.save();
+        }
     }
 
     // public void SetNeedToSaveServerVars()
@@ -95,7 +138,7 @@ impl SaveModel {
     //     }
     // }
     pub fn set_need_to_save_server_vars(self: &Gc<Self>) {
-        todo_port!("SaveModel.SetNeedToSaveServerVars")
+        if let Some(f) = &self.current_save_file { f.m().need_to_save_server_vars = true; }
     }
 
     // public void SetNeedToSaveWeaponModel()
@@ -106,7 +149,7 @@ impl SaveModel {
     //     }
     // }
     pub fn set_need_to_save_weapon_model(self: &Gc<Self>) {
-        todo_port!("SaveModel.SetNeedToSaveWeaponModel")
+        if let Some(f) = &self.current_save_file { f.m().need_to_save_weapon_model = true; }
     }
 
     // public void SetNeedToSaveBossModel()
@@ -117,7 +160,7 @@ impl SaveModel {
     //     }
     // }
     pub fn set_need_to_save_boss_model(self: &Gc<Self>) {
-        todo_port!("SaveModel.SetNeedToSaveBossModel")
+        if let Some(f) = &self.current_save_file { f.m().need_to_save_boss_model = true; }
     }
 
     // public void SetNeedToSaveStageModel()
@@ -128,7 +171,7 @@ impl SaveModel {
     //     }
     // }
     pub fn set_need_to_save_stage_model(self: &Gc<Self>) {
-        todo_port!("SaveModel.SetNeedToSaveStageModel")
+        if let Some(f) = &self.current_save_file { f.m().need_to_save_stage_model = true; }
     }
 
     // public void SetNeedToSaveObjectiveModel()
@@ -139,7 +182,7 @@ impl SaveModel {
     //     }
     // }
     pub fn set_need_to_save_objective_model(self: &Gc<Self>) {
-        todo_port!("SaveModel.SetNeedToSaveObjectiveModel")
+        if let Some(f) = &self.current_save_file { f.m().need_to_save_objective_model = true; }
     }
 
     // public void LoadGame()
@@ -168,7 +211,26 @@ impl SaveModel {
     //     GameModel.instance.playerModel.UpdateCoinsRate();
     // }
     pub fn load_game(self: &Gc<Self>) {
-        todo_port!("SaveModel.LoadGame")
+        self.m().current_save_file = self.get_latest_save_file();
+        if self.current_save_file.is_none() {
+            crate::info!("No Save File Found, Creating new save file as new game");
+            self.m().current_save_file = Some(SaveFile::new());
+        }
+        let instance = PlayScene::instance();
+        let g = gm();
+        self.m().last_time_elapsed_update_time = g.get_current_utc_date_time();
+        let player_info = g.player_model().expect("NullReferenceException").player_info().expect("NullReferenceException");
+        if let Some(d) = GameModel::update_coins_delegate() {
+            d(player_info.get_coins());
+        }
+        if let Some(d) = GameModel::update_diamonds_delegate() {
+            d(player_info.get_diamonds());
+        }
+        if let Some(d) = GameModel::update_hearts_delegate() {
+            d(player_info.get_revives());
+        }
+        instance.expect("NullReferenceException").select_stage(player_info.last_selected_stage());
+        g.player_model().expect("NullReferenceException").update_coins_rate();
     }
 
     // public static string GetSaveFileName(int iIndex)
@@ -176,7 +238,7 @@ impl SaveModel {
     //     return "BEAT_THE_BOSS_3_SAVE_" + iIndex + ".adat";
     // }
     pub fn get_save_file_name(i_index: i32) -> String {
-        todo_port!("SaveModel.GetSaveFileName")
+        "BEAT_THE_BOSS_3_SAVE_".to_string() + &i_index.to_string() + ".adat"
     }
 
     // public SaveFile GetLatestSaveFile()
@@ -209,7 +271,28 @@ impl SaveModel {
     //     return currentSaveFile;
     // }
     pub fn get_latest_save_file(self: &Gc<Self>) -> Option<Gc<SaveFile>> {
-        todo_port!("SaveModel.GetLatestSaveFile")
+        if self.current_save_file.is_none() {
+            let mut num = 0;
+            let mut i_index = 0;
+            for i in 0..3 {
+                let o = Self::read_save_file(&Self::get_save_file_name(i), uc::Type::default());
+                if let Some(save_file) = o.as_ref().and_then(Gc::<SaveFile>::from_any) {
+                    if save_file.save_count > num {
+                        i_index = i;
+                        num = save_file.save_count;
+                        self.m().current_save_file = Some(save_file);
+                    }
+                }
+            }
+            if self.current_save_file.is_none() {
+                if GameModel::is_test_mode() {
+                    crate::info!("No save file founded, creating a new master save file. It's a new game! ");
+                }
+            } else if GameModel::is_test_mode() {
+                crate::info!("{}", "Loading save file:".to_string() + &Self::get_save_file_name(i_index) + ", save count:" + &self.current_save_file.as_ref().unwrap().save_count.to_string());
+            }
+        }
+        self.current_save_file.clone()
     }
 
     // public string SaveAndPrintStats()
@@ -217,7 +300,7 @@ impl SaveModel {
     //     return string.Empty;
     // }
     pub fn save_and_print_stats(self: &Gc<Self>) -> String {
-        todo_port!("SaveModel.SaveAndPrintStats")
+        String::new()
     }
 
     // public static string GetDocumentPath()
@@ -241,7 +324,25 @@ impl SaveModel {
     //     return result;
     // }
     pub fn get_document_path() -> String {
-        todo_port!("SaveModel.GetDocumentPath")
+        let mut result = String::new();
+        if application::platform() == RUNTIME_PLATFORM_ANDROID {
+            let persistent_data_path = application::persistent_data_path();
+            result = persistent_data_path.replace(".apk", "/Documents/");
+            result = result.replace("app", "");
+        } else if application::platform() == RUNTIME_PLATFORM_IPHONE_PLAYER {
+            let p = application::persistent_data_path();
+            result = cq::substring(&p, 0, cq::len(&p) - 5);
+            let cut = result.rfind('/').unwrap_or(0);
+            result = format!("{}/Documents/", &result[..cut]);
+        } else if application::is_editor() {
+            result = String::new();
+        }
+        // PORT: a desktop player gets "" here (the save goes to the working directory). The core runs under
+        // WASI with no working directory, so the save files go to Application.persistentDataPath, as in BTB2.
+        if result.is_empty() {
+            result = format!("{}/", application::persistent_data_path());
+        }
+        result
     }
 
     // public static void WriteSaveFile(string filename, object obj, Type iFileType)
@@ -263,7 +364,23 @@ impl SaveModel {
     //     }
     // }
     pub fn write_save_file(filename: &str, obj: uc::Object, i_file_type: uc::Type) {
-        todo_port!("SaveModel.WriteSaveFile")
+        let _ = i_file_type;
+        let path = Self::get_document_path() + filename;
+        if let Some(dir) = std::path::Path::new(&path).parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        // PORT: BinaryFormatter -> SaveFile's ISerializable values written by SerializationInfo::to_bytes.
+        let save = obj.as_ref().and_then(Gc::<SaveFile>::from_any);
+        let Some(save) = save else {
+            crate::error!("GH: Failed to serialize. Reason: the object is not a SaveFile");
+            return;
+        };
+        let mut info = uc::SerializationInfo::default();
+        save.get_object_data(&mut info, uc::StreamingContext::default());
+        if let Err(e) = std::fs::write(&path, info.to_bytes()) {
+            // new FileStream(path, FileMode.Create) throws IOException outside the try.
+            panic!("IOException: {path}: {e}");
+        }
     }
 
     // public static object ReadSaveFile(string filename, Type iFileType)
@@ -291,7 +408,18 @@ impl SaveModel {
     //     return null;
     // }
     pub fn read_save_file(filename: &str, i_file_type: uc::Type) -> uc::Object {
-        todo_port!("SaveModel.ReadSaveFile")
+        let _ = i_file_type;
+        let path = Self::get_document_path() + filename;
+        if std::path::Path::new(&path).is_file() {
+            let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("IOException: {path}: {e}"));
+            let mut result: uc::Object = None;
+            match uc::SerializationInfo::from_bytes(&bytes) {
+                Some(info) => result = Some(SaveFile::new_1(&info, uc::StreamingContext::default()).into_any()),
+                None => crate::error!("GH:Failed to deserialize. Reason: the save stream is truncated or not a SaveFile"),
+            }
+            return result;
+        }
+        None
     }
 
     // public void LoadDefaultLanguage()
@@ -343,7 +471,23 @@ impl SaveModel {
     //     GameModel.instance.ChangeLanguage(iLanguage);
     // }
     pub fn load_default_language(self: &Gc<Self>) {
-        todo_port!("SaveModel.LoadDefaultLanguage")
+        let i_language = match application::system_language() {
+            6 | 40 => Language::ChineseSimp,
+            22 => Language::Japanese,
+            35 => Language::Swedish,
+            14 => Language::French,
+            15 => Language::German,
+            34 => Language::Spanish,
+            23 => Language::Korean,
+            30 => Language::Russian,
+            21 => Language::Italian,
+            8 => Language::Danish,
+            9 => Language::Dutch,
+            37 => Language::Turkish,
+            26 => Language::Norwegian,
+            _ => Language::English,
+        };
+        gm().change_language(i_language);
     }
 
     // private IEnumerator AutoSaveLoop()
@@ -355,7 +499,10 @@ impl SaveModel {
     //     }
     // }
     pub async fn auto_save_loop(this: Gc<Self>) {
-        todo_port!("SaveModel.AutoSaveLoop")
+        loop {
+            coroutine::wait_seconds(120.0).await;
+            gm().save_game();
+        }
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

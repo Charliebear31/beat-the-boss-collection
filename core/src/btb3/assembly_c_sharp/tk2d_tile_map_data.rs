@@ -59,7 +59,10 @@ impl tk2dTileMapData {
     //     return tileInfo[tileId];
     // }
     pub fn get_tile_info_for_sprite(self: &Gc<Self>, tile_id: i32) -> Option<Gc<TileInfo>> {
-        todo_port!("tk2dTileMapData.GetTileInfoForSprite")
+        if tile_id < 0 || tile_id >= self.tile_info.len() as i32 {
+            return None;
+        }
+        self.tile_info[tile_id as usize].clone()
     }
 
     // public TileInfo[] GetOrCreateTileInfo(int numTiles)
@@ -99,7 +102,14 @@ impl tk2dTileMapData {
     //     tileMapLayers.Add(layerInfo);
     // }
     pub fn init_layers(self: &Gc<Self>) {
-        todo_port!("tk2dTileMapData.InitLayers")
+        let s = self.m();
+        s.tile_map_layers = Vec::new();
+        let mut layer_info = LayerInfo::new();
+        layer_info = LayerInfo::new();
+        layer_info.m().name = "Layer 0".to_string();
+        layer_info.m().hash = 1892887448;
+        layer_info.m().z = 0.0;
+        s.tile_map_layers.push(Some(layer_info));
     }
 
     // get
@@ -111,7 +121,10 @@ impl tk2dTileMapData {
     //     return tileMapLayers.Count;
     // }
     pub fn num_layers(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dTileMapData.NumLayers.get")
+        if self.tile_map_layers.len() == 0 {
+            self.init_layers();
+        }
+        self.tile_map_layers.len() as i32
     }
 
     // get
@@ -123,7 +136,10 @@ impl tk2dTileMapData {
     //     return tileMapLayers.ToArray();
     // }
     pub fn layers(self: &Gc<Self>) -> Vec<Option<Gc<LayerInfo>>> {
-        todo_port!("tk2dTileMapData.Layers.get")
+        if self.tile_map_layers.len() == 0 {
+            self.init_layers();
+        }
+        self.tile_map_layers.clone()
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

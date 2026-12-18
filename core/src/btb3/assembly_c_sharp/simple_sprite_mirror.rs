@@ -8,6 +8,9 @@ use crate::btb3::assembly_c_sharp::sprite_root_mirror::SpriteRootMirror;
 use crate::btb3::assembly_c_sharp::sprite_root_mirror::SpriteRootMirrorVirtual;
 use crate::engine::Gc;
 use crate::engine::Vec2;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q7 as compat;
+use crate::btb3::assembly_c_sharp::simple_sprite::SimpleSprite;
 
 // ==================================================================== SimpleSpriteMirror
 /// C# class `SimpleSpriteMirror : SpriteRootMirror` (Assembly-CSharp\SimpleSpriteMirror.cs:3).

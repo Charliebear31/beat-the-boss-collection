@@ -36,6 +36,8 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q11::p9 as compat;
 
 // ==================================================================== UIStateToggleBtn3D
 /// C# MonoBehaviour `UIStateToggleBtn3D : ControlBase` (Assembly-CSharp\UIStateToggleBtn3D.cs:4).
@@ -87,7 +89,11 @@ impl UIStateToggleBtn3D {
     //     return curStateIndex;
     // }
     pub fn toggle_state(self: &Gc<Self>) -> i32 {
-        todo_port!("UIStateToggleBtn3D.ToggleState")
+        self.set_toggle_state(self.cur_state_index + 1);
+        if let Some(d) = self.base_class.change_delegate.clone() {
+            d(Some(self.clone()));
+        }
+        self.cur_state_index
     }
 
     // public virtual void SetToggleState(int s)
@@ -102,7 +108,14 @@ impl UIStateToggleBtn3D {
     //     prevTransition = transitions[curStateIndex].list[0];
     // }
     pub fn set_toggle_state(self: &Gc<Self>, s: i32) {
-        todo_port!("UIStateToggleBtn3D.SetToggleState")
+        self.m().cur_state_index = s % (self.states.len() as i32 - 1);
+        ControlBase::use_state_label(self, self.cur_state_index);
+        if let Some(p) = self.prev_transition.clone() {
+            p.stop_safe();
+        }
+        let t = self.transitions[self.cur_state_index as usize].as_ref().unwrap().list[0].clone().unwrap();
+        t.start();
+        self.m().prev_transition = Some(t);
     }
 
     // public virtual void SetToggleState(string stateName)
@@ -117,7 +130,12 @@ impl UIStateToggleBtn3D {
     //     }
     // }
     pub fn set_toggle_state_1(self: &Gc<Self>, state_name: &str) {
-        todo_port!("UIStateToggleBtn3D.SetToggleState")
+        for i in 0..self.states.len() {
+            if self.states[i] == state_name {
+                self.set_toggle_state(i as i32);
+                break;
+            }
+        }
     }
 
     // protected void DisableMe()
@@ -131,7 +149,14 @@ impl UIStateToggleBtn3D {
     //     prevTransition = transitions[states.Length - 1].list[0];
     // }
     pub fn disable_me(self: &Gc<Self>) {
-        todo_port!("UIStateToggleBtn3D.DisableMe")
+        let last = self.states.len() as i32 - 1;
+        ControlBase::use_state_label(self, last);
+        if let Some(p) = self.prev_transition.clone() {
+            p.stop_safe();
+        }
+        let t = self.transitions[last as usize].as_ref().unwrap().list[0].clone().unwrap();
+        t.start();
+        self.m().prev_transition = Some(t);
     }
 
     // public static UIStateToggleBtn3D Create(string name, Vector3 pos)
@@ -141,7 +166,9 @@ impl UIStateToggleBtn3D {
     //     return (UIStateToggleBtn3D)gameObject.AddComponent(typeof(UIStateToggleBtn3D));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UIStateToggleBtn3D>> {
-        todo_port!("UIStateToggleBtn3D.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIStateToggleBtn3D::default()))
     }
 
     // public static UIStateToggleBtn3D Create(string name, Vector3 pos, Quaternion rotation)
@@ -152,17 +179,20 @@ impl UIStateToggleBtn3D {
     //     return (UIStateToggleBtn3D)gameObject.AddComponent(typeof(UIStateToggleBtn3D));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UIStateToggleBtn3D>> {
-        todo_port!("UIStateToggleBtn3D.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIStateToggleBtn3D::default()))
     }
 
     // => curStateIndex
     pub fn state_num(self: &Gc<Self>) -> i32 {
-        todo_port!("UIStateToggleBtn3D.StateNum.get")
+        self.cur_state_index
     }
 
     // => states[curStateIndex]
     pub fn state_name(self: &Gc<Self>) -> String {
-        todo_port!("UIStateToggleBtn3D.StateName.get")
+        self.states[self.cur_state_index as usize].clone()
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -211,7 +241,7 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("UIStateToggleBtn3D.controlIsEnabled.get")
+        self.base_class.m_control_is_enabled
     }
 
     // set
@@ -227,12 +257,17 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     }
     // }
     fn set_control_is_enabled(self: Gc<Self>, value: bool) {
-        todo_port!("UIStateToggleBtn3D.controlIsEnabled.set")
+        self.m().base_class.m_control_is_enabled = value;
+        if !value {
+            self.disable_me();
+        } else {
+            self.set_toggle_state(self.cur_state_index);
+        }
     }
 
     // => states
     fn states(self: Gc<Self>) -> Vec<String> {
-        todo_port!("UIStateToggleBtn3D.States.get")
+        self.states.clone()
     }
 
     // get
@@ -240,7 +275,7 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     return transitions;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UIStateToggleBtn3D.Transitions.get")
+        self.transitions.clone()
     }
 
     // set
@@ -248,7 +283,7 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     transitions = value;
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UIStateToggleBtn3D.Transitions.set")
+        self.m().transitions = value;
     }
 
     // get
@@ -288,7 +323,10 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     return transitions[index];
     // }
     fn get_transitions(self: Gc<Self>, index: i32) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UIStateToggleBtn3D.GetTransitions")
+        if index as i64 >= self.transitions.len() as i64 {
+            return None;
+        }
+        self.transitions[index as usize].clone()
     }
 
     // public override string GetStateLabel(int index)
@@ -296,7 +334,7 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     return stateLabels[index];
     // }
     fn get_state_label(self: Gc<Self>, index: i32) -> String {
-        todo_port!("UIStateToggleBtn3D.GetStateLabel")
+        self.state_labels[index as usize].clone()
     }
 
     // public override void SetStateLabel(int index, string label)
@@ -308,7 +346,10 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     }
     // }
     fn set_state_label(self: Gc<Self>, index: i32, label: &str) {
-        todo_port!("UIStateToggleBtn3D.SetStateLabel")
+        self.m().state_labels[index as usize] = label.to_string();
+        if index == self.cur_state_index {
+            ControlBase::use_state_label(&self, index);
+        }
     }
 
     // public override void OnInput(ref POINTER_INFO ptr)
@@ -387,7 +428,7 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     Copy(c, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, c: Option<Gc<dyn IControl>>) {
-        todo_port!("UIStateToggleBtn3D.Copy")
+        <Self as ControlBaseVirtual>::copy_1(self, c, ControlCopyFlags::All);
     }
 
     // public override void Copy(IControl c, ControlCopyFlags flags)
@@ -423,7 +464,30 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     }
     // }
     fn copy_1(self: Gc<Self>, c: Option<Gc<dyn IControl>>, flags: ControlCopyFlags) {
-        todo_port!("UIStateToggleBtn3D.Copy")
+        // base.Copy(c): ControlBase.Copy(IControl) is `Copy(ctl, ControlCopyFlags.All)`, a virtual call that
+        // lands back here. PORT: kept as in the original (it recurses without end, as the C# does).
+        <Self as ControlBaseVirtual>::copy_1(self.clone(), c.clone(), ControlCopyFlags::All);
+        let Some(u) = c.as_ref().and_then(|c| compat::gc_cast::<dyn IControl, UIStateToggleBtn3D>(c)) else { return; };
+        let f = flags as i32;
+        if f & ControlCopyFlags::Settings as i32 == ControlCopyFlags::Settings as i32 {
+            self.m().default_state = u.default_state;
+        }
+        if f & ControlCopyFlags::State as i32 == ControlCopyFlags::State as i32 {
+            self.m().prev_transition = u.prev_transition.clone();
+            if crate::engine::application::is_playing() {
+                self.set_toggle_state(u.state_num());
+            }
+        }
+        if f & ControlCopyFlags::Invocation as i32 == ControlCopyFlags::Invocation as i32 {
+            let me = self.m();
+            me.script_with_method_to_invoke = u.script_with_method_to_invoke.clone();
+            me.method_to_invoke = u.method_to_invoke.clone();
+            me.when_to_invoke = u.when_to_invoke;
+            me.delay = u.delay;
+        }
+        if f & ControlCopyFlags::Sound as i32 == ControlCopyFlags::Sound as i32 {
+            self.m().sound_to_play = u.sound_to_play.clone();
+        }
     }
 
     // public override int DrawPreStateSelectGUI(int selState, bool inspector)
@@ -474,7 +538,9 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     return 14;
     // }
     fn draw_pre_state_select_gui(self: Gc<Self>, sel_state: i32, inspector: bool) -> i32 {
-        todo_port!("UIStateToggleBtn3D.DrawPreStateSelectGUI")
+        // PORT: editor-only inspector GUI (GUILayout state add/delete buttons); returns the same height.
+        let _ = (sel_state, inspector);
+        14
     }
 
     // public override int DrawPostStateSelectGUI(int selState)
@@ -494,7 +560,9 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     return 28;
     // }
     fn draw_post_state_select_gui(self: Gc<Self>, sel_state: i32) -> i32 {
-        todo_port!("UIStateToggleBtn3D.DrawPostStateSelectGUI")
+        // PORT: editor-only inspector GUI (GUILayout state name field); returns the same height.
+        let _ = sel_state;
+        28
     }
 
     // public override void DrawPreTransitionUI(int selState, IGUIScriptSelector gui)
@@ -502,7 +570,11 @@ impl ControlBaseVirtual for UIStateToggleBtn3D {
     //     scriptWithMethodToInvoke = gui.DrawScriptSelection(scriptWithMethodToInvoke, ref methodToInvoke);
     // }
     fn draw_pre_transition_ui(self: Gc<Self>, sel_state: i32, gui: Option<Gc<dyn IGUIScriptSelector>>) {
-        todo_port!("UIStateToggleBtn3D.DrawPreTransitionUI")
+        let _ = sel_state;
+        let mut method = self.method_to_invoke.clone();
+        let script = gui.unwrap().draw_script_selection(self.script_with_method_to_invoke.clone(), &mut method);
+        self.m().method_to_invoke = method;
+        self.m().script_with_method_to_invoke = script;
     }
 }
 

@@ -51,7 +51,11 @@ impl tk2dUIDropDownItem {
     //     }
     // }
     pub fn on_enable(self: &Gc<Self>) {
-        todo_port!("tk2dUIDropDownItem.OnEnable")
+        use crate::btb2::compat_q20 as cq;
+        let ui_item = self.base_class.ui_item.clone();
+        if cq::alive(&ui_item) {
+            cq::ev_add(&mut ui_item.unwrap().m().on_click, cq::handler0(self, "ItemSelected", |s| s.item_selected()));
+        }
     }
 
     // private void OnDisable()
@@ -62,7 +66,11 @@ impl tk2dUIDropDownItem {
     //     }
     // }
     pub fn on_disable(self: &Gc<Self>) {
-        todo_port!("tk2dUIDropDownItem.OnDisable")
+        use crate::btb2::compat_q20 as cq;
+        let ui_item = self.base_class.ui_item.clone();
+        if cq::alive(&ui_item) {
+            cq::ev_remove(&mut ui_item.unwrap().m().on_click, &cq::handler0(self, "ItemSelected", |s| s.item_selected()));
+        }
     }
 
     // private void ItemSelected()
@@ -73,7 +81,7 @@ impl tk2dUIDropDownItem {
     //     }
     // }
     pub fn item_selected(self: &Gc<Self>) {
-        todo_port!("tk2dUIDropDownItem.ItemSelected")
+        crate::btb2::compat_q20::fire1(&self.on_item_selected, Some(self.clone()));
     }
 
     // get
@@ -81,7 +89,7 @@ impl tk2dUIDropDownItem {
     //     return index;
     // }
     pub fn index(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dUIDropDownItem.Index.get")
+        self.index
     }
 
     // set
@@ -89,7 +97,7 @@ impl tk2dUIDropDownItem {
     //     index = value;
     // }
     pub fn set_index(self: &Gc<Self>, value: i32) {
-        todo_port!("tk2dUIDropDownItem.Index.set")
+        self.m().index = value;
     }
 
     // get
@@ -97,7 +105,7 @@ impl tk2dUIDropDownItem {
     //     return label.text;
     // }
     pub fn label_text(self: &Gc<Self>) -> String {
-        todo_port!("tk2dUIDropDownItem.LabelText.get")
+        self.label.as_ref().expect("NullReferenceException: label").text()
     }
 
     // set
@@ -106,7 +114,9 @@ impl tk2dUIDropDownItem {
     //     label.Commit();
     // }
     pub fn set_label_text(self: &Gc<Self>, value: String) {
-        todo_port!("tk2dUIDropDownItem.LabelText.set")
+        let label = self.label.clone().expect("NullReferenceException: label");
+        label.set_text(value);
+        label.commit();
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.

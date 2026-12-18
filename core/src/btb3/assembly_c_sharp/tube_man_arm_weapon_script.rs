@@ -19,6 +19,11 @@ use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_TRIGGER;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q4 as q;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::engine::coroutine;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== TubeManArmWeaponScript
 /// C# MonoBehaviour `TubeManArmWeaponScript : WeaponScript` (Assembly-CSharp\TubeManArmWeaponScript.cs:4).

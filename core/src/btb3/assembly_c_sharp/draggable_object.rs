@@ -14,6 +14,15 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q13 as cq;
+use crate::btb3::assembly_c_sharp::audio_repeat_script::AudioRepeatScript;
+use crate::engine::coroutine;
+use crate::engine::physics::{ForceMode, Rigidbody};
+use crate::engine::render::Camera;
+use crate::engine::scene;
+use crate::engine::time;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== DraggableObject
 /// C# MonoBehaviour `DraggableObject : UnityEngine.MonoBehaviour` (Assembly-CSharp\DraggableObject.cs:4).
@@ -109,7 +118,13 @@ impl DraggableObject {
     //     }
     // }
     pub fn update(self: &Gc<Self>) {
-        todo_port!("DraggableObject.Update")
+        if self.is_being_dragged {
+            self.m().reset_touch_timer += time::delta_time();
+            if self.reset_touch_timer > self.reset_touch_time {
+                self.touch_ended(Vec3::ZERO, false);
+                self.m().reset_touch_timer = 0.0;
+            }
+        }
     }
 
     // private void OnDestroy()
@@ -120,7 +135,9 @@ impl DraggableObject {
     //     }
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("DraggableObject.OnDestroy")
+        if cq::alive(&self.dragger) {
+            cq::destroy_go(&self.dragger);
+        }
     }
 
     // public virtual void touchBegan(Vector3 iPosition)
@@ -196,7 +213,11 @@ impl DraggableObject {
     //     }
     // }
     pub fn touch_moved(self: &Gc<Self>, i_position: Vec3) {
-        todo_port!("DraggableObject.touchMoved")
+        let mut position = Camera::main().expect("NullReferenceException: Camera.main").screen_to_world_point(i_position);
+        position.z = cq::nn(&self.dragged_object, "draggedObject").transform.position().z;
+        if cq::alive(&self.dragger) {
+            cq::set_pos(&self.dragger.as_ref().unwrap().transform, position);
+        }
     }
 
     // public virtual void touchEnded(Vector3 iPosition, bool iCanFlick)
@@ -242,7 +263,7 @@ impl DraggableObject {
     //     touchEnded(iPosition, iCanFlick: false);
     // }
     pub fn touch_ended_1(self: &Gc<Self>, i_position: Vec3) {
-        todo_port!("DraggableObject.touchEnded")
+        self.touch_ended(i_position, false);
     }
 
     // public virtual void destryoDragger()
@@ -254,7 +275,11 @@ impl DraggableObject {
     //     Object.Destroy(dragger);
     // }
     pub fn destryo_dragger(self: &Gc<Self>) {
-        todo_port!("DraggableObject.destryoDragger")
+        if cq::alive(&self.dragged_object) {
+            let d = self.dragged_object.as_ref().unwrap().get_component::<DraggableObject>();
+            cq::nn(&d, "GetComponent<DraggableObject>()").set_object_being_dragged(false);
+        }
+        cq::destroy_go(&self.dragger);
     }
 
     // private void SetObjectBeingDragged(bool iIsBeingDragged)
@@ -266,7 +291,11 @@ impl DraggableObject {
     //     }
     // }
     pub fn set_object_being_dragged(self: &Gc<Self>, i_is_being_dragged: bool) {
-        todo_port!("DraggableObject.SetObjectBeingDragged")
+        self.m().is_being_dragged = i_is_being_dragged;
+        let d = self.dragging_object_delegate.clone();
+        if let Some(d) = d {
+            d(i_is_being_dragged);
+        }
     }
 
     // private IEnumerator startCountingFlickExpiration()

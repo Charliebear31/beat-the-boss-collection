@@ -59,6 +59,9 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
 use crate::engine::ui::Rect;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::uv_animation::{UVAnimation, UVAnimationVirtual};
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== UIProgressBar
 /// C# MonoBehaviour `UIProgressBar : AutoSpriteControlBase` (Assembly-CSharp\UIProgressBar.cs:3).
@@ -111,7 +114,18 @@ impl UIProgressBar {
     //     }
     // }
     pub fn update_progress(self: &Gc<Self>) {
-        todo_port!("UIProgressBar.UpdateProgress")
+        let t = self;
+        let v = t.m_value;
+        t.clone().truncate_right(v);
+        if let Some(e) = t.empty_sprite.clone() {
+            e.truncate_left(1.0 - v);
+        }
+        for i in 0..t.filled_layers.len() {
+            if let Some(l) = t.filled_layers[i].clone() { l.truncate_right(t.m_value); }
+        }
+        for j in 0..t.empty_layers.len() {
+            if let Some(l) = t.empty_layers[j].clone() { l.truncate_left(1.0 - t.m_value); }
+        }
     }
 
     // public static UIProgressBar Create(string name, Vector3 pos)
@@ -121,7 +135,9 @@ impl UIProgressBar {
     //     return (UIProgressBar)gameObject.AddComponent(typeof(UIProgressBar));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UIProgressBar>> {
-        todo_port!("UIProgressBar.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIProgressBar::default()))
     }
 
     // public static UIProgressBar Create(string name, Vector3 pos, Quaternion rotation)
@@ -132,7 +148,10 @@ impl UIProgressBar {
     //     return (UIProgressBar)gameObject.AddComponent(typeof(UIProgressBar));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UIProgressBar>> {
-        todo_port!("UIProgressBar.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIProgressBar::default()))
     }
 
     // get
@@ -140,7 +159,7 @@ impl UIProgressBar {
     //     return m_value;
     // }
     pub fn value(self: &Gc<Self>) -> f32 {
-        todo_port!("UIProgressBar.Value.get")
+        self.m_value
     }
 
     // set
@@ -149,7 +168,8 @@ impl UIProgressBar {
     //     UpdateProgress();
     // }
     pub fn set_value(self: &Gc<Self>, value: f32) {
-        todo_port!("UIProgressBar.Value.set")
+        self.m().m_value = clamp01(value);
+        self.update_progress();
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -188,14 +208,14 @@ impl AutoSpriteControlBaseVirtual for UIProgressBar {
     //     return null;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UIProgressBar.Transitions.get")
+        Vec::new() // C#: return null
     }
 
     // set
     // {
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UIProgressBar.Transitions.set")
+        // C#: empty setter
     }
 
     // get
@@ -203,7 +223,7 @@ impl AutoSpriteControlBaseVirtual for UIProgressBar {
     //     return base.Container;
     // }
     fn container(self: Gc<Self>) -> Option<Gc<dyn IUIContainer>> {
-        todo_port!("UIProgressBar.Container.get")
+        ascb_container(&self)
     }
 
     // set
@@ -230,14 +250,14 @@ impl AutoSpriteControlBaseVirtual for UIProgressBar {
     //     return null;
     // }
     fn get_transitions(self: Gc<Self>, index: i32) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UIProgressBar.GetTransitions")
+        None
     }
 
     // public override void OnInput(ref POINTER_INFO ptr)
     // {
     // }
     fn on_input_1(self: Gc<Self>, ptr: &mut POINTER_INFO) {
-        todo_port!("UIProgressBar.OnInput")
+        // C#: empty override
     }
 
     // public override void Copy(SpriteRoot s, ControlCopyFlags flags)
@@ -267,7 +287,7 @@ impl AutoSpriteBaseVirtual for UIProgressBar {
     //     return states;
     // }
     fn states(self: Gc<Self>) -> Vec<Option<Gc<TextureAnim>>> {
-        todo_port!("UIProgressBar.States.get")
+        self.states.clone()
     }
 
     // set
@@ -275,7 +295,7 @@ impl AutoSpriteBaseVirtual for UIProgressBar {
     //     states = value;
     // }
     fn set_states(self: Gc<Self>, value: Vec<Option<Gc<TextureAnim>>>) {
-        todo_port!("UIProgressBar.States.set")
+        self.m().states = value;
     }
 }
 
@@ -407,7 +427,7 @@ impl SpriteBaseVirtual for UIProgressBar {
     //     }
     // }
     fn play_anim(self: Gc<Self>, index: i32) {
-        todo_port!("AutoSpriteBase.PlayAnim")
+        asb_play_anim(&self, index)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -416,7 +436,7 @@ impl SpriteBaseVirtual for UIProgressBar {
     //     PlayAnim(name, 0);
     // }
     fn play_anim_1(self: Gc<Self>, name: &str) {
-        todo_port!("AutoSpriteBase.PlayAnim")
+        asb_play_anim_1(&self, name)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -432,7 +452,7 @@ impl SpriteBaseVirtual for UIProgressBar {
     //     }
     // }
     fn play_anim_in_reverse(self: Gc<Self>, index: i32) {
-        todo_port!("AutoSpriteBase.PlayAnimInReverse")
+        asb_play_anim_in_reverse(&self, index)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -450,7 +470,7 @@ impl SpriteBaseVirtual for UIProgressBar {
     //     Debug.LogError("ERROR: Animation \"" + name + "\" not found!");
     // }
     fn play_anim_in_reverse_1(self: Gc<Self>, name: &str) {
-        todo_port!("AutoSpriteBase.PlayAnimInReverse")
+        asb_play_anim_in_reverse_1(&self, name)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -464,7 +484,7 @@ impl SpriteBaseVirtual for UIProgressBar {
     //     RevertToStatic();
     // }
     fn stop_anim(self: Gc<Self>) {
-        todo_port!("AutoSpriteBase.StopAnim")
+        asb_stop_anim(&self)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -503,7 +523,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     return base.Clipped;
     // }
     fn clipped(self: Gc<Self>) -> bool {
-        todo_port!("UIProgressBar.Clipped.get")
+        sr_clipped(&self)
     }
 
     // set
@@ -526,7 +546,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     return base.ClippingRect;
     // }
     fn clipping_rect(self: Gc<Self>) -> Rect3D {
-        todo_port!("UIProgressBar.ClippingRect.get")
+        sr_clipping_rect(&self)
     }
 
     // set
@@ -657,7 +677,11 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn set_size(self: Gc<Self>, width: f32, height: f32) {
-        todo_port!("UIProgressBar.SetSize")
+        let t = &self;
+        sr_set_size(t, width, height);
+        if let Some(e) = t.empty_sprite.clone() {
+            e.set_size(width, height);
+        }
     }
 
     // public override void Copy(SpriteRoot s)
@@ -665,7 +689,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     Copy(s, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, s: Option<Gc<dyn SpriteRootVirtual>>) {
-        todo_port!("UIProgressBar.Copy")
+        ascb_copy(&self, s)
     }
 
     // public override void InitUVs()
@@ -677,7 +701,13 @@ impl SpriteRootVirtual for UIProgressBar {
     //     base.InitUVs();
     // }
     fn init_u_vs(self: Gc<Self>) {
-        todo_port!("UIProgressBar.InitUVs")
+        let t = &self;
+        if let Some(st0) = t.states.get(0).cloned().flatten() {
+            if st0.sprite_frames.len() != 0 {
+                sr(t).frame_info.copy(st0.sprite_frames[0].clone());
+            }
+        }
+        sr_init_uvs(t);
     }
 
     // public override void Unclip()
@@ -704,7 +734,11 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn hide(self: Gc<Self>, tf: bool) {
-        todo_port!("UIProgressBar.Hide")
+        let t = &self;
+        ascb_hide(t, tf);
+        if let Some(e) = t.empty_sprite.clone() {
+            e.hide(tf);
+        }
     }
 
     // public override void SetColor(Color c)
@@ -716,7 +750,11 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn set_color(self: Gc<Self>, c: Vec4) {
-        todo_port!("UIProgressBar.SetColor")
+        let t = &self;
+        sr_set_color(t, c);
+        if let Some(e) = t.empty_sprite.clone() {
+            <AutoSprite as SpriteRootVirtual>::set_color(e, c);
+        }
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -725,7 +763,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     return base.RenderCamera;
     // }
     fn render_camera(self: Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("AutoSpriteControlBase.RenderCamera.get")
+        ascb_render_camera(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -738,7 +776,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn set_render_camera(self: Gc<Self>, value: Option<Gc<Camera>>) {
-        todo_port!("AutoSpriteControlBase.RenderCamera.set")
+        ascb_set_render_camera(&self, value)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -748,7 +786,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     base.Init();
     // }
     fn init(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.Init")
+        ascb_init(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -771,7 +809,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn truncate_top(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateTop")
+        ascb_truncate_top(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -794,7 +832,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn truncate_bottom(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateBottom")
+        ascb_truncate_bottom(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -817,7 +855,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn truncate_left(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateLeft")
+        ascb_truncate_left(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -840,7 +878,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn truncate_right(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateRight")
+        ascb_truncate_right(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -863,7 +901,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn untruncate(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.Untruncate")
+        ascb_untruncate(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -880,7 +918,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn set_camera_1(self: Gc<Self>, c: Option<Gc<Camera>>) {
-        todo_port!("AutoSpriteControlBase.SetCamera")
+        ascb_set_camera(&self, c)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -917,7 +955,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn on_enable(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.OnEnable")
+        ascb_on_enable(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -938,7 +976,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn on_disable(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.OnDisable")
+        ascb_on_disable(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -964,7 +1002,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn do_mirror(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.DoMirror")
+        // PORT: editor-only (Application.isPlaying is always true in the port)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1006,7 +1044,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     return result;
     // }
     fn get_default_pixel_size(self: Gc<Self>, guid2_path: PathFromGUIDDelegate, loader: AssetLoaderDelegate) -> Vec2 {
-        todo_port!("AutoSpriteBase.GetDefaultPixelSize")
+        asb_get_default_pixel_size(&self)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1020,7 +1058,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     }
     // }
     fn clear(self: Gc<Self>) {
-        todo_port!("AutoSpriteBase.Clear")
+        asb_clear(&self)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1036,7 +1074,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     return -1;
     // }
     fn get_state_index(self: Gc<Self>, state_name: &str) -> i32 {
-        todo_port!("AutoSpriteBase.GetStateIndex")
+        asb_get_state_index(&self, state_name)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1045,7 +1083,7 @@ impl SpriteRootVirtual for UIProgressBar {
     //     PlayAnim(index);
     // }
     fn set_state(self: Gc<Self>, index: i32) {
-        todo_port!("AutoSpriteBase.SetState")
+        asb_set_state(&self, index)
     }
     // inherited override from SpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 

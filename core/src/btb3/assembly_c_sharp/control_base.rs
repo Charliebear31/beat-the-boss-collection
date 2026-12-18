@@ -36,6 +36,11 @@ use crate::engine::scene::CompSlot;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::sprite_text::SpriteText;
+use crate::btb3::assembly_c_sharp::ui_manager::UIManager;
+use crate::btb3::assembly_c_sharp::ez_animator::EZAnimator;
+use crate::btb2::compat_q6::{add_box_collider, as_control_base, as_icontrol, as_uiobject, box_set_size, box_size, collider_of, iface_probe, obj_of, Probe};
 
 // ==================================================================== ControlBase
 /// C# MonoBehaviour `ControlBase : UnityEngine.MonoBehaviour` (Assembly-CSharp\ControlBase.cs:4).
@@ -126,7 +131,24 @@ impl ControlBase {
     //     return false;
     // }
     pub fn request_containership<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, cont: Option<Gc<dyn IUIContainer>>) -> bool {
-        todo_port!("ControlBase.RequestContainership")
+        let s = this.m().control_base_mut();
+        let mut parent = s.base.transform().parent();
+        let cont_g = cont.clone().expect("NullReferenceException");
+        let transform = cont_g.clone().transform();
+        while let Some(p) = parent.clone() {
+            if Some(p.clone()) == transform {
+                this.clone().set_container(cont);
+                return true;
+            }
+            // PORT: GetComponent("IUIContainer") looks a component up by script class name; no class is named
+            // "IUIContainer" (it is an interface), so Unity returns null and this early exit never runs.
+            let by_name: Option<Gc<dyn IUIContainer>> = None;
+            if by_name.is_some() {
+                return false;
+            }
+            parent = p.parent();
+        }
+        false
     }
 
     // public void DragUpdatePosition(POINTER_INFO ptr)
@@ -134,7 +156,7 @@ impl ControlBase {
     //     dragDropHelper.DragUpdatePosition(ptr);
     // }
     pub fn drag_update_position<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, ptr: POINTER_INFO) {
-        todo_port!("ControlBase.DragUpdatePosition")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").drag_update_position(ptr);
     }
 
     // public void DefaultDragUpdatePosition(POINTER_INFO ptr)
@@ -142,7 +164,7 @@ impl ControlBase {
     //     dragDropHelper.DefaultDragUpdatePosition(ptr);
     // }
     pub fn default_drag_update_position<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, ptr: POINTER_INFO) {
-        todo_port!("ControlBase.DefaultDragUpdatePosition")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").default_drag_update_position(ptr);
     }
 
     // public void SetDragPosUpdater(EZDragDropHelper.UpdateDragPositionDelegate del)
@@ -150,7 +172,7 @@ impl ControlBase {
     //     dragDropHelper.SetDragPosUpdater(del);
     // }
     pub fn set_drag_pos_updater<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropHelper_UpdateDragPositionDelegate) {
-        todo_port!("ControlBase.SetDragPosUpdater")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").set_drag_pos_updater(del);
     }
 
     // public void CancelDrag()
@@ -158,7 +180,7 @@ impl ControlBase {
     //     dragDropHelper.CancelDrag();
     // }
     pub fn cancel_drag<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("ControlBase.CancelDrag")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").cancel_drag();
     }
 
     // public void CancelFinished()
@@ -166,7 +188,7 @@ impl ControlBase {
     //     dragDropHelper.CancelFinished();
     // }
     pub fn cancel_finished<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("ControlBase.CancelFinished")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").cancel_finished();
     }
 
     // public void DoDefaultCancelDrag()
@@ -174,7 +196,7 @@ impl ControlBase {
     //     dragDropHelper.DoDefaultCancelDrag();
     // }
     pub fn do_default_cancel_drag<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("ControlBase.DoDefaultCancelDrag")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").do_default_cancel_drag();
     }
 
     // public void OnEZDragDrop_Internal(EZDragDropParams parms)
@@ -182,7 +204,7 @@ impl ControlBase {
     //     dragDropHelper.OnEZDragDrop_Internal(parms);
     // }
     pub fn on_ez_drag_drop_internal<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, parms: EZDragDropParams) {
-        todo_port!("ControlBase.OnEZDragDrop_Internal")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").on_ez_drag_drop_internal(parms);
     }
 
     // public void AddDragDropDelegate(EZDragDropDelegate del)
@@ -190,7 +212,7 @@ impl ControlBase {
     //     dragDropHelper.AddDragDropDelegate(del);
     // }
     pub fn add_drag_drop_delegate<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropDelegate) {
-        todo_port!("ControlBase.AddDragDropDelegate")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").add_drag_drop_delegate(del);
     }
 
     // public void RemoveDragDropDelegate(EZDragDropDelegate del)
@@ -198,7 +220,7 @@ impl ControlBase {
     //     dragDropHelper.RemoveDragDropDelegate(del);
     // }
     pub fn remove_drag_drop_delegate<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropDelegate) {
-        todo_port!("ControlBase.RemoveDragDropDelegate")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").remove_drag_drop_delegate(del);
     }
 
     // public void SetDragDropDelegate(EZDragDropDelegate del)
@@ -206,7 +228,7 @@ impl ControlBase {
     //     dragDropHelper.SetDragDropDelegate(del);
     // }
     pub fn set_drag_drop_delegate<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropDelegate) {
-        todo_port!("ControlBase.SetDragDropDelegate")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").set_drag_drop_delegate(del);
     }
 
     // public void SetDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
@@ -214,7 +236,7 @@ impl ControlBase {
     //     dragDropHelper.SetDragDropInternalDelegate(del);
     // }
     pub fn set_drag_drop_internal_delegate<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("ControlBase.SetDragDropInternalDelegate")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").set_drag_drop_internal_delegate(del);
     }
 
     // public void AddDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
@@ -222,7 +244,7 @@ impl ControlBase {
     //     dragDropHelper.AddDragDropInternalDelegate(del);
     // }
     pub fn add_drag_drop_internal_delegate<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("ControlBase.AddDragDropInternalDelegate")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").add_drag_drop_internal_delegate(del);
     }
 
     // public void RemoveDragDropInternalDelegate(EZDragDropHelper.DragDrop_InternalDelegate del)
@@ -230,7 +252,7 @@ impl ControlBase {
     //     dragDropHelper.RemoveDragDropInternalDelegate(del);
     // }
     pub fn remove_drag_drop_internal_delegate<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, del: EZDragDropHelper_DragDrop_InternalDelegate) {
-        todo_port!("ControlBase.RemoveDragDropInternalDelegate")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").remove_drag_drop_internal_delegate(del);
     }
 
     // public EZDragDropHelper.DragDrop_InternalDelegate GetDragDropInternalDelegate()
@@ -238,7 +260,7 @@ impl ControlBase {
     //     return dragDropHelper.GetDragDropInternalDelegate();
     // }
     pub fn get_drag_drop_internal_delegate<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> EZDragDropHelper_DragDrop_InternalDelegate {
-        todo_port!("ControlBase.GetDragDropInternalDelegate")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").get_drag_drop_internal_delegate()
     }
 
     // protected void UseStateLabel(int index)
@@ -250,7 +272,10 @@ impl ControlBase {
     //     }
     // }
     pub fn use_state_label<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, index: i32) {
-        todo_port!("ControlBase.UseStateLabel")
+        let state_label = this.clone().get_state_label(index);
+        if !(state_label == "[\"]") && (!(state_label == "") || !(this.m().control_base().sprite_text.is_none())) {
+            this.clone().set_text(state_label);
+        }
     }
 
     // Transform IControl.get_transform()
@@ -290,7 +315,7 @@ impl ControlBase {
     //     return base.name;
     // }
     pub fn get_name<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> String {
-        todo_port!("ControlBase.IUIObject.get_name")
+        this.m().control_base().base.game_object().name.clone()
     }
 
     // get
@@ -338,7 +363,7 @@ impl ControlBase {
     //     return data;
     // }
     pub fn data<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> uc::Object {
-        todo_port!("ControlBase.Data.get")
+        this.m().control_base().data.clone()
     }
 
     // set
@@ -346,7 +371,7 @@ impl ControlBase {
     //     data = value;
     // }
     pub fn set_data<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: uc::Object) {
-        todo_port!("ControlBase.Data.set")
+        this.m().control_base_mut().data = value;
     }
 
     // get
@@ -354,7 +379,7 @@ impl ControlBase {
     //     return isDraggable;
     // }
     pub fn is_draggable<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("ControlBase.IsDraggable.get")
+        this.m().control_base().is_draggable
     }
 
     // set
@@ -362,7 +387,7 @@ impl ControlBase {
     //     isDraggable = value;
     // }
     pub fn set_is_draggable<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("ControlBase.IsDraggable.set")
+        this.m().control_base_mut().is_draggable = value;
     }
 
     // get
@@ -370,7 +395,7 @@ impl ControlBase {
     //     return dropMask;
     // }
     pub fn drop_mask<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> i32 {
-        todo_port!("ControlBase.DropMask.get")
+        this.m().control_base().drop_mask
     }
 
     // set
@@ -378,7 +403,7 @@ impl ControlBase {
     //     dropMask = value;
     // }
     pub fn set_drop_mask<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: i32) {
-        todo_port!("ControlBase.DropMask.set")
+        this.m().control_base_mut().drop_mask = value;
     }
 
     // get
@@ -386,7 +411,7 @@ impl ControlBase {
     //     return dragOffset;
     // }
     pub fn drag_offset<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("ControlBase.DragOffset.get")
+        this.m().control_base().drag_offset
     }
 
     // set
@@ -406,7 +431,7 @@ impl ControlBase {
     //     return cancelDragEasing;
     // }
     pub fn cancel_drag_easing<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> EZAnimation_EASING_TYPE {
-        todo_port!("ControlBase.CancelDragEasing.get")
+        this.m().control_base().cancel_drag_easing
     }
 
     // set
@@ -414,7 +439,7 @@ impl ControlBase {
     //     cancelDragEasing = value;
     // }
     pub fn set_cancel_drag_easing<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: EZAnimation_EASING_TYPE) {
-        todo_port!("ControlBase.CancelDragEasing.set")
+        this.m().control_base_mut().cancel_drag_easing = value;
     }
 
     // get
@@ -422,7 +447,7 @@ impl ControlBase {
     //     return cancelDragDuration;
     // }
     pub fn cancel_drag_duration<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> f32 {
-        todo_port!("ControlBase.CancelDragDuration.get")
+        this.m().control_base().cancel_drag_duration
     }
 
     // set
@@ -430,7 +455,7 @@ impl ControlBase {
     //     cancelDragDuration = value;
     // }
     pub fn set_cancel_drag_duration<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: f32) {
-        todo_port!("ControlBase.CancelDragDuration.set")
+        this.m().control_base_mut().cancel_drag_duration = value;
     }
 
     // get
@@ -438,7 +463,7 @@ impl ControlBase {
     //     return dragDropHelper.IsDragging;
     // }
     pub fn is_dragging<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("ControlBase.IsDragging.get")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").is_dragging()
     }
 
     // set
@@ -446,7 +471,7 @@ impl ControlBase {
     //     dragDropHelper.IsDragging = value;
     // }
     pub fn set_is_dragging<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("ControlBase.IsDragging.set")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").set_is_dragging(value);
     }
 
     // get
@@ -454,7 +479,7 @@ impl ControlBase {
     //     return dragDropHelper.DropTarget;
     // }
     pub fn drop_target<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> Option<Gc<GameObject>> {
-        todo_port!("ControlBase.DropTarget.get")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").drop_target()
     }
 
     // set
@@ -462,7 +487,7 @@ impl ControlBase {
     //     dragDropHelper.DropTarget = value;
     // }
     pub fn set_drop_target<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: Option<Gc<GameObject>>) {
-        todo_port!("ControlBase.DropTarget.set")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").set_drop_target(value);
     }
 
     // get
@@ -470,7 +495,7 @@ impl ControlBase {
     //     return dragDropHelper.DropHandled;
     // }
     pub fn drop_handled<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("ControlBase.DropHandled.get")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").drop_handled()
     }
 
     // set
@@ -478,7 +503,7 @@ impl ControlBase {
     //     dragDropHelper.DropHandled = value;
     // }
     pub fn set_drop_handled<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("ControlBase.DropHandled.set")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").set_drop_handled(value);
     }
 
     // get
@@ -486,7 +511,7 @@ impl ControlBase {
     //     return dragDropHelper.UseDefaultCancelDragAnim;
     // }
     pub fn use_default_cancel_drag_anim<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>) -> bool {
-        todo_port!("ControlBase.UseDefaultCancelDragAnim.get")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").use_default_cancel_drag_anim()
     }
 
     // set
@@ -494,7 +519,7 @@ impl ControlBase {
     //     dragDropHelper.UseDefaultCancelDragAnim = value;
     // }
     pub fn set_use_default_cancel_drag_anim<__T: ControlBaseVirtual + ?Sized>(this: &Gc<__T>, value: bool) {
-        todo_port!("ControlBase.UseDefaultCancelDragAnim.set")
+        this.m().control_base().drag_drop_helper.clone().expect("NullReferenceException").set_use_default_cancel_drag_anim(value);
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.
@@ -595,7 +620,7 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     return includeTextInAutoCollider;
     // }
     fn include_text_in_auto_collider(self: Gc<Self>) -> bool {
-        todo_port!("ControlBase.IncludeTextInAutoCollider.get")
+        self.m().control_base().include_text_in_auto_collider
     }
 
     // set
@@ -604,7 +629,8 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     UpdateCollider();
     // }
     fn set_include_text_in_auto_collider(self: Gc<Self>, value: bool) {
-        todo_port!("ControlBase.IncludeTextInAutoCollider.set")
+        self.m().control_base_mut().include_text_in_auto_collider = value;
+        self.clone().update_collider();
     }
 
     // get
@@ -612,7 +638,7 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("ControlBase.controlIsEnabled.get")
+        self.m().control_base().m_control_is_enabled
     }
 
     // set
@@ -620,7 +646,7 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     m_controlIsEnabled = value;
     // }
     fn set_control_is_enabled(self: Gc<Self>, value: bool) {
-        todo_port!("ControlBase.controlIsEnabled.set")
+        self.m().control_base_mut().m_control_is_enabled = value;
     }
 
     // get
@@ -628,7 +654,9 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     return DetargetOnDisable;
     // }
     fn detarget_on_disable(self: Gc<Self>) -> bool {
-        todo_port!("ControlBase.DetargetOnDisable.get")
+        // PORT: the decompiled getter returns the property itself (`return DetargetOnDisable;`), which recurses
+        // until the stack overflows in C# as well.
+        self.clone().detarget_on_disable()
     }
 
     // set
@@ -636,7 +664,9 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     DetargetOnDisable = value;
     // }
     fn set_detarget_on_disable(self: Gc<Self>, value: bool) {
-        todo_port!("ControlBase.DetargetOnDisable.set")
+        // PORT: the decompiled setter assigns the property to itself (`DetargetOnDisable = value;`), which
+        // recurses until the stack overflows in C# as well.
+        self.clone().set_detarget_on_disable(value);
     }
 
     // get
@@ -644,7 +674,7 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     return container;
     // }
     fn container(self: Gc<Self>) -> Option<Gc<dyn IUIContainer>> {
-        todo_port!("ControlBase.Container.get")
+        self.m().control_base().container.clone()
     }
 
     // set
@@ -727,7 +757,10 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     }
     // }
     fn add_collider(self: Gc<Self>) {
-        todo_port!("ControlBase.AddCollider")
+        if !self.m().control_base().custom_collider {
+            add_box_collider(&self.m().control_base().base.game_object());
+            self.clone().update_collider();
+        }
     }
 
     // public virtual void UpdateCollider()
@@ -759,7 +792,7 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     return false;
     // }
     fn got_focus(self: Gc<Self>) -> bool {
-        todo_port!("ControlBase.GotFocus")
+        false
     }
 
     // public virtual void SetInputDelegate(EZInputDelegate del)
@@ -767,7 +800,7 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     inputDelegate = del;
     // }
     fn set_input_delegate(self: Gc<Self>, del: EZInputDelegate) {
-        todo_port!("ControlBase.SetInputDelegate")
+        self.m().control_base_mut().input_delegate = del;
     }
 
     // public virtual void AddInputDelegate(EZInputDelegate del)
@@ -791,7 +824,7 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     changeDelegate = del;
     // }
     fn set_value_changed_delegate(self: Gc<Self>, del: EZValueChangedDelegate) {
-        todo_port!("ControlBase.SetValueChangedDelegate")
+        self.m().control_base_mut().change_delegate = del;
     }
 
     // public virtual void AddValueChangedDelegate(EZValueChangedDelegate del)
@@ -815,7 +848,8 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     OnInput(ref ptr);
     // }
     fn on_input(self: Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("ControlBase.OnInput")
+        let mut ptr = ptr;
+        self.clone().on_input_1(&mut ptr);
     }
 
     // public virtual void OnInput(ref POINTER_INFO ptr)
@@ -827,14 +861,16 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     }
     // }
     fn on_input_1(self: Gc<Self>, ptr: &mut POINTER_INFO) {
-        todo_port!("ControlBase.OnInput")
+        if let Some(container) = self.clone().container() {
+            ptr.caller_is_control = true;
+            container.on_input(ptr.clone());
+        }
     }
 
     // public virtual void OnEnable()
     // {
     // }
     fn on_enable(self: Gc<Self>) {
-        todo_port!("ControlBase.OnEnable")
     }
 
     // public virtual void OnDisable()
@@ -861,7 +897,7 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     deleted = true;
     // }
     fn on_destroy(self: Gc<Self>) {
-        todo_port!("ControlBase.OnDestroy")
+        self.m().control_base_mut().deleted = true;
     }
 
     // public virtual void Copy(IControl ctl)
@@ -869,7 +905,7 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     Copy(ctl, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, ctl: Option<Gc<dyn IControl>>) {
-        todo_port!("ControlBase.Copy")
+        self.clone().copy_1(ctl, ControlCopyFlags::All);
     }
 
     // public virtual void Copy(IControl ctl, ControlCopyFlags flags)
@@ -970,7 +1006,7 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     return 0;
     // }
     fn draw_pre_state_select_gui(self: Gc<Self>, sel_state: i32, inspector: bool) -> i32 {
-        todo_port!("ControlBase.DrawPreStateSelectGUI")
+        0
     }
 
     // public virtual int DrawPostStateSelectGUI(int selState)
@@ -978,14 +1014,13 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     return 0;
     // }
     fn draw_post_state_select_gui(self: Gc<Self>, sel_state: i32) -> i32 {
-        todo_port!("ControlBase.DrawPostStateSelectGUI")
+        0
     }
 
     // public virtual void DrawPreTransitionUI(int selState, IGUIScriptSelector gui)
     // {
     // }
     fn draw_pre_transition_ui(self: Gc<Self>, sel_state: i32, gui: Option<Gc<dyn IGUIScriptSelector>>) {
-        todo_port!("ControlBase.DrawPreTransitionUI")
     }
 
     // public virtual string[] EnumStateElements()
@@ -993,7 +1028,7 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     return States;
     // }
     fn enum_state_elements(self: Gc<Self>) -> Vec<String> {
-        todo_port!("ControlBase.EnumStateElements")
+        self.clone().states()
     }
 
     // C# abstract: public abstract EZTransitionList GetTransitions(int index);
@@ -1011,7 +1046,6 @@ pub trait ControlBaseVirtual: std::any::Any {
     // {
     // }
     fn set_state_label(self: Gc<Self>, index: i32, label: &str) {
-        todo_port!("ControlBase.SetStateLabel")
     }
 
     // public virtual ASCSEInfo GetStateElementInfo(int stateNum)
@@ -1022,7 +1056,10 @@ pub trait ControlBaseVirtual: std::any::Any {
     //     return aSCSEInfo;
     // }
     fn get_state_element_info(self: Gc<Self>, state_num: i32) -> Option<Gc<ASCSEInfo>> {
-        todo_port!("ControlBase.GetStateElementInfo")
+        let a_s_c_s_e_info = Gc::new(ASCSEInfo::default());
+        a_s_c_s_e_info.m().transitions = self.clone().get_transitions(state_num);
+        a_s_c_s_e_info.m().state_label = self.clone().get_state_label(state_num);
+        Some(a_s_c_s_e_info)
     }
 
     // public virtual void DoMirror()

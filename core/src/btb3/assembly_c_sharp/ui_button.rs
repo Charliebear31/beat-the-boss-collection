@@ -69,6 +69,8 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
 use crate::engine::ui::Rect;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q9 as c6;
 
 // ==================================================================== UIButton
 /// C# MonoBehaviour `UIButton : AutoSpriteControlBase` (Assembly-CSharp\UIButton.cs:3).
@@ -185,7 +187,7 @@ impl UIButton {
     //     return result;
     // }
     pub fn determine_next_transition<__T: UIButtonVirtual + ?Sized>(this: &Gc<__T>, new_state: i32, prev_state: i32) -> i32 {
-        todo_port!("UIButton.DetermineNextTransition")
+        c6::btn_determine_next_transition(new_state, prev_state)
     }
 
     // protected void StartTransition(int newState, int prevState, bool suppressTransition)
@@ -259,7 +261,9 @@ impl UIButton {
     //     return (UIButton)gameObject.AddComponent(typeof(UIButton));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<dyn UIButtonVirtual>> {
-        todo_port!("UIButton.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIButton::default()))
     }
 
     // public static UIButton Create(string name, Vector3 pos, Quaternion rotation)
@@ -270,12 +274,15 @@ impl UIButton {
     //     return (UIButton)gameObject.AddComponent(typeof(UIButton));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<dyn UIButtonVirtual>> {
-        todo_port!("UIButton.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIButton::default()))
     }
 
     // => m_ctrlState
     pub fn control_state<__T: UIButtonVirtual + ?Sized>(this: &Gc<__T>) -> UIButton_CONTROL_STATE {
-        todo_port!("UIButton.controlState.get")
+        this.ui_button().m_ctrl_state
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -418,7 +425,7 @@ impl AutoSpriteControlBaseVirtual for UIButton {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("UIButton.controlIsEnabled.get")
+        self.ui_button().base_class.m_control_is_enabled
     }
 
     // set
@@ -443,7 +450,7 @@ impl AutoSpriteControlBaseVirtual for UIButton {
     //     return transitions;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UIButton.Transitions.get")
+        self.ui_button().transitions.clone()
     }
 
     // set
@@ -451,7 +458,7 @@ impl AutoSpriteControlBaseVirtual for UIButton {
     //     transitions = value;
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UIButton.Transitions.set")
+        self.m().ui_button_mut().transitions = value;
     }
 
     // get
@@ -651,7 +658,7 @@ impl AutoSpriteBaseVirtual for UIButton {
     //     return states;
     // }
     fn states(self: Gc<Self>) -> Vec<Option<Gc<TextureAnim>>> {
-        todo_port!("UIButton.States.get")
+        self.ui_button().states.clone()
     }
 
     // set
@@ -659,7 +666,7 @@ impl AutoSpriteBaseVirtual for UIButton {
     //     states = value;
     // }
     fn set_states(self: Gc<Self>, value: Vec<Option<Gc<TextureAnim>>>) {
-        todo_port!("UIButton.States.set")
+        self.m().ui_button_mut().states = value;
     }
 }
 
@@ -1011,7 +1018,7 @@ impl SpriteRootVirtual for UIButton {
     //     Copy(s, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, s: Option<Gc<dyn SpriteRootVirtual>>) {
-        todo_port!("UIButton.Copy")
+        <Self as AutoSpriteControlBaseVirtual>::copy_3(self, s, ControlCopyFlags::All)
     }
 
     // public override void InitUVs()
@@ -1032,7 +1039,7 @@ impl SpriteRootVirtual for UIButton {
     //     return base.Clipped;
     // }
     fn clipped(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteControlBase.Clipped.get")
+        self.sprite_root().clipped
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1072,7 +1079,7 @@ impl SpriteRootVirtual for UIButton {
     //     return base.ClippingRect;
     // }
     fn clipping_rect(self: Gc<Self>) -> Rect3D {
-        todo_port!("AutoSpriteControlBase.ClippingRect.get")
+        self.sprite_root().clipping_rect.clone()
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1112,7 +1119,7 @@ impl SpriteRootVirtual for UIButton {
     //     return base.RenderCamera;
     // }
     fn render_camera(self: Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("AutoSpriteControlBase.RenderCamera.get")
+        self.sprite_root().render_camera.clone()
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 

@@ -72,7 +72,19 @@ impl Layer {
     //     }
     // }
     pub fn init(self: &Gc<Self>, hash: i32, width: i32, height: i32, div_x: i32, div_y: i32) {
-        todo_port!("Layer.Init")
+        let s = self.m();
+        s.div_x = div_x;
+        s.div_y = div_y;
+        s.hash = hash;
+        s.num_columns = (width + div_x - 1) / div_x;
+        s.num_rows = (height + div_y - 1) / div_y;
+        s.width = width;
+        s.height = height;
+        let sc = s.sprite_channel.clone().expect("NullReferenceException: spriteChannel");
+        sc.m().chunks = vec![None; (s.num_columns * s.num_rows).max(0) as usize];
+        for i in 0..(s.num_columns * s.num_rows) {
+            sc.m().chunks[i as usize] = Some(SpriteChunk::new());
+        }
     }
 
     // public void Create()
@@ -80,7 +92,8 @@ impl Layer {
     //     spriteChannel.chunks = new SpriteChunk[numColumns * numRows];
     // }
     pub fn create(self: &Gc<Self>) {
-        todo_port!("Layer.Create")
+        let sc = self.sprite_channel.as_ref().expect("NullReferenceException: spriteChannel").clone();
+        sc.m().chunks = vec![None; (self.num_columns * self.num_rows).max(0) as usize];
     }
 
     // public int[] GetChunkData(int x, int y)
@@ -88,7 +101,7 @@ impl Layer {
     //     return GetChunk(x, y).spriteIds;
     // }
     pub fn get_chunk_data(self: &Gc<Self>, x: i32, y: i32) -> Vec<i32> {
-        todo_port!("Layer.GetChunkData")
+        self.get_chunk(x, y).expect("NullReferenceException: chunk").sprite_ids.clone()
     }
 
     // public SpriteChunk GetChunk(int x, int y)
@@ -96,7 +109,7 @@ impl Layer {
     //     return spriteChannel.chunks[y * numColumns + x];
     // }
     pub fn get_chunk(self: &Gc<Self>, x: i32, y: i32) -> Option<Gc<SpriteChunk>> {
-        todo_port!("Layer.GetChunk")
+        self.sprite_channel.as_ref().expect("NullReferenceException: spriteChannel").chunks[(y * self.num_columns + x) as usize].clone()
     }
 
     // private SpriteChunk FindChunkAndCoordinate(int x, int y, out int offset)
@@ -110,7 +123,13 @@ impl Layer {
     //     return result;
     // }
     pub fn find_chunk_and_coordinate(self: &Gc<Self>, x: i32, y: i32, offset: &mut i32) -> Option<Gc<SpriteChunk>> {
-        todo_port!("Layer.FindChunkAndCoordinate")
+        let num = x / self.div_x;
+        let num2 = y / self.div_y;
+        let result = self.sprite_channel.as_ref().expect("NullReferenceException: spriteChannel").chunks[(num2 * self.num_columns + num) as usize].clone();
+        let num3 = x - num * self.div_x;
+        let num4 = y - num2 * self.div_y;
+        *offset = num4 * self.div_x + num3;
+        result
     }
 
     // private bool GetRawTileValue(int x, int y, ref int value)
@@ -125,7 +144,13 @@ impl Layer {
     //     return true;
     // }
     pub fn get_raw_tile_value(self: &Gc<Self>, x: i32, y: i32, value: &mut i32) -> bool {
-        todo_port!("Layer.GetRawTileValue")
+        let mut offset = 0;
+        let sprite_chunk = self.find_chunk_and_coordinate(x, y, &mut offset).expect("NullReferenceException: chunk");
+        if sprite_chunk.sprite_ids.len() == 0 {
+            return false;
+        }
+        *value = sprite_chunk.sprite_ids[offset as usize];
+        true
     }
 
     // private void SetRawTileValue(int x, int y, int value)
@@ -140,7 +165,13 @@ impl Layer {
     //     }
     // }
     pub fn set_raw_tile_value(self: &Gc<Self>, x: i32, y: i32, value: i32) {
-        todo_port!("Layer.SetRawTileValue")
+        let mut offset = 0;
+        let sprite_chunk = self.find_chunk_and_coordinate(x, y, &mut offset);
+        if let Some(sprite_chunk) = sprite_chunk {
+            self.create_chunk(Some(sprite_chunk.clone()));
+            sprite_chunk.m().sprite_ids[offset as usize] = value;
+            sprite_chunk.set_dirty(true);
+        }
     }
 
     // public void DestroyGameData(tk2dTileMap tilemap)
@@ -156,7 +187,14 @@ impl Layer {
     //     }
     // }
     pub fn destroy_game_data(self: &Gc<Self>, tilemap: Option<Gc<tk2dTileMap>>) {
-        todo_port!("Layer.DestroyGameData")
+        let chunks = self.sprite_channel.as_ref().expect("NullReferenceException: spriteChannel").chunks.clone();
+        for sprite_chunk in chunks.iter() {
+            let sprite_chunk = sprite_chunk.as_ref().expect("NullReferenceException: chunk");
+            if sprite_chunk.has_game_data() {
+                sprite_chunk.destroy_collider_data(tilemap.clone());
+                sprite_chunk.destroy_game_data(tilemap.clone());
+            }
+        }
     }
 
     // public int GetTile(int x, int y)
@@ -169,7 +207,11 @@ impl Layer {
     //     return -1;
     // }
     pub fn get_tile(self: &Gc<Self>, x: i32, y: i32) -> i32 {
-        todo_port!("Layer.GetTile")
+        let mut value = 0;
+        if self.get_raw_tile_value(x, y, &mut value) && value != -1 {
+            return value & 0xFFFFFF;
+        }
+        -1
     }
 
     // public tk2dTileFlags GetTileFlags(int x, int y)
@@ -182,7 +224,11 @@ impl Layer {
     //     return tk2dTileFlags.None;
     // }
     pub fn get_tile_flags(self: &Gc<Self>, x: i32, y: i32) -> tk2dTileFlags {
-        todo_port!("Layer.GetTileFlags")
+        let mut value = 0;
+        if self.get_raw_tile_value(x, y, &mut value) && value != -1 {
+            return tk2dTileFlags(value & -16777216);
+        }
+        tk2dTileFlags::None
     }
 
     // public int GetRawTile(int x, int y)
@@ -195,7 +241,11 @@ impl Layer {
     //     return -1;
     // }
     pub fn get_raw_tile(self: &Gc<Self>, x: i32, y: i32) -> i32 {
-        todo_port!("Layer.GetRawTile")
+        let mut value = 0;
+        if self.get_raw_tile_value(x, y, &mut value) {
+            return value;
+        }
+        -1
     }
 
     // public void SetTile(int x, int y, int tile)
@@ -205,7 +255,9 @@ impl Layer {
     //     SetRawTileValue(x, y, value);
     // }
     pub fn set_tile(self: &Gc<Self>, x: i32, y: i32, tile: i32) {
-        todo_port!("Layer.SetTile")
+        let tile_flags = self.get_tile_flags(x, y);
+        let value = if tile != -1 { tile | tile_flags.0 } else { -1 };
+        self.set_raw_tile_value(x, y, value);
     }
 
     // public void SetTileFlags(int x, int y, tk2dTileFlags flags)
@@ -218,7 +270,11 @@ impl Layer {
     //     }
     // }
     pub fn set_tile_flags(self: &Gc<Self>, x: i32, y: i32, flags: tk2dTileFlags) {
-        todo_port!("Layer.SetTileFlags")
+        let tile = self.get_tile(x, y);
+        if tile != -1 {
+            let value = tile | flags.0;
+            self.set_raw_tile_value(x, y, value);
+        }
     }
 
     // public void ClearTile(int x, int y)
@@ -226,7 +282,7 @@ impl Layer {
     //     SetTile(x, y, -1);
     // }
     pub fn clear_tile(self: &Gc<Self>, x: i32, y: i32) {
-        todo_port!("Layer.ClearTile")
+        self.set_tile(x, y, -1);
     }
 
     // public void SetRawTile(int x, int y, int rawTile)
@@ -234,7 +290,7 @@ impl Layer {
     //     SetRawTileValue(x, y, rawTile);
     // }
     pub fn set_raw_tile(self: &Gc<Self>, x: i32, y: i32, raw_tile: i32) {
-        todo_port!("Layer.SetRawTile")
+        self.set_raw_tile_value(x, y, raw_tile);
     }
 
     // private void CreateChunk(SpriteChunk chunk)
@@ -249,7 +305,13 @@ impl Layer {
     //     }
     // }
     pub fn create_chunk(self: &Gc<Self>, chunk: Option<Gc<SpriteChunk>>) {
-        todo_port!("Layer.CreateChunk")
+        let chunk = chunk.expect("NullReferenceException: chunk");
+        if chunk.sprite_ids.len() == 0 {
+            chunk.m().sprite_ids = vec![0; (self.div_x * self.div_y).max(0) as usize];
+            for i in 0..(self.div_x * self.div_y) {
+                chunk.m().sprite_ids[i as usize] = -1;
+            }
+        }
     }
 
     // private void Optimize(SpriteChunk chunk)
@@ -270,7 +332,17 @@ impl Layer {
     //     }
     // }
     pub fn optimize(self: &Gc<Self>, chunk: Option<Gc<SpriteChunk>>) {
-        todo_port!("Layer.Optimize")
+        let chunk = chunk.expect("NullReferenceException: chunk");
+        let mut flag = true;
+        for &num in chunk.sprite_ids.iter() {
+            if num != -1 {
+                flag = false;
+                break;
+            }
+        }
+        if flag {
+            chunk.m().sprite_ids = Vec::new();
+        }
     }
 
     // public void Optimize()
@@ -282,7 +354,10 @@ impl Layer {
     //     }
     // }
     pub fn optimize_1(self: &Gc<Self>) {
-        todo_port!("Layer.Optimize")
+        let chunks = self.sprite_channel.as_ref().expect("NullReferenceException: spriteChannel").chunks.clone();
+        for chunk in chunks {
+            self.optimize(chunk);
+        }
     }
 
     // public void OptimizeIncremental()
@@ -297,7 +372,12 @@ impl Layer {
     //     }
     // }
     pub fn optimize_incremental(self: &Gc<Self>) {
-        todo_port!("Layer.OptimizeIncremental")
+        let chunks = self.sprite_channel.as_ref().expect("NullReferenceException: spriteChannel").chunks.clone();
+        for sprite_chunk in chunks {
+            if sprite_chunk.as_ref().expect("NullReferenceException: chunk").dirty() {
+                self.optimize(sprite_chunk);
+            }
+        }
     }
 
     // public void ClearDirtyFlag()
@@ -309,12 +389,15 @@ impl Layer {
     //     }
     // }
     pub fn clear_dirty_flag(self: &Gc<Self>) {
-        todo_port!("Layer.ClearDirtyFlag")
+        let chunks = self.sprite_channel.as_ref().expect("NullReferenceException: spriteChannel").chunks.clone();
+        for sprite_chunk in chunks {
+            sprite_chunk.expect("NullReferenceException: chunk").set_dirty(false);
+        }
     }
 
     // => spriteChannel.chunks.Length == 0
     pub fn is_empty(self: &Gc<Self>) -> bool {
-        todo_port!("Layer.IsEmpty.get")
+        self.sprite_channel.as_ref().expect("NullReferenceException: spriteChannel").chunks.len() == 0
     }
 
     // get
@@ -331,7 +414,13 @@ impl Layer {
     //     return num;
     // }
     pub fn num_active_chunks(self: &Gc<Self>) -> i32 {
-        todo_port!("Layer.NumActiveChunks.get")
+        let mut num = 0;
+        for sprite_chunk in self.sprite_channel.as_ref().expect("NullReferenceException: spriteChannel").chunks.iter() {
+            if !sprite_chunk.as_ref().expect("NullReferenceException: chunk").is_empty() {
+                num += 1;
+            }
+        }
+        num
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

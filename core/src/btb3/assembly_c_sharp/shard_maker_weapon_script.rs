@@ -62,7 +62,7 @@ impl ShardMakerWeaponScript {
     //     exploded = e;
     // }
     pub fn set_is_exploded<__T: ShardMakerWeaponScriptVirtual + ?Sized>(this: &Gc<__T>, e: bool) {
-        todo_port!("ShardMakerWeaponScript.SetIsExploded")
+        this.m().shard_maker_weapon_script_mut().exploded = e;
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.

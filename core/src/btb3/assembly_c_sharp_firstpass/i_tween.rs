@@ -22,6 +22,12 @@ use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
 use crate::engine::ui::Rect;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q15::{self as q, HtExt};
+use crate::engine::scene::CompSlot;
+use crate::engine::physics::Rigidbody;
+use std::cell::Cell;
+use std::rc::Rc;
 
 // ==================================================================== iTween
 /// C# MonoBehaviour `iTween : UnityEngine.MonoBehaviour` (Assembly-CSharp-firstpass\iTween.cs:6).
@@ -146,7 +152,7 @@ impl iTween {
     //     MoveBy(target, Vector3.zero, 0f);
     // }
     pub fn init(target: Option<Gc<GameObject>>) {
-        todo_port!("iTween.Init")
+        Self::move_by(target, Vec3::ZERO, 0.0);
     }
 
     // public static void CameraFadeFrom(float amount, float time)
@@ -161,7 +167,11 @@ impl iTween {
     //     }
     // }
     pub fn camera_fade_from(amount: f32, time: f32) {
-        todo_port!("iTween.CameraFadeFrom")
+        if q::go_alive(&Self::camera_fade()) {
+            Self::camera_fade_from_1(Self::hash_1(&[q::bx_str("amount"), q::bx(amount), q::bx_str("time"), q::bx(time)]));
+        } else {
+            q::log_error("iTween Error: You must first add a camera fade object with CameraFadeAdd() before atttempting to use camera fading.");
+        }
     }
 
     // public static void CameraFadeFrom(Hashtable args)
@@ -176,7 +186,11 @@ impl iTween {
     //     }
     // }
     pub fn camera_fade_from_1(args: Option<Gc<uc::Hashtable>>) {
-        todo_port!("iTween.CameraFadeFrom")
+        if q::go_alive(&Self::camera_fade()) {
+            Self::color_from_1(Self::camera_fade(), args);
+        } else {
+            q::log_error("iTween Error: You must first add a camera fade object with CameraFadeAdd() before atttempting to use camera fading.");
+        }
     }
 
     // public static void CameraFadeTo(float amount, float time)
@@ -191,7 +205,11 @@ impl iTween {
     //     }
     // }
     pub fn camera_fade_to(amount: f32, time: f32) {
-        todo_port!("iTween.CameraFadeTo")
+        if q::go_alive(&Self::camera_fade()) {
+            Self::camera_fade_to_1(Self::hash_1(&[q::bx_str("amount"), q::bx(amount), q::bx_str("time"), q::bx(time)]));
+        } else {
+            q::log_error("iTween Error: You must first add a camera fade object with CameraFadeAdd() before atttempting to use camera fading.");
+        }
     }
 
     // public static void CameraFadeTo(Hashtable args)
@@ -206,7 +224,11 @@ impl iTween {
     //     }
     // }
     pub fn camera_fade_to_1(args: Option<Gc<uc::Hashtable>>) {
-        todo_port!("iTween.CameraFadeTo")
+        if q::go_alive(&Self::camera_fade()) {
+            Self::color_to_1(Self::camera_fade(), args);
+        } else {
+            q::log_error("iTween Error: You must first add a camera fade object with CameraFadeAdd() before atttempting to use camera fading.");
+        }
     }
 
     // public static void ValueTo(GameObject target, Hashtable args)
@@ -274,7 +296,7 @@ impl iTween {
     //     FadeTo(target, Hash("alpha", alpha, "time", time));
     // }
     pub fn fade_to(target: Option<Gc<GameObject>>, alpha: f32, time: f32) {
-        todo_port!("iTween.FadeTo")
+        Self::fade_to_1(target, Self::hash_1(&[q::bx_str("alpha"), q::bx(alpha), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void FadeTo(GameObject target, Hashtable args)
@@ -282,7 +304,7 @@ impl iTween {
     //     ColorTo(target, args);
     // }
     pub fn fade_to_1(target: Option<Gc<GameObject>>, args: Option<Gc<uc::Hashtable>>) {
-        todo_port!("iTween.FadeTo")
+        Self::color_to_1(target, args);
     }
 
     // public static void ColorFrom(GameObject target, Color color, float time)
@@ -290,7 +312,7 @@ impl iTween {
     //     ColorFrom(target, Hash("color", color, "time", time));
     // }
     pub fn color_from(target: Option<Gc<GameObject>>, color: Vec4, time: f32) {
-        todo_port!("iTween.ColorFrom")
+        Self::color_from_1(target, Self::hash_1(&[q::bx_str("color"), q::bx(color), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void ColorFrom(GameObject target, Hashtable args)
@@ -390,7 +412,7 @@ impl iTween {
     //     ColorTo(target, Hash("color", color, "time", time));
     // }
     pub fn color_to(target: Option<Gc<GameObject>>, color: Vec4, time: f32) {
-        todo_port!("iTween.ColorTo")
+        Self::color_to_1(target, Self::hash_1(&[q::bx_str("color"), q::bx(color), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void ColorTo(GameObject target, Hashtable args)
@@ -475,7 +497,7 @@ impl iTween {
     //     AudioTo(target, Hash("volume", volume, "pitch", pitch, "time", time));
     // }
     pub fn audio_to(target: Option<Gc<GameObject>>, volume: f32, pitch: f32, time: f32) {
-        todo_port!("iTween.AudioTo")
+        Self::audio_to_1(target, Self::hash_1(&[q::bx_str("volume"), q::bx(volume), q::bx_str("pitch"), q::bx(pitch), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void AudioTo(GameObject target, Hashtable args)
@@ -498,7 +520,7 @@ impl iTween {
     //     Stab(target, Hash("audioclip", audioclip, "delay", delay));
     // }
     pub fn stab(target: Option<Gc<GameObject>>, audioclip: Option<Gc<AudioClip>>, delay: f32) {
-        todo_port!("iTween.Stab")
+        Self::stab_1(target, Self::hash_1(&[q::bx_str("audioclip"), q::bx_gc(audioclip), q::bx_str("delay"), q::bx(delay)]));
     }
 
     // public static void Stab(GameObject target, Hashtable args)
@@ -516,7 +538,7 @@ impl iTween {
     //     LookFrom(target, Hash("looktarget", looktarget, "time", time));
     // }
     pub fn look_from(target: Option<Gc<GameObject>>, looktarget: Vec3, time: f32) {
-        todo_port!("iTween.LookFrom")
+        Self::look_from_1(target, Self::hash_1(&[q::bx_str("looktarget"), q::bx(looktarget), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void LookFrom(GameObject target, Hashtable args)
@@ -866,7 +888,7 @@ impl iTween {
     //     ScaleBy(target, Hash("amount", amount, "time", time));
     // }
     pub fn scale_by(target: Option<Gc<GameObject>>, amount: Vec3, time: f32) {
-        todo_port!("iTween.ScaleBy")
+        Self::scale_by_1(target, Self::hash_1(&[q::bx_str("amount"), q::bx(amount), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void ScaleBy(GameObject target, Hashtable args)
@@ -885,7 +907,7 @@ impl iTween {
     //     RotateTo(target, Hash("rotation", rotation, "time", time));
     // }
     pub fn rotate_to(target: Option<Gc<GameObject>>, rotation: Vec3, time: f32) {
-        todo_port!("iTween.RotateTo")
+        Self::rotate_to_1(target, Self::hash_1(&[q::bx_str("rotation"), q::bx(rotation), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void RotateTo(GameObject target, Hashtable args)
@@ -988,7 +1010,7 @@ impl iTween {
     //     RotateBy(target, Hash("amount", amount, "time", time));
     // }
     pub fn rotate_by(target: Option<Gc<GameObject>>, amount: Vec3, time: f32) {
-        todo_port!("iTween.RotateBy")
+        Self::rotate_by_1(target, Self::hash_1(&[q::bx_str("amount"), q::bx(amount), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void RotateBy(GameObject target, Hashtable args)
@@ -1007,7 +1029,7 @@ impl iTween {
     //     ShakePosition(target, Hash("amount", amount, "time", time));
     // }
     pub fn shake_position(target: Option<Gc<GameObject>>, amount: Vec3, time: f32) {
-        todo_port!("iTween.ShakePosition")
+        Self::shake_position_1(target, Self::hash_1(&[q::bx_str("amount"), q::bx(amount), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void ShakePosition(GameObject target, Hashtable args)
@@ -1026,7 +1048,7 @@ impl iTween {
     //     ShakeScale(target, Hash("amount", amount, "time", time));
     // }
     pub fn shake_scale(target: Option<Gc<GameObject>>, amount: Vec3, time: f32) {
-        todo_port!("iTween.ShakeScale")
+        Self::shake_scale_1(target, Self::hash_1(&[q::bx_str("amount"), q::bx(amount), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void ShakeScale(GameObject target, Hashtable args)
@@ -1045,7 +1067,7 @@ impl iTween {
     //     ShakeRotation(target, Hash("amount", amount, "time", time));
     // }
     pub fn shake_rotation(target: Option<Gc<GameObject>>, amount: Vec3, time: f32) {
-        todo_port!("iTween.ShakeRotation")
+        Self::shake_rotation_1(target, Self::hash_1(&[q::bx_str("amount"), q::bx(amount), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void ShakeRotation(GameObject target, Hashtable args)
@@ -1064,7 +1086,7 @@ impl iTween {
     //     PunchPosition(target, Hash("amount", amount, "time", time));
     // }
     pub fn punch_position(target: Option<Gc<GameObject>>, amount: Vec3, time: f32) {
-        todo_port!("iTween.PunchPosition")
+        Self::punch_position_1(target, Self::hash_1(&[q::bx_str("amount"), q::bx(amount), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void PunchPosition(GameObject target, Hashtable args)
@@ -1084,7 +1106,7 @@ impl iTween {
     //     PunchRotation(target, Hash("amount", amount, "time", time));
     // }
     pub fn punch_rotation(target: Option<Gc<GameObject>>, amount: Vec3, time: f32) {
-        todo_port!("iTween.PunchRotation")
+        Self::punch_rotation_1(target, Self::hash_1(&[q::bx_str("amount"), q::bx(amount), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void PunchRotation(GameObject target, Hashtable args)
@@ -1104,7 +1126,7 @@ impl iTween {
     //     PunchScale(target, Hash("amount", amount, "time", time));
     // }
     pub fn punch_scale(target: Option<Gc<GameObject>>, amount: Vec3, time: f32) {
-        todo_port!("iTween.PunchScale")
+        Self::punch_scale_1(target, Self::hash_1(&[q::bx_str("amount"), q::bx(amount), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void PunchScale(GameObject target, Hashtable args)
@@ -2331,14 +2353,24 @@ impl iTween {
     //     }
     // }
     pub fn apply_audio_to_targets(self: &Gc<Self>) {
-        todo_port!("iTween.ApplyAudioToTargets")
+        let s = self.m();
+        let ease = s.ease.clone().expect("NullReferenceException: ease");
+        let audio_source = s.audio_source.clone().expect("NullReferenceException: audioSource");
+        s.vector2s[2].x = ease(s.vector2s[0].x, s.vector2s[1].x, s.percentage);
+        s.vector2s[2].y = ease(s.vector2s[0].y, s.vector2s[1].y, s.percentage);
+        audio_source.m().volume = s.vector2s[2].x;
+        audio_source.m().pitch = s.vector2s[2].y;
+        if s.percentage == 1.0 {
+            audio_source.m().volume = s.vector2s[1].x;
+            audio_source.m().pitch = s.vector2s[1].y;
+        }
     }
 
     // private void ApplyStabTargets()
     // {
     // }
     pub fn apply_stab_targets(self: &Gc<Self>) {
-        todo_port!("iTween.ApplyStabTargets")
+        // (empty in C#)
     }
 
     // private void ApplyMoveToPathTargets()
@@ -2778,7 +2810,23 @@ impl iTween {
     //     isRunning = true;
     // }
     pub fn tween_start(self: &Gc<Self>) {
-        todo_port!("iTween.TweenStart")
+        self.call_back("onstart");
+        if !self.loop_ {
+            self.conflict_check();
+            self.generate_targets();
+        }
+        if self.type_ == "stab" {
+            let audio_source = self.audio_source.clone().expect("NullReferenceException: audioSource");
+            // PORT: PlayOneShot(null) only logs in Unity.
+            match audio_source.clip() {
+                Some(clip) => audio_source.play_one_shot(&clip, 1.0),
+                None => q::log_error("PlayOneShot was called with a null AudioClip."),
+            }
+        }
+        if self.type_ == "move" || self.type_ == "scale" || self.type_ == "rotate" || self.type_ == "punch" || self.type_ == "shake" || self.type_ == "curve" || self.type_ == "look" {
+            self.enable_kinematic();
+        }
+        self.m().is_running = true;
     }
 
     // private IEnumerator TweenRestart()
@@ -2792,7 +2840,23 @@ impl iTween {
     //     TweenStart();
     // }
     pub async fn tween_restart(this: Gc<Self>) {
-        todo_port!("iTween.TweenRestart")
+        this.call_back("onstart");
+        if !this.loop_ {
+            this.conflict_check();
+            this.generate_targets();
+        }
+        if this.type_ == "stab" {
+            let audio_source = this.audio_source.clone().expect("NullReferenceException: audioSource");
+            // PORT: PlayOneShot(null) only logs in Unity.
+            match audio_source.clip() {
+                Some(clip) => audio_source.play_one_shot(&clip, 1.0),
+                None => q::log_error("PlayOneShot was called with a null AudioClip."),
+            }
+        }
+        if this.type_ == "move" || this.type_ == "scale" || this.type_ == "rotate" || this.type_ == "punch" || this.type_ == "shake" || this.type_ == "curve" || this.type_ == "look" {
+            this.enable_kinematic();
+        }
+        this.m().is_running = true;
     }
 
     // private void TweenUpdate()
@@ -2802,7 +2866,10 @@ impl iTween {
     //     UpdatePercentage();
     // }
     pub fn tween_update(self: &Gc<Self>) {
-        todo_port!("iTween.TweenUpdate")
+        let apply = self.apply.clone().expect("NullReferenceException: apply");
+        apply();
+        self.call_back("onupdate");
+        self.update_percentage();
     }
 
     // private void TweenComplete()
@@ -2832,7 +2899,24 @@ impl iTween {
     //     CallBack("oncomplete");
     // }
     pub fn tween_complete(self: &Gc<Self>) {
-        todo_port!("iTween.TweenComplete")
+        let s = self.m();
+        s.is_running = false;
+        if s.percentage > 0.5 {
+            s.percentage = 1.0;
+        } else {
+            s.percentage = 0.0;
+        }
+        let apply = s.apply.clone().expect("NullReferenceException: apply");
+        apply();
+        if s.type_ == "value" {
+            self.call_back("onupdate");
+        }
+        if s.loop_type == iTween_LoopType::none {
+            self.dispose();
+        } else {
+            self.tween_loop();
+        }
+        self.call_back("oncomplete");
     }
 
     // private void TweenLoop()
@@ -2854,7 +2938,23 @@ impl iTween {
     //     }
     // }
     pub fn tween_loop(self: &Gc<Self>) {
-        todo_port!("iTween.TweenLoop")
+        self.disable_kinematic();
+        let s = self.m();
+        match s.loop_type {
+            iTween_LoopType::loop_ => {
+                s.percentage = 0.0;
+                s.running_time = 0.0;
+                let apply = s.apply.clone().expect("NullReferenceException: apply");
+                apply();
+                crate::engine::coroutine::start_coroutine_named(&self.base, "TweenRestart", iTween::tween_restart(self.clone()));
+            }
+            iTween_LoopType::pingPong => {
+                s.reverse = !s.reverse;
+                s.running_time = 0.0;
+                crate::engine::coroutine::start_coroutine_named(&self.base, "TweenRestart", iTween::tween_restart(self.clone()));
+            }
+            _ => {}
+        }
     }
 
     // public static Rect RectUpdate(Rect currentValue, Rect targetValue, float speed)
@@ -2862,7 +2962,7 @@ impl iTween {
     //     return new Rect(FloatUpdate(currentValue.x, targetValue.x, speed), FloatUpdate(currentValue.y, targetValue.y, speed), FloatUpdate(currentValue.width, targetValue.width, speed), FloatUpdate(currentValue.height, targetValue.height, speed));
     // }
     pub fn rect_update(current_value: Rect, target_value: Rect, speed: f32) -> Rect {
-        todo_port!("iTween.RectUpdate")
+        Rect { x: Self::float_update(current_value.x, target_value.x, speed), y: Self::float_update(current_value.y, target_value.y, speed), width: Self::float_update(current_value.width, target_value.width, speed), height: Self::float_update(current_value.height, target_value.height, speed) }
     }
 
     // public static Vector3 Vector3Update(Vector3 currentValue, Vector3 targetValue, float speed)
@@ -2872,7 +2972,10 @@ impl iTween {
     //     return currentValue;
     // }
     pub fn vector3_update(current_value: Vec3, target_value: Vec3, speed: f32) -> Vec3 {
-        todo_port!("iTween.Vector3Update")
+        let mut current_value = current_value;
+        let vector = target_value - current_value;
+        current_value += vector * speed * crate::engine::time::delta_time();
+        current_value
     }
 
     // public static Vector2 Vector2Update(Vector2 currentValue, Vector2 targetValue, float speed)
@@ -2882,7 +2985,10 @@ impl iTween {
     //     return currentValue;
     // }
     pub fn vector2_update(current_value: Vec2, target_value: Vec2, speed: f32) -> Vec2 {
-        todo_port!("iTween.Vector2Update")
+        let mut current_value = current_value;
+        let vector = target_value - current_value;
+        current_value += vector * speed * crate::engine::time::delta_time();
+        current_value
     }
 
     // public static float FloatUpdate(float currentValue, float targetValue, float speed)
@@ -2892,7 +2998,10 @@ impl iTween {
     //     return currentValue;
     // }
     pub fn float_update(current_value: f32, target_value: f32, speed: f32) -> f32 {
-        todo_port!("iTween.FloatUpdate")
+        let mut current_value = current_value;
+        let num = target_value - current_value;
+        current_value += num * speed * crate::engine::time::delta_time();
+        current_value
     }
 
     // public static void FadeUpdate(GameObject target, Hashtable args)
@@ -2909,7 +3018,7 @@ impl iTween {
     //     FadeUpdate(target, Hash("alpha", alpha, "time", time));
     // }
     pub fn fade_update_1(target: Option<Gc<GameObject>>, alpha: f32, time: f32) {
-        todo_port!("iTween.FadeUpdate")
+        Self::fade_update(target, Self::hash_1(&[q::bx_str("alpha"), q::bx(alpha), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void ColorUpdate(GameObject target, Hashtable args)
@@ -3011,7 +3120,7 @@ impl iTween {
     //     ColorUpdate(target, Hash("color", color, "time", time));
     // }
     pub fn color_update_1(target: Option<Gc<GameObject>>, color: Vec4, time: f32) {
-        todo_port!("iTween.ColorUpdate")
+        Self::color_update(target, Self::hash_1(&[q::bx_str("color"), q::bx(color), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void AudioUpdate(GameObject target, Hashtable args)
@@ -3067,7 +3176,7 @@ impl iTween {
     //     AudioUpdate(target, Hash("volume", volume, "pitch", pitch, "time", time));
     // }
     pub fn audio_update_1(target: Option<Gc<GameObject>>, volume: f32, pitch: f32, time: f32) {
-        todo_port!("iTween.AudioUpdate")
+        Self::audio_update(target, Self::hash_1(&[q::bx_str("volume"), q::bx(volume), q::bx_str("pitch"), q::bx(pitch), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void RotateUpdate(GameObject target, Hashtable args)
@@ -3137,7 +3246,7 @@ impl iTween {
     //     RotateUpdate(target, Hash("rotation", rotation, "time", time));
     // }
     pub fn rotate_update_1(target: Option<Gc<GameObject>>, rotation: Vec3, time: f32) {
-        todo_port!("iTween.RotateUpdate")
+        Self::rotate_update(target, Self::hash_1(&[q::bx_str("rotation"), q::bx(rotation), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void ScaleUpdate(GameObject target, Hashtable args)
@@ -3295,7 +3404,7 @@ impl iTween {
     //     MoveUpdate(target, Hash("position", position, "time", time));
     // }
     pub fn move_update_1(target: Option<Gc<GameObject>>, position: Vec3, time: f32) {
-        todo_port!("iTween.MoveUpdate")
+        Self::move_update(target, Self::hash_1(&[q::bx_str("position"), q::bx(position), q::bx_str("time"), q::bx(time)]));
     }
 
     // public static void LookUpdate(GameObject target, Hashtable args)
@@ -3422,7 +3531,17 @@ impl iTween {
     //     return num;
     // }
     pub fn path_length_1(path: &mut Vec<Vec3>) -> f32 {
-        todo_port!("iTween.PathLength")
+        let mut num = 0.0f32;
+        let mut pts = Self::path_control_point_generator(path);
+        let mut a = Self::interp(&mut pts, 0.0);
+        let num2 = path.len() as i32 * 20;
+        for i in 1..=num2 {
+            let t = i as f32 / num2 as f32;
+            let vector = Self::interp(&mut pts, t);
+            num += q::v3_distance(a, vector);
+            a = vector;
+        }
+        num
     }
 
     // public static Texture2D CameraTexture(Color color)
@@ -3438,7 +3557,10 @@ impl iTween {
     //     return texture2D;
     // }
     pub fn camera_texture(color: Vec4) -> Option<Gc<Texture>> {
-        todo_port!("iTween.CameraTexture")
+        // ENGINE-GAP: no runtime Texture2D (new Texture2D(Screen.width, Screen.height) + SetPixels) in the engine;
+        // the texture only feeds the GUITexture camera fade, which the engine has no component for.
+        let _ = color;
+        None
     }
 
     // public static void PutOnPath(GameObject target, Vector3[] path, float percent)
@@ -3446,7 +3568,9 @@ impl iTween {
     //     target.transform.position = Interp(PathControlPointGenerator(path), percent);
     // }
     pub fn put_on_path(target: Option<Gc<GameObject>>, path: &mut Vec<Vec3>, percent: f32) {
-        todo_port!("iTween.PutOnPath")
+        let target = target.expect("NullReferenceException: target");
+        let mut pts = Self::path_control_point_generator(path);
+        target.transform.m().set_position(Self::interp(&mut pts, percent));
     }
 
     // public static void PutOnPath(Transform target, Vector3[] path, float percent)
@@ -3454,7 +3578,9 @@ impl iTween {
     //     target.position = Interp(PathControlPointGenerator(path), percent);
     // }
     pub fn put_on_path_1(target: Option<Gc<Transform>>, path: &mut Vec<Vec3>, percent: f32) {
-        todo_port!("iTween.PutOnPath")
+        let target = target.expect("NullReferenceException: target");
+        let mut pts = Self::path_control_point_generator(path);
+        target.m().set_position(Self::interp(&mut pts, percent));
     }
 
     // public static void PutOnPath(GameObject target, Transform[] path, float percent)
@@ -3468,7 +3594,13 @@ impl iTween {
     //     target.transform.position = Interp(PathControlPointGenerator(array), percent);
     // }
     pub fn put_on_path_2(target: Option<Gc<GameObject>>, path: &mut Vec<Option<Gc<Transform>>>, percent: f32) {
-        todo_port!("iTween.PutOnPath")
+        let target = target.expect("NullReferenceException: target");
+        let mut array = vec![Vec3::ZERO; path.len()];
+        for i in 0..path.len() {
+            array[i] = path[i].as_ref().expect("NullReferenceException: path[i]").position();
+        }
+        let mut pts = Self::path_control_point_generator(&mut array);
+        target.transform.m().set_position(Self::interp(&mut pts, percent));
     }
 
     // public static void PutOnPath(Transform target, Transform[] path, float percent)
@@ -3482,7 +3614,13 @@ impl iTween {
     //     target.position = Interp(PathControlPointGenerator(array), percent);
     // }
     pub fn put_on_path_3(target: Option<Gc<Transform>>, path: &mut Vec<Option<Gc<Transform>>>, percent: f32) {
-        todo_port!("iTween.PutOnPath")
+        let target = target.expect("NullReferenceException: target");
+        let mut array = vec![Vec3::ZERO; path.len()];
+        for i in 0..path.len() {
+            array[i] = path[i].as_ref().expect("NullReferenceException: path[i]").position();
+        }
+        let mut pts = Self::path_control_point_generator(&mut array);
+        target.m().set_position(Self::interp(&mut pts, percent));
     }
 
     // public static Vector3 PointOnPath(Transform[] path, float percent)
@@ -3496,7 +3634,12 @@ impl iTween {
     //     return Interp(PathControlPointGenerator(array), percent);
     // }
     pub fn point_on_path(path: &mut Vec<Option<Gc<Transform>>>, percent: f32) -> Vec3 {
-        todo_port!("iTween.PointOnPath")
+        let mut array = vec![Vec3::ZERO; path.len()];
+        for i in 0..path.len() {
+            array[i] = path[i].as_ref().expect("NullReferenceException: path[i]").position();
+        }
+        let mut pts = Self::path_control_point_generator(&mut array);
+        Self::interp(&mut pts, percent)
     }
 
     // public static void DrawLine(Vector3[] line)
@@ -3507,7 +3650,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_line(line: &mut Vec<Vec3>) {
-        todo_port!("iTween.DrawLine")
+        if line.len() > 0 {
+            Self::draw_line_helper(line, iTween_Defaults::color(), "gizmos");
+        }
     }
 
     // public static void DrawLine(Vector3[] line, Color color)
@@ -3518,7 +3663,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_1(line: &mut Vec<Vec3>, color: Vec4) {
-        todo_port!("iTween.DrawLine")
+        if line.len() > 0 {
+            Self::draw_line_helper(line, color, "gizmos");
+        }
     }
 
     // public static void DrawLine(Transform[] line)
@@ -3535,7 +3682,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_2(line: &mut Vec<Option<Gc<Transform>>>) {
-        todo_port!("iTween.DrawLine")
+        if line.len() > 0 {
+            let mut array = vec![Vec3::ZERO; line.len()];
+            for i in 0..line.len() {
+                array[i] = line[i].as_ref().expect("NullReferenceException: line[i]").position();
+            }
+            Self::draw_line_helper(&mut array, iTween_Defaults::color(), "gizmos");
+        }
     }
 
     // public static void DrawLine(Transform[] line, Color color)
@@ -3552,7 +3705,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_3(line: &mut Vec<Option<Gc<Transform>>>, color: Vec4) {
-        todo_port!("iTween.DrawLine")
+        if line.len() > 0 {
+            let mut array = vec![Vec3::ZERO; line.len()];
+            for i in 0..line.len() {
+                array[i] = line[i].as_ref().expect("NullReferenceException: line[i]").position();
+            }
+            Self::draw_line_helper(&mut array, color, "gizmos");
+        }
     }
 
     // public static void DrawLineGizmos(Vector3[] line)
@@ -3563,7 +3722,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_gizmos(line: &mut Vec<Vec3>) {
-        todo_port!("iTween.DrawLineGizmos")
+        if line.len() > 0 {
+            Self::draw_line_helper(line, iTween_Defaults::color(), "gizmos");
+        }
     }
 
     // public static void DrawLineGizmos(Vector3[] line, Color color)
@@ -3574,7 +3735,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_gizmos_1(line: &mut Vec<Vec3>, color: Vec4) {
-        todo_port!("iTween.DrawLineGizmos")
+        if line.len() > 0 {
+            Self::draw_line_helper(line, color, "gizmos");
+        }
     }
 
     // public static void DrawLineGizmos(Transform[] line)
@@ -3591,7 +3754,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_gizmos_2(line: &mut Vec<Option<Gc<Transform>>>) {
-        todo_port!("iTween.DrawLineGizmos")
+        if line.len() > 0 {
+            let mut array = vec![Vec3::ZERO; line.len()];
+            for i in 0..line.len() {
+                array[i] = line[i].as_ref().expect("NullReferenceException: line[i]").position();
+            }
+            Self::draw_line_helper(&mut array, iTween_Defaults::color(), "gizmos");
+        }
     }
 
     // public static void DrawLineGizmos(Transform[] line, Color color)
@@ -3608,7 +3777,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_gizmos_3(line: &mut Vec<Option<Gc<Transform>>>, color: Vec4) {
-        todo_port!("iTween.DrawLineGizmos")
+        if line.len() > 0 {
+            let mut array = vec![Vec3::ZERO; line.len()];
+            for i in 0..line.len() {
+                array[i] = line[i].as_ref().expect("NullReferenceException: line[i]").position();
+            }
+            Self::draw_line_helper(&mut array, color, "gizmos");
+        }
     }
 
     // public static void DrawLineHandles(Vector3[] line)
@@ -3619,7 +3794,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_handles(line: &mut Vec<Vec3>) {
-        todo_port!("iTween.DrawLineHandles")
+        if line.len() > 0 {
+            Self::draw_line_helper(line, iTween_Defaults::color(), "handles");
+        }
     }
 
     // public static void DrawLineHandles(Vector3[] line, Color color)
@@ -3630,7 +3807,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_handles_1(line: &mut Vec<Vec3>, color: Vec4) {
-        todo_port!("iTween.DrawLineHandles")
+        if line.len() > 0 {
+            Self::draw_line_helper(line, color, "handles");
+        }
     }
 
     // public static void DrawLineHandles(Transform[] line)
@@ -3647,7 +3826,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_handles_2(line: &mut Vec<Option<Gc<Transform>>>) {
-        todo_port!("iTween.DrawLineHandles")
+        if line.len() > 0 {
+            let mut array = vec![Vec3::ZERO; line.len()];
+            for i in 0..line.len() {
+                array[i] = line[i].as_ref().expect("NullReferenceException: line[i]").position();
+            }
+            Self::draw_line_helper(&mut array, iTween_Defaults::color(), "handles");
+        }
     }
 
     // public static void DrawLineHandles(Transform[] line, Color color)
@@ -3664,7 +3849,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_handles_3(line: &mut Vec<Option<Gc<Transform>>>, color: Vec4) {
-        todo_port!("iTween.DrawLineHandles")
+        if line.len() > 0 {
+            let mut array = vec![Vec3::ZERO; line.len()];
+            for i in 0..line.len() {
+                array[i] = line[i].as_ref().expect("NullReferenceException: line[i]").position();
+            }
+            Self::draw_line_helper(&mut array, color, "handles");
+        }
     }
 
     // public static Vector3 PointOnPath(Vector3[] path, float percent)
@@ -3672,7 +3863,8 @@ impl iTween {
     //     return Interp(PathControlPointGenerator(path), percent);
     // }
     pub fn point_on_path_1(path: &mut Vec<Vec3>, percent: f32) -> Vec3 {
-        todo_port!("iTween.PointOnPath")
+        let mut pts = Self::path_control_point_generator(path);
+        Self::interp(&mut pts, percent)
     }
 
     // public static void DrawPath(Vector3[] path)
@@ -3683,7 +3875,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_path(path: &mut Vec<Vec3>) {
-        todo_port!("iTween.DrawPath")
+        if path.len() > 0 {
+            Self::draw_path_helper(path, iTween_Defaults::color(), "gizmos");
+        }
     }
 
     // public static void DrawPath(Vector3[] path, Color color)
@@ -3694,7 +3888,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_1(path: &mut Vec<Vec3>, color: Vec4) {
-        todo_port!("iTween.DrawPath")
+        if path.len() > 0 {
+            Self::draw_path_helper(path, color, "gizmos");
+        }
     }
 
     // public static void DrawPath(Transform[] path)
@@ -3711,7 +3907,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_2(path: &mut Vec<Option<Gc<Transform>>>) {
-        todo_port!("iTween.DrawPath")
+        if path.len() > 0 {
+            let mut array = vec![Vec3::ZERO; path.len()];
+            for i in 0..path.len() {
+                array[i] = path[i].as_ref().expect("NullReferenceException: path[i]").position();
+            }
+            Self::draw_path_helper(&mut array, iTween_Defaults::color(), "gizmos");
+        }
     }
 
     // public static void DrawPath(Transform[] path, Color color)
@@ -3728,7 +3930,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_3(path: &mut Vec<Option<Gc<Transform>>>, color: Vec4) {
-        todo_port!("iTween.DrawPath")
+        if path.len() > 0 {
+            let mut array = vec![Vec3::ZERO; path.len()];
+            for i in 0..path.len() {
+                array[i] = path[i].as_ref().expect("NullReferenceException: path[i]").position();
+            }
+            Self::draw_path_helper(&mut array, color, "gizmos");
+        }
     }
 
     // public static void DrawPathGizmos(Vector3[] path)
@@ -3739,7 +3947,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_gizmos(path: &mut Vec<Vec3>) {
-        todo_port!("iTween.DrawPathGizmos")
+        if path.len() > 0 {
+            Self::draw_path_helper(path, iTween_Defaults::color(), "gizmos");
+        }
     }
 
     // public static void DrawPathGizmos(Vector3[] path, Color color)
@@ -3750,7 +3960,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_gizmos_1(path: &mut Vec<Vec3>, color: Vec4) {
-        todo_port!("iTween.DrawPathGizmos")
+        if path.len() > 0 {
+            Self::draw_path_helper(path, color, "gizmos");
+        }
     }
 
     // public static void DrawPathGizmos(Transform[] path)
@@ -3767,7 +3979,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_gizmos_2(path: &mut Vec<Option<Gc<Transform>>>) {
-        todo_port!("iTween.DrawPathGizmos")
+        if path.len() > 0 {
+            let mut array = vec![Vec3::ZERO; path.len()];
+            for i in 0..path.len() {
+                array[i] = path[i].as_ref().expect("NullReferenceException: path[i]").position();
+            }
+            Self::draw_path_helper(&mut array, iTween_Defaults::color(), "gizmos");
+        }
     }
 
     // public static void DrawPathGizmos(Transform[] path, Color color)
@@ -3784,7 +4002,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_gizmos_3(path: &mut Vec<Option<Gc<Transform>>>, color: Vec4) {
-        todo_port!("iTween.DrawPathGizmos")
+        if path.len() > 0 {
+            let mut array = vec![Vec3::ZERO; path.len()];
+            for i in 0..path.len() {
+                array[i] = path[i].as_ref().expect("NullReferenceException: path[i]").position();
+            }
+            Self::draw_path_helper(&mut array, color, "gizmos");
+        }
     }
 
     // public static void DrawPathHandles(Vector3[] path)
@@ -3795,7 +4019,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_handles(path: &mut Vec<Vec3>) {
-        todo_port!("iTween.DrawPathHandles")
+        if path.len() > 0 {
+            Self::draw_path_helper(path, iTween_Defaults::color(), "handles");
+        }
     }
 
     // public static void DrawPathHandles(Vector3[] path, Color color)
@@ -3806,7 +4032,9 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_handles_1(path: &mut Vec<Vec3>, color: Vec4) {
-        todo_port!("iTween.DrawPathHandles")
+        if path.len() > 0 {
+            Self::draw_path_helper(path, color, "handles");
+        }
     }
 
     // public static void DrawPathHandles(Transform[] path)
@@ -3823,7 +4051,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_handles_2(path: &mut Vec<Option<Gc<Transform>>>) {
-        todo_port!("iTween.DrawPathHandles")
+        if path.len() > 0 {
+            let mut array = vec![Vec3::ZERO; path.len()];
+            for i in 0..path.len() {
+                array[i] = path[i].as_ref().expect("NullReferenceException: path[i]").position();
+            }
+            Self::draw_path_helper(&mut array, iTween_Defaults::color(), "handles");
+        }
     }
 
     // public static void DrawPathHandles(Transform[] path, Color color)
@@ -3840,7 +4074,13 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_handles_3(path: &mut Vec<Option<Gc<Transform>>>, color: Vec4) {
-        todo_port!("iTween.DrawPathHandles")
+        if path.len() > 0 {
+            let mut array = vec![Vec3::ZERO; path.len()];
+            for i in 0..path.len() {
+                array[i] = path[i].as_ref().expect("NullReferenceException: path[i]").position();
+            }
+            Self::draw_path_helper(&mut array, color, "handles");
+        }
     }
 
     // public static void CameraFadeDepth(int depth)
@@ -3851,7 +4091,11 @@ impl iTween {
     //     }
     // }
     pub fn camera_fade_depth(depth: i32) {
-        todo_port!("iTween.CameraFadeDepth")
+        if q::go_alive(&Self::camera_fade()) {
+            let camera_fade = Self::camera_fade().unwrap();
+            let p = camera_fade.transform.position();
+            camera_fade.transform.m().set_position(Vec3::new(p.x, p.y, depth as f32));
+        }
     }
 
     // public static void CameraFadeDestroy()
@@ -3862,7 +4106,9 @@ impl iTween {
     //     }
     // }
     pub fn camera_fade_destroy() {
-        todo_port!("iTween.CameraFadeDestroy")
+        if q::go_alive(&Self::camera_fade()) {
+            crate::engine::destroy(&Self::camera_fade().unwrap());
+        }
     }
 
     // public static void CameraFadeSwap(Texture2D texture)
@@ -3954,7 +4200,13 @@ impl iTween {
     //     }
     // }
     pub fn resume_1(target: Option<Gc<GameObject>>, includechildren: bool) {
-        todo_port!("iTween.Resume")
+        Self::resume(target.clone());
+        if !includechildren {
+            return;
+        }
+        for item in q::children(&target.as_ref().expect("NullReferenceException: target").transform) {
+            Self::resume_1(Some(item.game_object()), true);
+        }
     }
 
     // public static void Resume(GameObject target, string type)
@@ -4067,7 +4319,13 @@ impl iTween {
     //     }
     // }
     pub fn pause_1(target: Option<Gc<GameObject>>, includechildren: bool) {
-        todo_port!("iTween.Pause")
+        Self::pause(target.clone());
+        if !includechildren {
+            return;
+        }
+        for item in q::children(&target.as_ref().expect("NullReferenceException: target").transform) {
+            Self::pause_1(Some(item.game_object()), true);
+        }
     }
 
     // public static void Pause(GameObject target, string type)
@@ -4164,7 +4422,7 @@ impl iTween {
     //     return tweens.Count;
     // }
     pub fn count() -> i32 {
-        todo_port!("iTween.Count")
+        Self::statics().tweens.len() as i32
     }
 
     // public static int Count(string type)
@@ -4293,7 +4551,13 @@ impl iTween {
     //     }
     // }
     pub fn stop_3(target: Option<Gc<GameObject>>, includechildren: bool) {
-        todo_port!("iTween.Stop")
+        Self::stop_2(target.clone());
+        if !includechildren {
+            return;
+        }
+        for item in q::children(&target.as_ref().expect("NullReferenceException: target").transform) {
+            Self::stop_3(Some(item.game_object()), true);
+        }
     }
 
     // public static void Stop(GameObject target, string type)
@@ -4451,7 +4715,20 @@ impl iTween {
     //     }
     // }
     pub fn update(self: &Gc<Self>) {
-        todo_port!("iTween.Update")
+        if !self.is_running || self.physics {
+            return;
+        }
+        if !self.reverse {
+            if self.percentage < 1.0 {
+                self.tween_update();
+            } else {
+                self.tween_complete();
+            }
+        } else if self.percentage > 0.0 {
+            self.tween_update();
+        } else {
+            self.tween_complete();
+        }
     }
 
     // private void FixedUpdate()
@@ -4481,7 +4758,20 @@ impl iTween {
     //     }
     // }
     pub fn fixed_update(self: &Gc<Self>) {
-        todo_port!("iTween.FixedUpdate")
+        if !self.is_running || !self.physics {
+            return;
+        }
+        if !self.reverse {
+            if self.percentage < 1.0 {
+                self.tween_update();
+            } else {
+                self.tween_complete();
+            }
+        } else if self.percentage > 0.0 {
+            self.tween_update();
+        } else {
+            self.tween_complete();
+        }
     }
 
     // private void LateUpdate()
@@ -4512,7 +4802,16 @@ impl iTween {
     //     }
     // }
     pub fn on_enable(self: &Gc<Self>) {
-        todo_port!("iTween.OnEnable")
+        if self.is_running {
+            self.enable_kinematic();
+        }
+        if self.is_paused {
+            self.m().is_paused = false;
+            if self.delay > 0.0 {
+                self.m().was_paused = true;
+                self.resume_delay();
+            }
+        }
     }
 
     // private void OnDisable()
@@ -4520,7 +4819,7 @@ impl iTween {
     //     DisableKinematic();
     // }
     pub fn on_disable(self: &Gc<Self>) {
-        todo_port!("iTween.OnDisable")
+        self.disable_kinematic();
     }
 
     // private static void DrawLineHelper(Vector3[] line, Color color, string method)
@@ -4539,7 +4838,17 @@ impl iTween {
     //     }
     // }
     pub fn draw_line_helper(line: &mut Vec<Vec3>, color: Vec4, method: &str) {
-        todo_port!("iTween.DrawLineHelper")
+        // PORT: Gizmos draw only in the editor's scene view; in a player build Gizmos.DrawLine does nothing.
+        let _ = color;
+        let mut i: isize = 0;
+        while i < line.len() as isize - 1 {
+            if method == "gizmos" {
+                let _ = (line[i as usize], line[i as usize + 1]);
+            } else if method == "handles" {
+                q::log_error("iTween Error: Drawing a line with Handles is temporarily disabled because of compatability issues with Unity 2.6!");
+            }
+            i += 1;
+        }
     }
 
     // private static void DrawPathHelper(Vector3[] path, Color color, string method)
@@ -4564,7 +4873,21 @@ impl iTween {
     //     }
     // }
     pub fn draw_path_helper(path: &mut Vec<Vec3>, color: Vec4, method: &str) {
-        todo_port!("iTween.DrawPathHelper")
+        // PORT: Gizmos draw only in the editor's scene view; in a player build Gizmos.DrawLine does nothing.
+        let mut pts = Self::path_control_point_generator(path);
+        let mut to = Self::interp(&mut pts, 0.0);
+        let _ = color;
+        let num = path.len() as i32 * 20;
+        for i in 1..=num {
+            let t = i as f32 / num as f32;
+            let vector = Self::interp(&mut pts, t);
+            if method == "gizmos" {
+                let _ = (vector, to);
+            } else if method == "handles" {
+                q::log_error("iTween Error: Drawing a path with Handles is temporarily disabled because of compatability issues with Unity 2.6!");
+            }
+            to = vector;
+        }
     }
 
     // private static Vector3[] PathControlPointGenerator(Vector3[] path)
@@ -4590,7 +4913,20 @@ impl iTween {
     //     return array;
     // }
     pub fn path_control_point_generator(path: &mut Vec<Vec3>) -> Vec<Vec3> {
-        todo_port!("iTween.PathControlPointGenerator")
+        let num = 2;
+        let mut array = vec![Vec3::ZERO; path.len() + num];
+        array[1..1 + path.len()].copy_from_slice(&path[..]);
+        let n = array.len();
+        array[0] = array[1] + (array[1] - array[2]);
+        array[n - 1] = array[n - 2] + (array[n - 2] - array[n - 3]);
+        if q::v3_eq(array[1], array[n - 2]) {
+            let mut array2 = array.clone();
+            let m = array2.len();
+            array2[0] = array2[m - 3];
+            array2[m - 1] = array2[2];
+            array = array2.clone();
+        }
+        array
     }
 
     // private static Vector3 Interp(Vector3[] pts, float t)
@@ -4605,7 +4941,14 @@ impl iTween {
     //     return 0.5f * ((-vector + 3f * vector2 - 3f * vector3 + vector4) * (num3 * num3 * num3) + (2f * vector - 5f * vector2 + 4f * vector3 - vector4) * (num3 * num3) + (-vector + vector3) * num3 + 2f * vector2);
     // }
     pub fn interp(pts: &mut Vec<Vec3>, t: f32) -> Vec3 {
-        todo_port!("iTween.Interp")
+        let num = pts.len() as i32 - 3;
+        let num2 = q::min_i(crate::engine::umath3::mathf::floor_to_int(t * num as f32), num - 1);
+        let num3 = t * num as f32 - num2 as f32;
+        let vector = pts[num2 as usize];
+        let vector2 = pts[num2 as usize + 1];
+        let vector3 = pts[num2 as usize + 2];
+        let vector4 = pts[num2 as usize + 3];
+        0.5 * ((-vector + 3.0 * vector2 - 3.0 * vector3 + vector4) * (num3 * num3 * num3) + (2.0 * vector - 5.0 * vector2 + 4.0 * vector3 - vector4) * (num3 * num3) + (-vector + vector3) * num3 + 2.0 * vector2)
     }
 
     // private static void Launch(GameObject target, Hashtable args)
@@ -4918,7 +5261,51 @@ impl iTween {
     //     }
     // }
     pub fn get_easing_function(self: &Gc<Self>) {
-        todo_port!("iTween.GetEasingFunction")
+        // PORT: `ease = easeX` binds the method to this tween; the closure holds a weak handle so the tween
+        // and its delegate do not keep each other alive.
+        let w = self.downgrade();
+        macro_rules! ez {
+            ($f:ident) => {{
+                let w = w.clone();
+                Some(Rc::new(move |a: f32, b: f32, c: f32| -> f32 { w.upgrade().expect("NullReferenceException: iTween").$f(a, b, c) }) as iTween_EasingFunction_Fn)
+            }};
+        }
+        let s = self.m();
+        match s.ease_type {
+            iTween_EaseType::easeInQuad => s.ease = ez!(ease_in_quad),
+            iTween_EaseType::easeOutQuad => s.ease = ez!(ease_out_quad),
+            iTween_EaseType::easeInOutQuad => s.ease = ez!(ease_in_out_quad),
+            iTween_EaseType::easeInCubic => s.ease = ez!(ease_in_cubic),
+            iTween_EaseType::easeOutCubic => s.ease = ez!(ease_out_cubic),
+            iTween_EaseType::easeInOutCubic => s.ease = ez!(ease_in_out_cubic),
+            iTween_EaseType::easeInQuart => s.ease = ez!(ease_in_quart),
+            iTween_EaseType::easeOutQuart => s.ease = ez!(ease_out_quart),
+            iTween_EaseType::easeInOutQuart => s.ease = ez!(ease_in_out_quart),
+            iTween_EaseType::easeInQuint => s.ease = ez!(ease_in_quint),
+            iTween_EaseType::easeOutQuint => s.ease = ez!(ease_out_quint),
+            iTween_EaseType::easeInOutQuint => s.ease = ez!(ease_in_out_quint),
+            iTween_EaseType::easeInSine => s.ease = ez!(ease_in_sine),
+            iTween_EaseType::easeOutSine => s.ease = ez!(ease_out_sine),
+            iTween_EaseType::easeInOutSine => s.ease = ez!(ease_in_out_sine),
+            iTween_EaseType::easeInExpo => s.ease = ez!(ease_in_expo),
+            iTween_EaseType::easeOutExpo => s.ease = ez!(ease_out_expo),
+            iTween_EaseType::easeInOutExpo => s.ease = ez!(ease_in_out_expo),
+            iTween_EaseType::easeInCirc => s.ease = ez!(ease_in_circ),
+            iTween_EaseType::easeOutCirc => s.ease = ez!(ease_out_circ),
+            iTween_EaseType::easeInOutCirc => s.ease = ez!(ease_in_out_circ),
+            iTween_EaseType::linear => s.ease = ez!(linear),
+            iTween_EaseType::spring => s.ease = ez!(spring),
+            iTween_EaseType::easeInBounce => s.ease = ez!(ease_in_bounce),
+            iTween_EaseType::easeOutBounce => s.ease = ez!(ease_out_bounce),
+            iTween_EaseType::easeInOutBounce => s.ease = ez!(ease_in_out_bounce),
+            iTween_EaseType::easeInBack => s.ease = ez!(ease_in_back),
+            iTween_EaseType::easeOutBack => s.ease = ez!(ease_out_back),
+            iTween_EaseType::easeInOutBack => s.ease = ez!(ease_in_out_back),
+            iTween_EaseType::easeInElastic => s.ease = ez!(ease_in_elastic),
+            iTween_EaseType::easeOutElastic => s.ease = ez!(ease_out_elastic),
+            iTween_EaseType::easeInOutElastic => s.ease = ez!(ease_in_out_elastic),
+            _ => {}
+        }
     }
 
     // private void UpdatePercentage()
@@ -4942,7 +5329,18 @@ impl iTween {
     //     lastRealTime = Time.realtimeSinceStartup;
     // }
     pub fn update_percentage(self: &Gc<Self>) {
-        todo_port!("iTween.UpdatePercentage")
+        let s = self.m();
+        if s.use_real_time {
+            s.running_time += crate::engine::time::realtime_since_startup() - s.last_real_time;
+        } else {
+            s.running_time += crate::engine::time::delta_time();
+        }
+        if s.reverse {
+            s.percentage = 1.0 - s.running_time / s.time;
+        } else {
+            s.percentage = s.running_time / s.time;
+        }
+        s.last_real_time = crate::engine::time::realtime_since_startup();
     }
 
     // private void CallBack(string callbackType)
@@ -5028,14 +5426,14 @@ impl iTween {
     // {
     // }
     pub fn enable_kinematic(self: &Gc<Self>) {
-        todo_port!("iTween.EnableKinematic")
+        // (empty in C#)
     }
 
     // private void DisableKinematic()
     // {
     // }
     pub fn disable_kinematic(self: &Gc<Self>) {
-        todo_port!("iTween.DisableKinematic")
+        // (empty in C#)
     }
 
     // private void ResumeDelay()
@@ -5043,7 +5441,7 @@ impl iTween {
     //     StartCoroutine("TweenDelay");
     // }
     pub fn resume_delay(self: &Gc<Self>) {
-        todo_port!("iTween.ResumeDelay")
+        crate::engine::coroutine::start_coroutine_named(&self.base, "TweenDelay", iTween::tween_delay(self.clone()));
     }
 
     // private float linear(float start, float end, float value)
@@ -5051,7 +5449,7 @@ impl iTween {
     //     return Mathf.Lerp(start, end, value);
     // }
     pub fn linear(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.linear")
+        q::lerp(start, end, value)
     }
 
     // private float clerp(float start, float end, float value)
@@ -5084,7 +5482,9 @@ impl iTween {
     //     return start + (end - start) * value;
     // }
     pub fn spring(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.spring")
+        let mut value = q::clamp01(value);
+        value = (q::mathf_sin(value * q::PI_F * (0.2 + 2.5 * value * value * value)) * q::mathf_pow(1.0 - value, 2.2) + value) * (1.0 + 1.2 * (1.0 - value));
+        start + (end - start) * value
     }
 
     // private float easeInQuad(float start, float end, float value)
@@ -5093,7 +5493,8 @@ impl iTween {
     //     return end * value * value + start;
     // }
     pub fn ease_in_quad(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeInQuad")
+        let end = end - start;
+        end * value * value + start
     }
 
     // private float easeOutQuad(float start, float end, float value)
@@ -5102,7 +5503,8 @@ impl iTween {
     //     return (0f - end) * value * (value - 2f) + start;
     // }
     pub fn ease_out_quad(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeOutQuad")
+        let end = end - start;
+        (0.0 - end) * value * (value - 2.0) + start
     }
 
     // private float easeInOutQuad(float start, float end, float value)
@@ -5126,7 +5528,8 @@ impl iTween {
     //     return end * value * value * value + start;
     // }
     pub fn ease_in_cubic(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeInCubic")
+        let end = end - start;
+        end * value * value * value + start
     }
 
     // private float easeOutCubic(float start, float end, float value)
@@ -5136,7 +5539,9 @@ impl iTween {
     //     return end * (value * value * value + 1f) + start;
     // }
     pub fn ease_out_cubic(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeOutCubic")
+        let value = value - 1.0;
+        let end = end - start;
+        end * (value * value * value + 1.0) + start
     }
 
     // private float easeInOutCubic(float start, float end, float value)
@@ -5160,7 +5565,8 @@ impl iTween {
     //     return end * value * value * value * value + start;
     // }
     pub fn ease_in_quart(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeInQuart")
+        let end = end - start;
+        end * value * value * value * value + start
     }
 
     // private float easeOutQuart(float start, float end, float value)
@@ -5170,7 +5576,9 @@ impl iTween {
     //     return (0f - end) * (value * value * value * value - 1f) + start;
     // }
     pub fn ease_out_quart(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeOutQuart")
+        let value = value - 1.0;
+        let end = end - start;
+        (0.0 - end) * (value * value * value * value - 1.0) + start
     }
 
     // private float easeInOutQuart(float start, float end, float value)
@@ -5194,7 +5602,8 @@ impl iTween {
     //     return end * value * value * value * value * value + start;
     // }
     pub fn ease_in_quint(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeInQuint")
+        let end = end - start;
+        end * value * value * value * value * value + start
     }
 
     // private float easeOutQuint(float start, float end, float value)
@@ -5204,7 +5613,9 @@ impl iTween {
     //     return end * (value * value * value * value * value + 1f) + start;
     // }
     pub fn ease_out_quint(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeOutQuint")
+        let value = value - 1.0;
+        let end = end - start;
+        end * (value * value * value * value * value + 1.0) + start
     }
 
     // private float easeInOutQuint(float start, float end, float value)
@@ -5288,7 +5699,8 @@ impl iTween {
     //     return (0f - end) * (Mathf.Sqrt(1f - value * value) - 1f) + start;
     // }
     pub fn ease_in_circ(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeInCirc")
+        let end = end - start;
+        (0.0 - end) * (q::mathf_sqrt(1.0 - value * value) - 1.0) + start
     }
 
     // private float easeOutCirc(float start, float end, float value)
@@ -5298,7 +5710,9 @@ impl iTween {
     //     return end * Mathf.Sqrt(1f - value * value) + start;
     // }
     pub fn ease_out_circ(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeOutCirc")
+        let value = value - 1.0;
+        let end = end - start;
+        end * q::mathf_sqrt(1.0 - value * value) + start
     }
 
     // private float easeInOutCirc(float start, float end, float value)
@@ -5323,7 +5737,9 @@ impl iTween {
     //     return end - easeOutBounce(0f, end, num - value) + start;
     // }
     pub fn ease_in_bounce(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeInBounce")
+        let end = end - start;
+        let num = 1.0f32;
+        end - self.ease_out_bounce(0.0, end, num - value) + start
     }
 
     // private float easeOutBounce(float start, float end, float value)
@@ -5348,7 +5764,21 @@ impl iTween {
     //     return end * (7.5625f * value * value + 63f / 64f) + start;
     // }
     pub fn ease_out_bounce(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeOutBounce")
+        let mut value = value / 1.0;
+        let end = end - start;
+        if value < 0.36363637 {
+            return end * (7.5625 * value * value) + start;
+        }
+        if value < 0.72727275 {
+            value -= 0.54545456;
+            return end * (7.5625 * value * value + 0.75) + start;
+        }
+        if (value as f64) < 0.9090909090909091 {
+            value -= 0.8181818;
+            return end * (7.5625 * value * value + 0.9375) + start;
+        }
+        value -= 21.0 / 22.0;
+        end * (7.5625 * value * value + 63.0 / 64.0) + start
     }
 
     // private float easeInOutBounce(float start, float end, float value)
@@ -5373,7 +5803,10 @@ impl iTween {
     //     return end * value * value * ((num + 1f) * value - num) + start;
     // }
     pub fn ease_in_back(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeInBack")
+        let end = end - start;
+        let value = value / 1.0;
+        let num = 1.70158f32;
+        end * value * value * ((num + 1.0) * value - num) + start
     }
 
     // private float easeOutBack(float start, float end, float value)
@@ -5421,7 +5854,16 @@ impl iTween {
     //     return amplitude * Mathf.Pow(2f, -10f * value) * Mathf.Sin((value * 1f - num) * ((float)Math.PI * 2f) / num2);
     // }
     pub fn punch(self: &Gc<Self>, amplitude: f32, value: f32) -> f32 {
-        todo_port!("iTween.punch")
+        let mut num = 9.0f32;
+        if value == 0.0 {
+            return 0.0;
+        }
+        if value == 1.0 {
+            return 0.0;
+        }
+        let num2 = 0.3f32;
+        num = num2 / (q::PI_F * 2.0) * q::mathf_asin(0.0);
+        amplitude * q::mathf_pow(2.0, -10.0 * value) * q::mathf_sin((value * 1.0 - num) * (q::PI_F * 2.0) / num2)
     }
 
     // private float easeInElastic(float start, float end, float value)
@@ -5451,7 +5893,27 @@ impl iTween {
     //     return 0f - num4 * Mathf.Pow(2f, 10f * (value -= 1f)) * Mathf.Sin((value * num - num3) * ((float)Math.PI * 2f) / num2) + start;
     // }
     pub fn ease_in_elastic(self: &Gc<Self>, start: f32, end: f32, value: f32) -> f32 {
-        todo_port!("iTween.easeInElastic")
+        let end = end - start;
+        let num = 1.0f32;
+        let num2 = num * 0.3;
+        let num3;
+        let mut num4 = 0.0f32;
+        let mut value = value;
+        if value == 0.0 {
+            return start;
+        }
+        value /= num;
+        if value == 1.0 {
+            return start + end;
+        }
+        if num4 == 0.0 || num4 < q::mathf_abs(end) {
+            num4 = end;
+            num3 = num2 / 4.0;
+        } else {
+            num3 = num2 / (q::PI_F * 2.0) * q::mathf_asin(end / num4);
+        }
+        value -= 1.0;
+        0.0 - num4 * q::mathf_pow(2.0, 10.0 * value) * q::mathf_sin((value * num - num3) * (q::PI_F * 2.0) / num2) + start
     }
 
     // private float easeOutElastic(float start, float end, float value)

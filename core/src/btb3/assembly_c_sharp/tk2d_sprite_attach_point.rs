@@ -13,6 +13,7 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== tk2dSpriteAttachPoint
 /// C# MonoBehaviour `tk2dSpriteAttachPoint : UnityEngine.MonoBehaviour` (Assembly-CSharp\tk2dSpriteAttachPoint.cs:4).
@@ -70,7 +71,12 @@ impl tk2dSpriteAttachPoint {
     //     }
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dSpriteAttachPoint.Awake")
+        if !tk2dBaseSprite::alive_dyn(&self.sprite) {
+            self.m().sprite = tk2dBaseSprite::get_on(&self.base.game_object());
+            if tk2dBaseSprite::alive_dyn(&self.sprite) {
+                self.handle_sprite_changed(self.sprite.clone());
+            }
+        }
     }
 
     // private void OnEnable()
@@ -103,7 +109,16 @@ impl tk2dSpriteAttachPoint {
     //     t.localEulerAngles = new Vector3(0f, 0f, attachPoint.angle * num);
     // }
     pub fn update_attach_point_transform(self: &Gc<Self>, attach_point: Option<Gc<tk2dSpriteDefinition_AttachPoint>>, t: Option<Gc<Transform>>) {
-        todo_port!("tk2dSpriteAttachPoint.UpdateAttachPointTransform")
+        let attach_point = attach_point.expect("NullReferenceException: attachPoint");
+        let t = t.expect("NullReferenceException: t");
+        let sprite = self.sprite.clone().expect("NullReferenceException: sprite");
+        let scale = tk2dBaseSprite::scale(&sprite);
+        let mut t = t;
+        t.local_position = crate::btb2::compat_q19::v3_scale(attach_point.position, scale);
+        t.local_scale = scale;
+        let num = crate::btb2::compat_q19::sign(scale.x) * crate::btb2::compat_q19::sign(scale.y);
+        // localEulerAngles = (0, 0, z): a rotation about z only.
+        t.local_rotation = crate::engine::Quat::from_rotation_z((attach_point.angle * num).to_radians());
     }
 
     // private string GetInstanceName(Transform t)

@@ -51,7 +51,7 @@ impl Localization {
     //     InitScript();
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("Localization.Awake")
+        self.init_script();
     }
 
     // private void InitScript()
@@ -87,7 +87,33 @@ impl Localization {
     //     }
     // }
     pub fn init_script(self: &Gc<Self>) {
-        todo_port!("Localization.InitScript")
+        use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+        use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+        use crate::btb2::compat_q15 as q;
+        let _ = self;
+        let path = "Documents/Localization";
+        let text_asset = q::resources_load_text(path);
+        if text_asset.is_none() {
+            q::log_error("Can't load Documents/Localization.txt");
+        }
+        let text = text_asset.expect("NullReferenceException: textAsset").text();
+        let array: Vec<&str> = text.split('\n').collect();
+        for i in 1..array.len() {
+            let text2 = array[i];
+            if text2.trim() == "" {
+                continue;
+            }
+            let array2 = GHTool::parse_row(text2);
+            if !(array2[0].trim() == "Key") && !(array2[0].trim() == "") {
+                let result = q::int_try_parse(&array2[0]);
+                let mut array3: Vec<String> = vec![String::new(); GHConst::language_count() as usize];
+                let num = 2usize;
+                for j in 0..GHConst::language_count() as usize {
+                    array3[j] = array2[num + j].clone();
+                }
+                Self::statics().m().all_strings.set(result, array3);
+            }
+        }
     }
 
     // public static string GetLocalizedString(int iKey)
@@ -104,7 +130,15 @@ impl Localization {
     //     return result;
     // }
     pub fn get_localized_string(i_key: i32) -> String {
-        todo_port!("Localization.GetLocalizedString")
+        use crate::btb3::assembly_c_sharp::game_model::GameModel;
+        let mut result = String::new();
+        let s = Self::statics();
+        if s.all_strings.contains_key(&i_key) {
+            result = s.all_strings[&i_key][GameModel::language() as i32 as usize].clone();
+        } else {
+            crate::btb2::compat_q15::log_error(&format!("Localized string KEY: ({}) not found for LANGUAGE: {:?}!  Damn You!", i_key, GameModel::language()));
+        }
+        result
     }
 
     // public static string GetLocalizedString(string iString)
@@ -124,7 +158,10 @@ impl Localization {
     //     return GetLocalizedString(11);
     // }
     pub fn get_heart_string(i_count: f32) -> String {
-        todo_port!("Localization.GetHeartString")
+        if i_count <= 1.0 {
+            return Self::get_localized_string(10);
+        }
+        Self::get_localized_string(11)
     }
 
     // public static string GetDiamondString(float iCount)
@@ -136,7 +173,10 @@ impl Localization {
     //     return GetLocalizedString(9);
     // }
     pub fn get_diamond_string(i_count: f32) -> String {
-        todo_port!("Localization.GetDiamondString")
+        if i_count <= 1.0 {
+            return Self::get_localized_string(8);
+        }
+        Self::get_localized_string(9)
     }
 
     // public static string GetCoinString(float iCount)
@@ -148,7 +188,10 @@ impl Localization {
     //     return GetLocalizedString(7);
     // }
     pub fn get_coin_string(i_count: f32) -> String {
-        todo_port!("Localization.GetCoinString")
+        if i_count <= 1.0 {
+            return Self::get_localized_string(6);
+        }
+        Self::get_localized_string(7)
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

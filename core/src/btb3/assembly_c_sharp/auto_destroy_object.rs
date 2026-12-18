@@ -11,6 +11,14 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q13 as cq;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::weapon_script::{WeaponScript, WeaponScriptVirtual};
+use crate::engine::coroutine;
+use crate::engine::physics::{Collider, ForceMode, Rigidbody};
+use crate::engine::random;
+use crate::engine::Vec3;
 
 // ==================================================================== AutoDestroyObject
 /// C# MonoBehaviour `AutoDestroyObject : UnityEngine.MonoBehaviour` (Assembly-CSharp\AutoDestroyObject.cs:4).
@@ -50,7 +58,7 @@ impl AutoDestroyObject {
     //     StartCoroutine("destoryObject");
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("AutoDestroyObject.Start")
+        coroutine::start_coroutine_named(&self.base, "destoryObject", AutoDestroyObject::destory_object(self.clone()));
     }
 
     // private IEnumerator destoryObject()
@@ -85,7 +93,7 @@ impl AutoDestroyObject {
     //     }
     // }
     pub async fn destory_object(this: Gc<Self>) {
-        todo_port!("AutoDestroyObject.destoryObject")
+        coroutine::start_coroutine_named(&this.base, "destoryObject", AutoDestroyObject::destory_object(this.clone()));
     }
 
     // private IEnumerator destroyAfterPS(ParticleSystem ps)
@@ -98,7 +106,7 @@ impl AutoDestroyObject {
     //     Object.Destroy(base.gameObject);
     // }
     pub async fn destroy_after_ps(this: Gc<Self>, ps: Option<Gc<ParticleSystem>>) {
-        todo_port!("AutoDestroyObject.destroyAfterPS")
+        coroutine::start_coroutine_named(&this.base, "destoryObject", AutoDestroyObject::destory_object(this.clone()));
     }
 
     // private IEnumerator destroyAfterPS2(ParticleSystem ps, ParticleSystem ps2)
@@ -112,7 +120,7 @@ impl AutoDestroyObject {
     //     Object.Destroy(base.gameObject);
     // }
     pub async fn destroy_after_ps2(this: Gc<Self>, ps: Option<Gc<ParticleSystem>>, ps2: Option<Gc<ParticleSystem>>) {
-        todo_port!("AutoDestroyObject.destroyAfterPS2")
+        coroutine::start_coroutine_named(&this.base, "destoryObject", AutoDestroyObject::destory_object(this.clone()));
     }
 
     // public void ResetDestroyTimer(float newDestroyTime)
@@ -122,7 +130,9 @@ impl AutoDestroyObject {
     //     StartCoroutine("destoryObject");
     // }
     pub fn reset_destroy_timer(self: &Gc<Self>, new_destroy_time: f32) {
-        todo_port!("AutoDestroyObject.ResetDestroyTimer")
+        self.m().destroy_time = new_destroy_time;
+        coroutine::stop_coroutine_named(&self.base, "destoryObject");
+        coroutine::start_coroutine_named(&self.base, "destoryObject", AutoDestroyObject::destory_object(self.clone()));
     }
 
     // public void ResetDestroyTimer()
@@ -131,7 +141,8 @@ impl AutoDestroyObject {
     //     StartCoroutine("destoryObject");
     // }
     pub fn reset_destroy_timer_1(self: &Gc<Self>) {
-        todo_port!("AutoDestroyObject.ResetDestroyTimer")
+        coroutine::stop_coroutine_named(&self.base, "destoryObject");
+        coroutine::start_coroutine_named(&self.base, "destoryObject", AutoDestroyObject::destory_object(self.clone()));
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

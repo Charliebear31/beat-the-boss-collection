@@ -18,6 +18,25 @@ use crate::engine::scene::Component;
 use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q4 as q;
+use crate::engine::Vec4;
+use crate::engine::Quat;
+use crate::engine::scene::GameObject;
+use crate::engine::scene::Transform;
+use crate::btb3::assembly_c_sharp::weapon_level::WeaponLevel;
+use crate::btb3::assembly_c_sharp::weapon_id::WeaponID;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::boss_script::BossScript;
+use crate::engine::coroutine;
+use crate::engine::random;
+use crate::engine::time;
+use crate::btb3::assembly_c_sharp::draggable_object::DraggableObject;
+use crate::btb3::assembly_c_sharp::body_part::BodyPartVirtual;
+use crate::btb3::assembly_c_sharp::body_part_type::BodyPartType;
+use crate::btb3::assembly_c_sharp::boss_expression::BossExpression;
 
 // ==================================================================== StickyBombWeaponScript
 /// C# MonoBehaviour `StickyBombWeaponScript : GrenadeWeaponScript` (Assembly-CSharp\StickyBombWeaponScript.cs:4).

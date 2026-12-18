@@ -64,6 +64,10 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
 use crate::engine::ui::Rect;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::ui_panel_manager::UIPanelManager_MENU_DIRECTION;
+use crate::btb2::compat_q10 as c7;
+use crate::btb2::compat_q10::p7base as p7b;
 
 // ==================================================================== UIPanelTab
 /// C# MonoBehaviour `UIPanelTab : UIRadioBtn` (Assembly-CSharp\UIPanelTab.cs:3).
@@ -145,7 +149,9 @@ impl UIPanelTab {
     //     return (UIPanelTab)gameObject.AddComponent(typeof(UIPanelTab));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UIPanelTab>> {
-        todo_port!("UIPanelTab.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIPanelTab::default()))
     }
 
     // public new static UIPanelTab Create(string name, Vector3 pos, Quaternion rotation)
@@ -156,7 +162,10 @@ impl UIPanelTab {
     //     return (UIPanelTab)gameObject.AddComponent(typeof(UIPanelTab));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UIPanelTab>> {
-        todo_port!("UIPanelTab.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIPanelTab::default()))
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -194,7 +203,8 @@ impl UIRadioBtnVirtual for UIPanelTab {
     //     return base.Value;
     // }
     fn value(self: Gc<Self>) -> bool {
-        todo_port!("UIPanelTab.Value.get")
+        // base.Value (UIRadioBtn.Value.get = btnValue)
+        self.ui_radio_btn().btn_value
     }
 
     // set
@@ -292,7 +302,7 @@ impl AutoSpriteControlBaseVirtual for UIPanelTab {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("UIRadioBtn.controlIsEnabled.get")
+        self.auto_sprite_control_base().m_control_is_enabled
     }
     // inherited override from UIRadioBtn: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -318,7 +328,7 @@ impl AutoSpriteControlBaseVirtual for UIPanelTab {
     //     return transitions;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UIRadioBtn.Transitions.get")
+        self.ui_radio_btn().transitions.clone()
     }
     // inherited override from UIRadioBtn: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -327,7 +337,7 @@ impl AutoSpriteControlBaseVirtual for UIPanelTab {
     //     transitions = value;
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UIRadioBtn.Transitions.set")
+        self.m().ui_radio_btn_mut().transitions = value;
     }
     // inherited override from UIRadioBtn: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -416,7 +426,7 @@ impl AutoSpriteBaseVirtual for UIPanelTab {
     //     return states;
     // }
     fn states(self: Gc<Self>) -> Vec<Option<Gc<TextureAnim>>> {
-        todo_port!("UIRadioBtn.States.get")
+        self.ui_radio_btn().states.clone()
     }
     // inherited override from UIRadioBtn: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -425,7 +435,7 @@ impl AutoSpriteBaseVirtual for UIPanelTab {
     //     states = value;
     // }
     fn set_states(self: Gc<Self>, value: Vec<Option<Gc<TextureAnim>>>) {
-        todo_port!("UIRadioBtn.States.set")
+        self.m().ui_radio_btn_mut().states = value;
     }
     // inherited override from UIRadioBtn: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -702,7 +712,7 @@ impl SpriteRootVirtual for UIPanelTab {
     //     Copy(s, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, s: Option<Gc<dyn SpriteRootVirtual>>) {
-        todo_port!("UIPanelTab.Copy")
+        AutoSpriteControlBaseVirtual::copy_3(self, s, ControlCopyFlags::All);
     }
     // inherited override from UIRadioBtn: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -763,7 +773,7 @@ impl SpriteRootVirtual for UIPanelTab {
     //     return base.Clipped;
     // }
     fn clipped(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteControlBase.Clipped.get")
+        self.sprite_root().clipped
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -803,7 +813,7 @@ impl SpriteRootVirtual for UIPanelTab {
     //     return base.ClippingRect;
     // }
     fn clipping_rect(self: Gc<Self>) -> Rect3D {
-        todo_port!("AutoSpriteControlBase.ClippingRect.get")
+        self.sprite_root().clipping_rect.clone()
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -843,7 +853,7 @@ impl SpriteRootVirtual for UIPanelTab {
     //     return base.RenderCamera;
     // }
     fn render_camera(self: Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("AutoSpriteControlBase.RenderCamera.get")
+        self.sprite_root().render_camera.clone()
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 

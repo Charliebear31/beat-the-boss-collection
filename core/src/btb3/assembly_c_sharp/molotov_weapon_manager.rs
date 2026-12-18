@@ -16,6 +16,9 @@ use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q3 as cq;
+use crate::btb3::assembly_c_sharp::audio_repeat_script::AudioRepeatScript;
 
 // ==================================================================== MolotovWeaponManager
 /// C# MonoBehaviour `MolotovWeaponManager : WeaponManager` (Assembly-CSharp\MolotovWeaponManager.cs:3).

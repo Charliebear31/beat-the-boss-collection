@@ -65,6 +65,9 @@ use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
 use crate::engine::ui::Rect;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_POINTER_TYPE;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== UIRadioBtn
 /// C# MonoBehaviour `UIRadioBtn : AutoSpriteControlBase` (Assembly-CSharp\UIRadioBtn.cs:3).
@@ -131,7 +134,8 @@ impl UIRadioBtn {
     //     SetGroup(parent.transform.GetHashCode());
     // }
     pub fn set_group<__T: UIRadioBtnVirtual + ?Sized>(this: &Gc<__T>, parent: Option<Gc<GameObject>>) {
-        todo_port!("UIRadioBtn.SetGroup")
+        // PORT: Object.GetHashCode() of a Transform is its instance id in Unity.
+        UIRadioBtn::set_group_2(this, parent.map(|p| p.transform.get_instance_id()).unwrap_or(0));
     }
 
     // public void SetGroup(Transform parent)
@@ -139,7 +143,7 @@ impl UIRadioBtn {
     //     SetGroup(parent.GetHashCode());
     // }
     pub fn set_group_1<__T: UIRadioBtnVirtual + ?Sized>(this: &Gc<__T>, parent: Option<Gc<Transform>>) {
-        todo_port!("UIRadioBtn.SetGroup")
+        UIRadioBtn::set_group_2(this, parent.map(|p| p.get_instance_id()).unwrap_or(0));
     }
 
     // public void SetGroup(int groupID)
@@ -201,7 +205,21 @@ impl UIRadioBtn {
     //     }
     // }
     pub fn set_layer_state<__T: UIRadioBtnVirtual + ?Sized>(this: &Gc<__T>, s: UIRadioBtn_CONTROL_STATE) {
-        todo_port!("UIRadioBtn.SetLayerState")
+        if s == rb(this).layer_state {
+            return;
+        }
+        rb(this).layer_state = s;
+        let num = rb(this).layer_state as usize;
+        for i in 0..rb(this).layers.len() {
+            let l = match rb(this).layers[i].clone() { Some(l) => l, None => continue };
+            let idx = rb(this).state_indices.get(i * 5 + num).copied().unwrap_or(-1);
+            if idx != -1 {
+                l.clone().hide(SpriteRoot::is_hidden(this));
+                l.set_state(idx);
+            } else {
+                l.hide(true);
+            }
+        }
     }
 
     // protected void StartTransition(int newState, int prevState)
@@ -256,7 +274,33 @@ impl UIRadioBtn {
     //     prevTransition = transitions[newState].list[num];
     // }
     pub fn start_transition<__T: UIRadioBtnVirtual + ?Sized>(this: &Gc<__T>, new_state: i32, prev_state: i32) {
-        todo_port!("UIRadioBtn.StartTransition")
+        let mut num = 0usize;
+        match new_state {
+            0 => match prev_state {
+                0 => { rb(this).prev_transition = None; return; }
+                1 => num = 0,
+                2 => num = 1,
+                _ => {}
+            },
+            1 => match prev_state {
+                0 => num = 0,
+                1 => { rb(this).prev_transition = None; return; }
+                2 => num = 1,
+                _ => {}
+            },
+            2 => match prev_state {
+                0 => num = 0,
+                1 => num = 1,
+                2 => { rb(this).prev_transition = None; return; }
+                _ => {}
+            },
+            _ => {}
+        }
+        let tr = rb(this).transitions.get(new_state as usize).cloned().flatten().and_then(|tl| tl.list.get(num).cloned().flatten());
+        if let Some(tr) = tr.clone() {
+            tr.start();
+        }
+        rb(this).prev_transition = tr;
     }
 
     // protected void DisableMe()
@@ -278,7 +322,21 @@ impl UIRadioBtn {
     //     state = CONTROL_STATE.Disabled;
     // }
     pub fn disable_me<__T: UIRadioBtnVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("UIRadioBtn.DisableMe")
+        let last = rb(this).states.len() as i32 - 1;
+        this.clone().set_state(last);
+        AutoSpriteControlBase::use_state_label(this, last);
+        for i in 0..rb(this).layers.len() {
+            let idx = rb(this).state_indices.get(i * 5 + last as usize).copied().unwrap_or(-1);
+            if idx != -1 {
+                if let Some(l) = rb(this).layers[i].clone() { l.set_state(idx); }
+            }
+        }
+        if let Some(p) = rb(this).prev_transition.clone() {
+            p.stop_safe();
+        }
+        let st = rb(this).state as i32;
+        UIRadioBtn::start_transition(this, 2, st);
+        rb(this).state = UIRadioBtn_CONTROL_STATE::Disabled;
     }
 
     // public static UIRadioBtn Create(string name, Vector3 pos)
@@ -288,7 +346,9 @@ impl UIRadioBtn {
     //     return (UIRadioBtn)gameObject.AddComponent(typeof(UIRadioBtn));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<dyn UIRadioBtnVirtual>> {
-        todo_port!("UIRadioBtn.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIRadioBtn::default()))
     }
 
     // public static UIRadioBtn Create(string name, Vector3 pos, Quaternion rotation)
@@ -299,7 +359,10 @@ impl UIRadioBtn {
     //     return (UIRadioBtn)gameObject.AddComponent(typeof(UIRadioBtn));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<dyn UIRadioBtnVirtual>> {
-        todo_port!("UIRadioBtn.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIRadioBtn::default()))
     }
 
     // string IRadioButton.get_name()
@@ -307,7 +370,7 @@ impl UIRadioBtn {
     //     return base.name;
     // }
     pub fn get_name<__T: UIRadioBtnVirtual + ?Sized>(this: &Gc<__T>) -> String {
-        todo_port!("UIRadioBtn.IRadioButton.get_name")
+        sr_name(this)
     }
 
     // void IRadioButton.set_name(string value)
@@ -315,7 +378,7 @@ impl UIRadioBtn {
     //     base.name = value;
     // }
     pub fn set_name<__T: UIRadioBtnVirtual + ?Sized>(this: &Gc<__T>, value: &str) {
-        todo_port!("UIRadioBtn.IRadioButton.set_name")
+        sr_go(this).m().name = value.to_string();
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -390,7 +453,7 @@ pub trait UIRadioBtnVirtual: std::any::Any + AutoSpriteControlBaseVirtual {
     //     SetValue(value);
     // }
     fn set_value_2(self: Gc<Self>, value: bool) {
-        todo_port!("UIRadioBtn.Value.set")
+        self.set_value(value);
     }
 
     // protected virtual void SetValue(bool val)
@@ -398,7 +461,7 @@ pub trait UIRadioBtnVirtual: std::any::Any + AutoSpriteControlBaseVirtual {
     //     SetValue(val, suppressTransition: false);
     // }
     fn set_value(self: Gc<Self>, val: bool) {
-        todo_port!("UIRadioBtn.SetValue")
+        self.set_value_1(val, false);
     }
 
     // protected virtual void SetValue(bool val, bool suppressTransition)
@@ -416,7 +479,17 @@ pub trait UIRadioBtnVirtual: std::any::Any + AutoSpriteControlBaseVirtual {
     //     }
     // }
     fn set_value_1(self: Gc<Self>, val: bool, suppress_transition: bool) {
-        todo_port!("UIRadioBtn.SetValue")
+        let flag = rb(&self).btn_value;
+        rb(&self).btn_value = val;
+        if rb(&self).btn_value {
+            UIRadioBtn::pop_other_buttons_in_group(&self);
+        }
+        self.clone().set_button_state_1(suppress_transition);
+        if flag != rb(&self).btn_value {
+            if let Some(d) = ascb(&self).change_delegate.clone() {
+                d(radio_as_iuiobject(&<Self as UIRadioBtnVirtual>::into_any_rc(self.clone())));
+            }
+        }
     }
 
     // protected virtual void SetButtonState()
@@ -424,7 +497,7 @@ pub trait UIRadioBtnVirtual: std::any::Any + AutoSpriteControlBaseVirtual {
     //     SetButtonState(suppressTransition: false);
     // }
     fn set_button_state(self: Gc<Self>) {
-        todo_port!("UIRadioBtn.SetButtonState")
+        self.set_button_state_1(false);
     }
 
     // protected virtual void SetButtonState(bool suppressTransition)
@@ -476,7 +549,7 @@ impl AutoSpriteControlBaseVirtual for UIRadioBtn {
     //     return m_controlIsEnabled;
     // }
     fn control_is_enabled(self: Gc<Self>) -> bool {
-        todo_port!("UIRadioBtn.controlIsEnabled.get")
+        ascb(&self).m_control_is_enabled
     }
 
     // set
@@ -492,7 +565,12 @@ impl AutoSpriteControlBaseVirtual for UIRadioBtn {
     //     }
     // }
     fn set_control_is_enabled(self: Gc<Self>, value: bool) {
-        todo_port!("UIRadioBtn.controlIsEnabled.set")
+        ascb(&self).m_control_is_enabled = value;
+        if !value {
+            UIRadioBtn::disable_me(&self);
+        } else {
+            <Self as UIRadioBtnVirtual>::set_button_state(self.clone());
+        }
     }
 
     // get
@@ -500,7 +578,7 @@ impl AutoSpriteControlBaseVirtual for UIRadioBtn {
     //     return transitions;
     // }
     fn transitions(self: Gc<Self>) -> Vec<Option<Gc<EZTransitionList>>> {
-        todo_port!("UIRadioBtn.Transitions.get")
+        self.transitions.clone()
     }
 
     // set
@@ -508,7 +586,7 @@ impl AutoSpriteControlBaseVirtual for UIRadioBtn {
     //     transitions = value;
     // }
     fn set_transitions(self: Gc<Self>, value: Vec<Option<Gc<EZTransitionList>>>) {
-        todo_port!("UIRadioBtn.Transitions.set")
+        self.m().transitions = value;
     }
 
     // get
@@ -516,7 +594,7 @@ impl AutoSpriteControlBaseVirtual for UIRadioBtn {
     //     return base.Text;
     // }
     fn text(self: Gc<Self>) -> String {
-        todo_port!("UIRadioBtn.Text.get")
+        ascb_text(&self)
     }
 
     // set
@@ -544,7 +622,7 @@ impl AutoSpriteControlBaseVirtual for UIRadioBtn {
     //     return stateLabels[index];
     // }
     fn get_state_label(self: Gc<Self>, index: i32) -> String {
-        todo_port!("UIRadioBtn.GetStateLabel")
+        self.state_labels[index as usize].clone()
     }
 
     // public override void SetStateLabel(int index, string label)
@@ -556,7 +634,10 @@ impl AutoSpriteControlBaseVirtual for UIRadioBtn {
     //     }
     // }
     fn set_state_label(self: Gc<Self>, index: i32, label: &str) {
-        todo_port!("UIRadioBtn.SetStateLabel")
+        self.m().state_labels[index as usize] = label.to_string();
+        if index == self.state as i32 {
+            AutoSpriteControlBase::use_state_label(&self, index);
+        }
     }
 
     // public override EZTransitionList GetTransitions(int index)
@@ -568,7 +649,10 @@ impl AutoSpriteControlBaseVirtual for UIRadioBtn {
     //     return transitions[index];
     // }
     fn get_transitions(self: Gc<Self>, index: i32) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UIRadioBtn.GetTransitions")
+        if index >= self.transitions.len() as i32 {
+            return None;
+        }
+        self.transitions[index as usize].clone()
     }
 
     // public override void OnInput(ref POINTER_INFO ptr)
@@ -683,7 +767,7 @@ impl AutoSpriteControlBaseVirtual for UIRadioBtn {
     //     scriptWithMethodToInvoke = gui.DrawScriptSelection(scriptWithMethodToInvoke, ref methodToInvoke);
     // }
     fn draw_pre_transition_ui(self: Gc<Self>, sel_state: i32, gui: Option<Gc<dyn IGUIScriptSelector>>) {
-        todo_port!("UIRadioBtn.DrawPreTransitionUI")
+        // PORT: editor-only inspector GUI (IGUIScriptSelector.DrawScriptSelection); no editor in the port.
     }
 }
 
@@ -697,7 +781,7 @@ impl AutoSpriteBaseVirtual for UIRadioBtn {
     //     return states;
     // }
     fn states(self: Gc<Self>) -> Vec<Option<Gc<TextureAnim>>> {
-        todo_port!("UIRadioBtn.States.get")
+        self.states.clone()
     }
 
     // set
@@ -705,7 +789,7 @@ impl AutoSpriteBaseVirtual for UIRadioBtn {
     //     states = value;
     // }
     fn set_states(self: Gc<Self>, value: Vec<Option<Gc<TextureAnim>>>) {
-        todo_port!("UIRadioBtn.States.set")
+        self.m().states = value;
     }
 
     // get
@@ -718,7 +802,12 @@ impl AutoSpriteBaseVirtual for UIRadioBtn {
     //     return null;
     // }
     fn default_frame(self: Gc<Self>) -> Option<Gc<CSpriteFrame>> {
-        todo_port!("UIRadioBtn.DefaultFrame.get")
+        let num = if !self.btn_value { 1 } else { 0 };
+        let st = self.states.get(num).cloned().flatten()?;
+        if st.sprite_frames.len() != 0 {
+            return st.sprite_frames[0].clone();
+        }
+        None
     }
 
     // get
@@ -727,7 +816,8 @@ impl AutoSpriteBaseVirtual for UIRadioBtn {
     //     return States[num];
     // }
     fn default_state(self: Gc<Self>) -> Option<Gc<TextureAnim>> {
-        todo_port!("UIRadioBtn.DefaultState.get")
+        let num = if !self.btn_value { 1 } else { 0 };
+        self.states.get(num).cloned().flatten()
     }
 }
 
@@ -859,7 +949,7 @@ impl SpriteBaseVirtual for UIRadioBtn {
     //     }
     // }
     fn play_anim(self: Gc<Self>, index: i32) {
-        todo_port!("AutoSpriteBase.PlayAnim")
+        asb_play_anim(&self, index)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -868,7 +958,7 @@ impl SpriteBaseVirtual for UIRadioBtn {
     //     PlayAnim(name, 0);
     // }
     fn play_anim_1(self: Gc<Self>, name: &str) {
-        todo_port!("AutoSpriteBase.PlayAnim")
+        asb_play_anim_1(&self, name)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -884,7 +974,7 @@ impl SpriteBaseVirtual for UIRadioBtn {
     //     }
     // }
     fn play_anim_in_reverse(self: Gc<Self>, index: i32) {
-        todo_port!("AutoSpriteBase.PlayAnimInReverse")
+        asb_play_anim_in_reverse(&self, index)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -902,7 +992,7 @@ impl SpriteBaseVirtual for UIRadioBtn {
     //     Debug.LogError("ERROR: Animation \"" + name + "\" not found!");
     // }
     fn play_anim_in_reverse_1(self: Gc<Self>, name: &str) {
-        todo_port!("AutoSpriteBase.PlayAnimInReverse")
+        asb_play_anim_in_reverse_1(&self, name)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -916,7 +1006,7 @@ impl SpriteBaseVirtual for UIRadioBtn {
     //     RevertToStatic();
     // }
     fn stop_anim(self: Gc<Self>) {
-        todo_port!("AutoSpriteBase.StopAnim")
+        asb_stop_anim(&self)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -955,7 +1045,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     Copy(s, ControlCopyFlags.All);
     // }
     fn copy(self: Gc<Self>, s: Option<Gc<dyn SpriteRootVirtual>>) {
-        todo_port!("UIRadioBtn.Copy")
+        ascb_copy(&self, s)
     }
 
     // public override void OnDestroy()
@@ -977,7 +1067,8 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     btnValue = defaultValue;
     // }
     fn awake(self: Gc<Self>) {
-        todo_port!("UIRadioBtn.Awake")
+        ascb_awake(&self);
+        self.m().btn_value = self.default_value;
     }
 
     // public override void Start()
@@ -1083,7 +1174,11 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     }
     // }
     fn on_enable(self: Gc<Self>) {
-        todo_port!("UIRadioBtn.OnEnable")
+        ascb_on_enable(&self);
+        if self.state_change_while_deactivated {
+            <UIRadioBtn as UIRadioBtnVirtual>::set_button_state(self.clone());
+            self.m().state_change_while_deactivated = false;
+        }
     }
 
     // public override void InitUVs()
@@ -1096,7 +1191,14 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     base.InitUVs();
     // }
     fn init_u_vs(self: Gc<Self>) {
-        todo_port!("UIRadioBtn.InitUVs")
+        let t = &self;
+        let num = if ascb(t).m_control_is_enabled { if !t.default_value { 1 } else { 0 } } else { t.states.len() as i32 - 1 };
+        if let Some(st) = t.states.get(num as usize).cloned().flatten() {
+            if st.sprite_frames.len() != 0 {
+                sr(t).frame_info.copy(st.sprite_frames[0].clone());
+            }
+        }
+        sr_init_uvs(t);
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1105,7 +1207,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     return base.Clipped;
     // }
     fn clipped(self: Gc<Self>) -> bool {
-        todo_port!("AutoSpriteControlBase.Clipped.get")
+        sr_clipped(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1136,7 +1238,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     UpdateCollider();
     // }
     fn set_clipped(self: Gc<Self>, value: bool) {
-        todo_port!("AutoSpriteControlBase.Clipped.set")
+        ascb_set_clipped(&self, value)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1145,7 +1247,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     return base.ClippingRect;
     // }
     fn clipping_rect(self: Gc<Self>) -> Rect3D {
-        todo_port!("AutoSpriteControlBase.ClippingRect.get")
+        sr_clipping_rect(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1176,7 +1278,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     UpdateCollider();
     // }
     fn set_clipping_rect(self: Gc<Self>, value: Rect3D) {
-        todo_port!("AutoSpriteControlBase.ClippingRect.set")
+        ascb_set_clipping_rect(&self, value)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1185,7 +1287,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     return base.RenderCamera;
     // }
     fn render_camera(self: Gc<Self>) -> Option<Gc<Camera>> {
-        todo_port!("AutoSpriteControlBase.RenderCamera.get")
+        ascb_render_camera(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1198,7 +1300,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     }
     // }
     fn set_render_camera(self: Gc<Self>, value: Option<Gc<Camera>>) {
-        todo_port!("AutoSpriteControlBase.RenderCamera.set")
+        ascb_set_render_camera(&self, value)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1208,7 +1310,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     base.Init();
     // }
     fn init(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.Init")
+        ascb_init(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1231,7 +1333,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     }
     // }
     fn truncate_top(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateTop")
+        ascb_truncate_top(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1254,7 +1356,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     }
     // }
     fn truncate_bottom(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateBottom")
+        ascb_truncate_bottom(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1277,7 +1379,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     }
     // }
     fn truncate_left(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateLeft")
+        ascb_truncate_left(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1300,7 +1402,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     }
     // }
     fn truncate_right(self: Gc<Self>, pct: f32) {
-        todo_port!("AutoSpriteControlBase.TruncateRight")
+        ascb_truncate_right(&self, pct)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1323,7 +1425,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     }
     // }
     fn untruncate(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.Untruncate")
+        ascb_untruncate(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1354,7 +1456,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     UpdateCollider();
     // }
     fn unclip(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.Unclip")
+        ascb_unclip(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1371,7 +1473,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     }
     // }
     fn set_camera_1(self: Gc<Self>, c: Option<Gc<Camera>>) {
-        todo_port!("AutoSpriteControlBase.SetCamera")
+        ascb_set_camera(&self, c)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1438,7 +1540,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     }
     // }
     fn on_disable(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.OnDisable")
+        ascb_on_disable(&self)
     }
     // inherited override from AutoSpriteControlBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1464,7 +1566,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     }
     // }
     fn do_mirror(self: Gc<Self>) {
-        todo_port!("AutoSpriteControlBase.DoMirror")
+        // PORT: editor-only (Application.isPlaying is always true in the port)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1506,7 +1608,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     return result;
     // }
     fn get_default_pixel_size(self: Gc<Self>, guid2_path: PathFromGUIDDelegate, loader: AssetLoaderDelegate) -> Vec2 {
-        todo_port!("AutoSpriteBase.GetDefaultPixelSize")
+        asb_get_default_pixel_size(&self)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1520,7 +1622,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     }
     // }
     fn clear(self: Gc<Self>) {
-        todo_port!("AutoSpriteBase.Clear")
+        asb_clear(&self)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1536,7 +1638,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     return -1;
     // }
     fn get_state_index(self: Gc<Self>, state_name: &str) -> i32 {
-        todo_port!("AutoSpriteBase.GetStateIndex")
+        asb_get_state_index(&self, state_name)
     }
     // inherited override from AutoSpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1545,7 +1647,7 @@ impl SpriteRootVirtual for UIRadioBtn {
     //     PlayAnim(index);
     // }
     fn set_state(self: Gc<Self>, index: i32) {
-        todo_port!("AutoSpriteBase.SetState")
+        asb_set_state(&self, index)
     }
     // inherited override from SpriteBase: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -1746,3 +1848,21 @@ impl UIRadioBtn_CONTROL_STATE {
     }
 }
 
+// PORT: helpers carried over with the reused BTB1/BTB2 bodies.
+/// Field access for UIRadioBtn and subclasses.
+#[inline]
+fn rb<T: UIRadioBtnVirtual + ?Sized>(t: &Gc<T>) -> &mut UIRadioBtn { t.m().ui_radio_btn_mut() }
+
+/// `(UIRadioBtn)obj` for an object stored as `object` (RadioBtnGroup.buttons).
+pub fn radio_from_any(a: &std::rc::Rc<dyn std::any::Any>) -> Option<Gc<dyn UIRadioBtnVirtual>> {
+    if let Some(g) = Gc::<UIRadioBtn>::from_any(a) { return Some(g); }
+    if let Some(g) = Gc::<UIPanelTab>::from_any(a) { return Some(g); }
+    None
+}
+
+/// `this` as IUIObject (for changeDelegate(this)) from a UIRadioBtn or subclass.
+pub fn radio_as_iuiobject(a: &std::rc::Rc<dyn std::any::Any>) -> Option<Gc<dyn IUIObject>> {
+    if let Some(g) = Gc::<UIRadioBtn>::from_any(a) { return Some(g); }
+    if let Some(g) = Gc::<UIPanelTab>::from_any(a) { return Some(g); }
+    None
+}

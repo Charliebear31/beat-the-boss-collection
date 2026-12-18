@@ -61,7 +61,12 @@ impl ColorChannel {
     //     this.divY = divY;
     // }
     pub fn init(self: &Gc<Self>, width: i32, height: i32, div_x: i32, div_y: i32) {
-        todo_port!("ColorChannel.Init")
+        let s = self.m();
+        s.num_columns = (width + div_x - 1) / div_x;
+        s.num_rows = (height + div_y - 1) / div_y;
+        s.chunks = Vec::new();
+        s.div_x = div_x;
+        s.div_y = div_y;
     }
 
     // public ColorChunk FindChunkAndCoordinate(int x, int y, out int offset)
@@ -78,7 +83,16 @@ impl ColorChannel {
     //     return result;
     // }
     pub fn find_chunk_and_coordinate(self: &Gc<Self>, x: i32, y: i32, offset: &mut i32) -> Option<Gc<ColorChunk>> {
-        todo_port!("ColorChannel.FindChunkAndCoordinate")
+        let mut value = x / self.div_x;
+        let mut value2 = y / self.div_y;
+        value = crate::btb2::compat_q21::clamp_i(value, 0, self.num_columns - 1);
+        value2 = crate::btb2::compat_q21::clamp_i(value2, 0, self.num_rows - 1);
+        let num = value2 * self.num_columns + value;
+        let result = self.chunks[num as usize].clone();
+        let num2 = x - value * self.div_x;
+        let num3 = y - value2 * self.div_y;
+        *offset = num3 * (self.div_x + 1) + num2;
+        result
     }
 
     // public Color GetColor(int x, int y)
@@ -96,7 +110,15 @@ impl ColorChannel {
     //     return colorChunk.colors[offset];
     // }
     pub fn get_color(self: &Gc<Self>, x: i32, y: i32) -> Vec4 {
-        todo_port!("ColorChannel.GetColor")
+        if self.is_empty() {
+            return self.clear_color;
+        }
+        let mut offset = 0;
+        let color_chunk = self.find_chunk_and_coordinate(x, y, &mut offset).expect("NullReferenceException: chunk");
+        if color_chunk.colors.len() == 0 {
+            return self.clear_color;
+        }
+        color_chunk.colors[offset as usize].to_color()
     }
 
     // private void InitChunk(ColorChunk chunk)
@@ -112,7 +134,13 @@ impl ColorChannel {
     //     }
     // }
     pub fn init_chunk(self: &Gc<Self>, chunk: Option<Gc<ColorChunk>>) {
-        todo_port!("ColorChannel.InitChunk")
+        let chunk = chunk.expect("NullReferenceException: chunk");
+        if chunk.colors.len() == 0 {
+            chunk.m().colors = vec![uc::Color32::default(); ((self.div_x + 1) * (self.div_y + 1)).max(0) as usize];
+            for i in 0..chunk.colors.len() {
+                chunk.m().colors[i] = crate::btb2::compat_q21::color32_from(self.clear_color);
+            }
+        }
     }
 
     // public void SetColor(int x, int y, Color color)
@@ -173,7 +201,62 @@ impl ColorChannel {
     //     }
     // }
     pub fn set_color(self: &Gc<Self>, x: i32, y: i32, color: Vec4) {
-        todo_port!("ColorChannel.SetColor")
+        if self.is_empty() {
+            self.create();
+        }
+        let num = self.div_x + 1;
+        let num2 = (x - 1).max(0) / self.div_x;
+        let num3 = (y - 1).max(0) / self.div_y;
+        let mut chunk = self.get_chunk_1(num2, num3, true).expect("NullReferenceException: chunk");
+        let mut num4 = x - num2 * self.div_x;
+        let mut num5 = y - num3 * self.div_y;
+        {
+            let colors = &mut chunk.m().colors;
+            colors[(num5 * num + num4) as usize] = crate::btb2::compat_q21::color32_from(color);
+        }
+        chunk.set_dirty(true);
+        let mut flag = false;
+        let mut flag2 = false;
+        if x != 0 && x % self.div_x == 0 && num2 + 1 < self.num_columns {
+            flag = true;
+        }
+        if y != 0 && y % self.div_y == 0 && num3 + 1 < self.num_rows {
+            flag2 = true;
+        }
+        if flag {
+            let num6 = num2 + 1;
+            chunk = self.get_chunk_1(num6, num3, true).expect("NullReferenceException: chunk");
+            num4 = x - num6 * self.div_x;
+            num5 = y - num3 * self.div_y;
+            {
+            let colors = &mut chunk.m().colors;
+            colors[(num5 * num + num4) as usize] = crate::btb2::compat_q21::color32_from(color);
+        }
+        chunk.set_dirty(true);
+        }
+        if flag2 {
+            let num7 = num3 + 1;
+            chunk = self.get_chunk_1(num2, num7, true).expect("NullReferenceException: chunk");
+            num4 = x - num2 * self.div_x;
+            num5 = y - num7 * self.div_y;
+            {
+            let colors = &mut chunk.m().colors;
+            colors[(num5 * num + num4) as usize] = crate::btb2::compat_q21::color32_from(color);
+        }
+        chunk.set_dirty(true);
+        }
+        if flag && flag2 {
+            let num8 = num2 + 1;
+            let num9 = num3 + 1;
+            chunk = self.get_chunk_1(num8, num9, true).expect("NullReferenceException: chunk");
+            num4 = x - num8 * self.div_x;
+            num5 = y - num9 * self.div_y;
+            {
+            let colors = &mut chunk.m().colors;
+            colors[(num5 * num + num4) as usize] = crate::btb2::compat_q21::color32_from(color);
+        }
+        chunk.set_dirty(true);
+        }
     }
 
     // public ColorChunk GetChunk(int x, int y)
@@ -185,7 +268,10 @@ impl ColorChannel {
     //     return chunks[y * numColumns + x];
     // }
     pub fn get_chunk(self: &Gc<Self>, x: i32, y: i32) -> Option<Gc<ColorChunk>> {
-        todo_port!("ColorChannel.GetChunk")
+        if self.chunks.len() == 0 {
+            return None;
+        }
+        self.chunks[(y * self.num_columns + x) as usize].clone()
     }
 
     // public ColorChunk GetChunk(int x, int y, bool init)
@@ -199,7 +285,13 @@ impl ColorChannel {
     //     return colorChunk;
     // }
     pub fn get_chunk_1(self: &Gc<Self>, x: i32, y: i32, init: bool) -> Option<Gc<ColorChunk>> {
-        todo_port!("ColorChannel.GetChunk")
+        let _ = init;
+        if self.chunks.len() == 0 {
+            return None;
+        }
+        let color_chunk = self.chunks[(y * self.num_columns + x) as usize].clone();
+        self.init_chunk(color_chunk.clone());
+        color_chunk
     }
 
     // public void ClearChunk(ColorChunk chunk)
@@ -211,7 +303,10 @@ impl ColorChannel {
     //     }
     // }
     pub fn clear_chunk(self: &Gc<Self>, chunk: Option<Gc<ColorChunk>>) {
-        todo_port!("ColorChannel.ClearChunk")
+        let chunk = chunk.expect("NullReferenceException: chunk");
+        for i in 0..chunk.colors.len() {
+            chunk.m().colors[i] = crate::btb2::compat_q21::color32_from(self.clear_color);
+        }
     }
 
     // public void ClearDirtyFlag()
@@ -223,7 +318,9 @@ impl ColorChannel {
     //     }
     // }
     pub fn clear_dirty_flag(self: &Gc<Self>) {
-        todo_port!("ColorChannel.ClearDirtyFlag")
+        for color_chunk in self.chunks.clone() {
+            color_chunk.expect("NullReferenceException: chunk").set_dirty(false);
+        }
     }
 
     // public void Clear(Color color)
@@ -237,7 +334,11 @@ impl ColorChannel {
     //     Optimize();
     // }
     pub fn clear(self: &Gc<Self>, color: Vec4) {
-        todo_port!("ColorChannel.Clear")
+        self.m().clear_color = color;
+        for chunk in self.chunks.clone() {
+            self.clear_chunk(chunk);
+        }
+        self.optimize_1();
     }
 
     // public void Delete()
@@ -245,7 +346,7 @@ impl ColorChannel {
     //     chunks = new ColorChunk[0];
     // }
     pub fn delete(self: &Gc<Self>) {
-        todo_port!("ColorChannel.Delete")
+        self.m().chunks = Vec::new();
     }
 
     // public void Create()
@@ -257,7 +358,11 @@ impl ColorChannel {
     //     }
     // }
     pub fn create(self: &Gc<Self>) {
-        todo_port!("ColorChannel.Create")
+        let s = self.m();
+        s.chunks = vec![None; (s.num_columns * s.num_rows).max(0) as usize];
+        for i in 0..s.chunks.len() {
+            s.chunks[i] = Some(ColorChunk::new());
+        }
     }
 
     // private void Optimize(ColorChunk chunk)
@@ -280,7 +385,20 @@ impl ColorChannel {
     //     }
     // }
     pub fn optimize(self: &Gc<Self>, chunk: Option<Gc<ColorChunk>>) {
-        todo_port!("ColorChannel.Optimize")
+        let chunk = chunk.expect("NullReferenceException: chunk");
+        let mut flag = true;
+        let color = crate::btb2::compat_q21::color32_from(self.clear_color);
+        let colors = chunk.colors.clone();
+        for i in 0..colors.len() {
+            let color2 = colors[i];
+            if color2.r != color.r || color2.g != color.g || color2.b != color.b || color2.a != color.a {
+                flag = false;
+                break;
+            }
+        }
+        if flag {
+            chunk.m().colors = Vec::new();
+        }
     }
 
     // public void Optimize()
@@ -292,12 +410,14 @@ impl ColorChannel {
     //     }
     // }
     pub fn optimize_1(self: &Gc<Self>) {
-        todo_port!("ColorChannel.Optimize")
+        for chunk in self.chunks.clone() {
+            self.optimize(chunk);
+        }
     }
 
     // => chunks.Length == 0
     pub fn is_empty(self: &Gc<Self>) -> bool {
-        todo_port!("ColorChannel.IsEmpty.get")
+        self.chunks.len() == 0
     }
 
     // get
@@ -314,7 +434,15 @@ impl ColorChannel {
     //     return num;
     // }
     pub fn num_active_chunks(self: &Gc<Self>) -> i32 {
-        todo_port!("ColorChannel.NumActiveChunks.get")
+        let mut num = 0;
+        for color_chunk in self.chunks.iter() {
+            if let Some(cc) = color_chunk {
+                if cc.colors.len() > 0 {
+                    num += 1;
+                }
+            }
+        }
+        num
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

@@ -69,7 +69,18 @@ impl tk2dAnimatedSprite {
     //     }
     // }
     pub fn check_add_animator_internal(self: &Gc<Self>) {
-        todo_port!("tk2dAnimatedSprite.CheckAddAnimatorInternal")
+        let alive = self._animator.as_ref().map(|a| !a.tk2d_sprite_animator().base.is_destroyed()).unwrap_or(false);
+        if !alive {
+            let go = self.tk2d_base_sprite().base.game_object();
+            self.m()._animator = go.comps.iter().filter(|s| !s.c.base().is_destroyed()).find_map(|s| tk2dSpriteAnimator::dyn_from_slot(s));
+            if self._animator.is_none() {
+                let a: Gc<tk2dSpriteAnimator> = crate::btb2::compat_q19::add_component_default::<tk2dSpriteAnimator>(&go);
+                tk2dSpriteAnimator::set_library(&a, self.anim.clone());
+                tk2dSpriteAnimator::set_default_clip_id(&a, self.clip_id);
+                a.m().play_automatically = self.play_automatically;
+                self.m()._animator = Some(a);
+            }
+        }
     }
 
     // private void ProxyCompletedHandler(tk2dSpriteAnimator anim, tk2dSpriteAnimationClip clip)
@@ -94,7 +105,24 @@ impl tk2dAnimatedSprite {
     //     animationCompleteDelegate(this, num);
     // }
     pub fn proxy_completed_handler(self: &Gc<Self>, anim: Option<Gc<dyn tk2dSpriteAnimatorVirtual>>, clip: Option<Gc<tk2dSpriteAnimationClip>>) {
-        todo_port!("tk2dAnimatedSprite.ProxyCompletedHandler")
+        let delegate = match self.animation_complete_delegate.clone() {
+            None => return,
+            Some(d) => d,
+        };
+        let mut num = -1;
+        let anim = anim.expect("NullReferenceException: anim");
+        let library = tk2dSpriteAnimator::library(&anim);
+        // PORT: array == null (no library) is None here.
+        let array = if !crate::btb2::compat_q19::alive(&library) { None } else { Some(library.unwrap().clips.clone()) };
+        if let Some(array) = array {
+            for i in 0..array.len() {
+                if array[i] == clip {
+                    num = i as i32;
+                    break;
+                }
+            }
+        }
+        delegate(Some(self.clone()), num);
     }
 
     // private void ProxyEventTriggeredHandler(tk2dSpriteAnimator anim, tk2dSpriteAnimationClip clip, int frame)
@@ -105,7 +133,10 @@ impl tk2dAnimatedSprite {
     //     }
     // }
     pub fn proxy_event_triggered_handler(self: &Gc<Self>, anim: Option<Gc<dyn tk2dSpriteAnimatorVirtual>>, clip: Option<Gc<tk2dSpriteAnimationClip>>, frame: i32) {
-        todo_port!("tk2dAnimatedSprite.ProxyEventTriggeredHandler")
+        if let Some(d) = self.animation_event_delegate.clone() {
+            let c = clip.clone().expect("NullReferenceException: clip");
+            d(Some(self.clone()), clip, c.frames[frame as usize].clone(), frame);
+        }
     }
 
     // private void OnEnable()
@@ -114,7 +145,16 @@ impl tk2dAnimatedSprite {
     //     Animator.AnimationEventTriggered = ProxyEventTriggeredHandler;
     // }
     pub fn on_enable(self: &Gc<Self>) {
-        todo_port!("tk2dAnimatedSprite.OnEnable")
+        let animator = self.animator().expect("NullReferenceException: Animator");
+        let w1 = self.downgrade();
+        let w2 = self.downgrade();
+        let a = animator.m().tk2d_sprite_animator_mut();
+        a.animation_completed = Some(std::rc::Rc::new(move |anim, clip| {
+            if let Some(me) = w1.upgrade() { me.proxy_completed_handler(anim, clip); }
+        }));
+        a.animation_event_triggered = Some(std::rc::Rc::new(move |anim, clip, frame| {
+            if let Some(me) = w2.upgrade() { me.proxy_event_triggered_handler(anim, clip, frame); }
+        }));
     }
 
     // private void OnDisable()
@@ -123,7 +163,10 @@ impl tk2dAnimatedSprite {
     //     Animator.AnimationEventTriggered = null;
     // }
     pub fn on_disable(self: &Gc<Self>) {
-        todo_port!("tk2dAnimatedSprite.OnDisable")
+        let animator = self.animator().expect("NullReferenceException: Animator");
+        let a = animator.m().tk2d_sprite_animator_mut();
+        a.animation_completed = None;
+        a.animation_event_triggered = None;
     }
 
     // private void Start()
@@ -131,7 +174,7 @@ impl tk2dAnimatedSprite {
     //     CheckAddAnimatorInternal();
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dAnimatedSprite.Start")
+        self.check_add_animator_internal();
     }
 
     // public static tk2dAnimatedSprite AddComponent(GameObject go, tk2dSpriteAnimation anim, int clipId)
@@ -143,7 +186,16 @@ impl tk2dAnimatedSprite {
     //     return tk2dAnimatedSprite2;
     // }
     pub fn add_component(go: Option<Gc<GameObject>>, anim: Option<Gc<tk2dSpriteAnimation>>, clip_id: i32) -> Option<Gc<tk2dAnimatedSprite>> {
-        todo_port!("tk2dAnimatedSprite.AddComponent")
+        let anim = anim.expect("NullReferenceException: anim");
+        let go = go.expect("NullReferenceException: go");
+        let tk2d_sprite_animation_clip2 = anim.clips[clip_id as usize].clone().expect("NullReferenceException: clips[clipId]");
+        // [RequireComponent(MeshFilter, MeshRenderer)] of tk2dSprite applies first, like Unity.
+        crate::btb2::compat_q19::require_mesh_components(&go);
+        let tk2d_animated_sprite2: Gc<tk2dAnimatedSprite> = crate::btb2::compat_q19::add_component_default::<tk2dAnimatedSprite>(&go);
+        let f0 = tk2d_sprite_animation_clip2.frames[0].clone().expect("NullReferenceException: frames[0]");
+        tk2dBaseSprite::set_sprite_2(&tk2d_animated_sprite2, f0.sprite_collection.clone(), f0.sprite_id);
+        tk2d_animated_sprite2.m().anim = Some(anim);
+        Some(tk2d_animated_sprite2)
     }
 
     // public void Play()
@@ -154,7 +206,10 @@ impl tk2dAnimatedSprite {
     //     }
     // }
     pub fn play(self: &Gc<Self>) {
-        todo_port!("tk2dAnimatedSprite.Play")
+        let a = self.animator().expect("NullReferenceException: Animator");
+        if tk2dSpriteAnimator::default_clip(&a).is_some() {
+            tk2dSpriteAnimator::play_2(&a, tk2dSpriteAnimator::default_clip(&a));
+        }
     }
 
     // public void Play(float clipStartTime)
@@ -165,7 +220,10 @@ impl tk2dAnimatedSprite {
     //     }
     // }
     pub fn play_1(self: &Gc<Self>, clip_start_time: f32) {
-        todo_port!("tk2dAnimatedSprite.Play")
+        let a = self.animator().expect("NullReferenceException: Animator");
+        if tk2dSpriteAnimator::default_clip(&a).is_some() {
+            tk2dSpriteAnimator::play_from_2(&a, tk2dSpriteAnimator::default_clip(&a), clip_start_time);
+        }
     }
 
     // public void PlayFromFrame(int frame)
@@ -176,7 +234,10 @@ impl tk2dAnimatedSprite {
     //     }
     // }
     pub fn play_from_frame(self: &Gc<Self>, frame: i32) {
-        todo_port!("tk2dAnimatedSprite.PlayFromFrame")
+        let a = self.animator().expect("NullReferenceException: Animator");
+        if tk2dSpriteAnimator::default_clip(&a).is_some() {
+            tk2dSpriteAnimator::play_from_frame_2(&a, tk2dSpriteAnimator::default_clip(&a), frame);
+        }
     }
 
     // public void Play(string name)
@@ -184,7 +245,7 @@ impl tk2dAnimatedSprite {
     //     Animator.Play(name);
     // }
     pub fn play_2(self: &Gc<Self>, name: &str) {
-        todo_port!("tk2dAnimatedSprite.Play")
+        tk2dSpriteAnimator::play_1(&self.animator().expect("NullReferenceException: Animator"), name);
     }
 
     // public void PlayFromFrame(string name, int frame)
@@ -192,7 +253,7 @@ impl tk2dAnimatedSprite {
     //     Animator.PlayFromFrame(name, frame);
     // }
     pub fn play_from_frame_1(self: &Gc<Self>, name: &str, frame: i32) {
-        todo_port!("tk2dAnimatedSprite.PlayFromFrame")
+        tk2dSpriteAnimator::play_from_frame_1(&self.animator().expect("NullReferenceException: Animator"), name, frame);
     }
 
     // public void Play(string name, float clipStartTime)
@@ -200,7 +261,7 @@ impl tk2dAnimatedSprite {
     //     Animator.PlayFrom(name, clipStartTime);
     // }
     pub fn play_3(self: &Gc<Self>, name: &str, clip_start_time: f32) {
-        todo_port!("tk2dAnimatedSprite.Play")
+        tk2dSpriteAnimator::play_from_1(&self.animator().expect("NullReferenceException: Animator"), name, clip_start_time);
     }
 
     // public void Play(tk2dSpriteAnimationClip clip, float clipStartTime)
@@ -208,7 +269,7 @@ impl tk2dAnimatedSprite {
     //     Animator.PlayFrom(clip, clipStartTime);
     // }
     pub fn play_4(self: &Gc<Self>, clip: Option<Gc<tk2dSpriteAnimationClip>>, clip_start_time: f32) {
-        todo_port!("tk2dAnimatedSprite.Play")
+        tk2dSpriteAnimator::play_from_2(&self.animator().expect("NullReferenceException: Animator"), clip, clip_start_time);
     }
 
     // public void Play(tk2dSpriteAnimationClip clip, float clipStartTime, float overrideFps)
@@ -216,7 +277,7 @@ impl tk2dAnimatedSprite {
     //     Animator.Play(clip, clipStartTime, overrideFps);
     // }
     pub fn play_5(self: &Gc<Self>, clip: Option<Gc<tk2dSpriteAnimationClip>>, clip_start_time: f32, override_fps: f32) {
-        todo_port!("tk2dAnimatedSprite.Play")
+        tk2dSpriteAnimator::play_3(&self.animator().expect("NullReferenceException: Animator"), clip, clip_start_time, override_fps);
     }
 
     // public void Stop()
@@ -224,7 +285,7 @@ impl tk2dAnimatedSprite {
     //     Animator.Stop();
     // }
     pub fn stop(self: &Gc<Self>) {
-        todo_port!("tk2dAnimatedSprite.Stop")
+        tk2dSpriteAnimator::stop(&self.animator().expect("NullReferenceException: Animator"));
     }
 
     // public void StopAndResetFrame()
@@ -232,7 +293,7 @@ impl tk2dAnimatedSprite {
     //     Animator.StopAndResetFrame();
     // }
     pub fn stop_and_reset_frame(self: &Gc<Self>) {
-        todo_port!("tk2dAnimatedSprite.StopAndResetFrame")
+        tk2dSpriteAnimator::stop_and_reset_frame(&self.animator().expect("NullReferenceException: Animator"));
     }
 
     // [Obsolete]
@@ -241,7 +302,7 @@ impl tk2dAnimatedSprite {
     //     return Animator.Playing;
     // }
     pub fn is_playing(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dAnimatedSprite.isPlaying")
+        tk2dSpriteAnimator::playing(&self.animator().expect("NullReferenceException: Animator"))
     }
 
     // public bool IsPlaying(string name)
@@ -257,7 +318,7 @@ impl tk2dAnimatedSprite {
     //     return Animator.IsPlaying(clip);
     // }
     pub fn is_playing_2(self: &Gc<Self>, clip: Option<Gc<tk2dSpriteAnimationClip>>) -> bool {
-        todo_port!("tk2dAnimatedSprite.IsPlaying")
+        tk2dSpriteAnimator::is_playing_1(&self.animator().expect("NullReferenceException: Animator"), clip)
     }
 
     // public int GetClipIdByName(string name)
@@ -265,7 +326,7 @@ impl tk2dAnimatedSprite {
     //     return Animator.GetClipIdByName(name);
     // }
     pub fn get_clip_id_by_name(self: &Gc<Self>, name: &str) -> i32 {
-        todo_port!("tk2dAnimatedSprite.GetClipIdByName")
+        tk2dSpriteAnimator::get_clip_id_by_name(&self.animator().expect("NullReferenceException: Animator"), name)
     }
 
     // public tk2dSpriteAnimationClip GetClipByName(string name)
@@ -273,7 +334,7 @@ impl tk2dAnimatedSprite {
     //     return Animator.GetClipByName(name);
     // }
     pub fn get_clip_by_name(self: &Gc<Self>, name: &str) -> Option<Gc<tk2dSpriteAnimationClip>> {
-        todo_port!("tk2dAnimatedSprite.GetClipByName")
+        tk2dSpriteAnimator::get_clip_by_name(&self.animator().expect("NullReferenceException: Animator"), name)
     }
 
     // public void Pause()
@@ -281,7 +342,7 @@ impl tk2dAnimatedSprite {
     //     Animator.Pause();
     // }
     pub fn pause(self: &Gc<Self>) {
-        todo_port!("tk2dAnimatedSprite.Pause")
+        tk2dSpriteAnimator::pause(&self.animator().expect("NullReferenceException: Animator"));
     }
 
     // public void Resume()
@@ -289,7 +350,7 @@ impl tk2dAnimatedSprite {
     //     Animator.Resume();
     // }
     pub fn resume(self: &Gc<Self>) {
-        todo_port!("tk2dAnimatedSprite.Resume")
+        tk2dSpriteAnimator::resume(&self.animator().expect("NullReferenceException: Animator"));
     }
 
     // public void SetFrame(int currFrame)
@@ -297,7 +358,7 @@ impl tk2dAnimatedSprite {
     //     Animator.SetFrame(currFrame);
     // }
     pub fn set_frame(self: &Gc<Self>, curr_frame: i32) {
-        todo_port!("tk2dAnimatedSprite.SetFrame")
+        tk2dSpriteAnimator::set_frame(&self.animator().expect("NullReferenceException: Animator"), curr_frame);
     }
 
     // public void SetFrame(int currFrame, bool triggerEvent)
@@ -305,7 +366,7 @@ impl tk2dAnimatedSprite {
     //     Animator.SetFrame(currFrame, triggerEvent);
     // }
     pub fn set_frame_1(self: &Gc<Self>, curr_frame: i32, trigger_event: bool) {
-        todo_port!("tk2dAnimatedSprite.SetFrame")
+        tk2dSpriteAnimator::set_frame_1(&self.animator().expect("NullReferenceException: Animator"), curr_frame, trigger_event);
     }
 
     // public void UpdateAnimation(float deltaTime)
@@ -313,7 +374,7 @@ impl tk2dAnimatedSprite {
     //     Animator.UpdateAnimation(deltaTime);
     // }
     pub fn update_animation(self: &Gc<Self>, delta_time: f32) {
-        todo_port!("tk2dAnimatedSprite.UpdateAnimation")
+        tk2dSpriteAnimator::update_animation(&self.animator().expect("NullReferenceException: Animator"), delta_time);
     }
 
     // get
@@ -322,7 +383,8 @@ impl tk2dAnimatedSprite {
     //     return _animator;
     // }
     pub fn animator(self: &Gc<Self>) -> Option<Gc<dyn tk2dSpriteAnimatorVirtual>> {
-        todo_port!("tk2dAnimatedSprite.Animator.get")
+        self.check_add_animator_internal();
+        self._animator.clone()
     }
 
     // get
@@ -330,7 +392,7 @@ impl tk2dAnimatedSprite {
     //     return Animator.Library;
     // }
     pub fn library(self: &Gc<Self>) -> Option<Gc<tk2dSpriteAnimation>> {
-        todo_port!("tk2dAnimatedSprite.Library.get")
+        tk2dSpriteAnimator::library(&self.animator().expect("NullReferenceException: Animator"))
     }
 
     // set
@@ -338,7 +400,7 @@ impl tk2dAnimatedSprite {
     //     Animator.Library = value;
     // }
     pub fn set_library(self: &Gc<Self>, value: Option<Gc<tk2dSpriteAnimation>>) {
-        todo_port!("tk2dAnimatedSprite.Library.set")
+        tk2dSpriteAnimator::set_library(&self.animator().expect("NullReferenceException: Animator"), value);
     }
 
     // get
@@ -346,7 +408,7 @@ impl tk2dAnimatedSprite {
     //     return Animator.DefaultClipId;
     // }
     pub fn default_clip_id(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dAnimatedSprite.DefaultClipId.get")
+        tk2dSpriteAnimator::default_clip_id(&self.animator().expect("NullReferenceException: Animator"))
     }
 
     // set
@@ -354,7 +416,7 @@ impl tk2dAnimatedSprite {
     //     Animator.DefaultClipId = value;
     // }
     pub fn set_default_clip_id(self: &Gc<Self>, value: i32) {
-        todo_port!("tk2dAnimatedSprite.DefaultClipId.set")
+        tk2dSpriteAnimator::set_default_clip_id(&self.animator().expect("NullReferenceException: Animator"), value);
     }
 
     // get
@@ -362,7 +424,7 @@ impl tk2dAnimatedSprite {
     //     return tk2dSpriteAnimator.g_Paused;
     // }
     pub fn g_paused() -> bool {
-        todo_port!("tk2dAnimatedSprite.g_paused.get")
+        tk2dSpriteAnimator::g_paused()
     }
 
     // set
@@ -370,7 +432,7 @@ impl tk2dAnimatedSprite {
     //     tk2dSpriteAnimator.g_Paused = value;
     // }
     pub fn set_g_paused(value: bool) {
-        todo_port!("tk2dAnimatedSprite.g_paused.set")
+        tk2dSpriteAnimator::set_g_paused(value);
     }
 
     // get
@@ -378,7 +440,7 @@ impl tk2dAnimatedSprite {
     //     return Animator.Paused;
     // }
     pub fn paused(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dAnimatedSprite.Paused.get")
+        tk2dSpriteAnimator::paused(&self.animator().expect("NullReferenceException: Animator"))
     }
 
     // set
@@ -386,17 +448,17 @@ impl tk2dAnimatedSprite {
     //     Animator.Paused = value;
     // }
     pub fn set_paused(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dAnimatedSprite.Paused.set")
+        tk2dSpriteAnimator::set_paused(&self.animator().expect("NullReferenceException: Animator"), value);
     }
 
     // => Animator.CurrentClip
     pub fn current_clip(self: &Gc<Self>) -> Option<Gc<tk2dSpriteAnimationClip>> {
-        todo_port!("tk2dAnimatedSprite.CurrentClip.get")
+        tk2dSpriteAnimator::current_clip(&self.animator().expect("NullReferenceException: Animator"))
     }
 
     // => Animator.ClipTimeSeconds
     pub fn clip_time_seconds(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dAnimatedSprite.ClipTimeSeconds.get")
+        tk2dSpriteAnimator::clip_time_seconds(&self.animator().expect("NullReferenceException: Animator"))
     }
 
     // get
@@ -404,7 +466,7 @@ impl tk2dAnimatedSprite {
     //     return Animator.ClipFps;
     // }
     pub fn clip_fps(self: &Gc<Self>) -> f32 {
-        todo_port!("tk2dAnimatedSprite.ClipFps.get")
+        tk2dSpriteAnimator::clip_fps(&self.animator().expect("NullReferenceException: Animator"))
     }
 
     // set
@@ -412,17 +474,17 @@ impl tk2dAnimatedSprite {
     //     Animator.ClipFps = value;
     // }
     pub fn set_clip_fps(self: &Gc<Self>, value: f32) {
-        todo_port!("tk2dAnimatedSprite.ClipFps.set")
+        tk2dSpriteAnimator::set_clip_fps(&self.animator().expect("NullReferenceException: Animator"), value);
     }
 
     // => Animator.Playing
     pub fn playing(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dAnimatedSprite.Playing.get")
+        tk2dSpriteAnimator::playing(&self.animator().expect("NullReferenceException: Animator"))
     }
 
     // => tk2dSpriteAnimator.DefaultFps
     pub fn default_fps() -> f32 {
-        todo_port!("tk2dAnimatedSprite.DefaultFps.get")
+        tk2dSpriteAnimator::default_fps()
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -468,7 +530,7 @@ impl tk2dBaseSpriteVirtual for tk2dAnimatedSprite {
     //     return createCollider;
     // }
     fn need_box_collider(self: Gc<Self>) -> bool {
-        todo_port!("tk2dAnimatedSprite.NeedBoxCollider")
+        self.create_collider
     }
     // inherited override from tk2dSprite: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -517,7 +579,7 @@ impl tk2dBaseSpriteVirtual for tk2dAnimatedSprite {
     //     UpdateGeometryImpl();
     // }
     fn update_geometry(self: Gc<Self>) {
-        todo_port!("tk2dSprite.UpdateGeometry")
+        tk2dSprite::update_geometry_impl(&self);
     }
     // inherited override from tk2dSprite: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -526,7 +588,7 @@ impl tk2dBaseSpriteVirtual for tk2dAnimatedSprite {
     //     UpdateColorsImpl();
     // }
     fn update_colors(self: Gc<Self>) {
-        todo_port!("tk2dSprite.UpdateColors")
+        tk2dSprite::update_colors_impl(&self);
     }
     // inherited override from tk2dSprite: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -535,7 +597,7 @@ impl tk2dBaseSpriteVirtual for tk2dAnimatedSprite {
     //     UpdateVerticesImpl();
     // }
     fn update_vertices(self: Gc<Self>) {
-        todo_port!("tk2dSprite.UpdateVertices")
+        tk2dSprite::update_vertices_impl(&self);
     }
     // inherited override from tk2dSprite: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -561,7 +623,7 @@ impl tk2dBaseSpriteVirtual for tk2dAnimatedSprite {
     //     return meshVertices.Length;
     // }
     fn get_current_vertex_count(self: Gc<Self>) -> i32 {
-        todo_port!("tk2dSprite.GetCurrentVertexCount")
+        tk2dSprite::get_current_vertex_count_impl(&self)
     }
     // inherited override from tk2dSprite: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -571,7 +633,7 @@ impl tk2dBaseSpriteVirtual for tk2dAnimatedSprite {
     //     GetComponent<MeshFilter>().mesh = mesh;
     // }
     fn force_build(self: Gc<Self>) {
-        todo_port!("tk2dSprite.ForceBuild")
+        tk2dSprite::force_build_impl(&self);
     }
     // inherited override from tk2dSprite: PORT: copy its body (Rust traits have no inherited overrides)
 
@@ -603,7 +665,7 @@ impl tk2dBaseSpriteVirtual for tk2dAnimatedSprite {
     //     base.scale = new Vector3(_scale.x * vector4.x, _scale.y * vector4.y, _scale.z);
     // }
     fn reshape_bounds(self: Gc<Self>, d_min: Vec3, d_max: Vec3) {
-        todo_port!("tk2dSprite.ReshapeBounds")
+        tk2dSprite::reshape_bounds_impl(&self, d_min, d_max);
     }
 }
 

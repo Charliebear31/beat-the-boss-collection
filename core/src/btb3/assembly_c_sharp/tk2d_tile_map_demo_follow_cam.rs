@@ -47,7 +47,8 @@ impl tk2dTileMapDemoFollowCam {
     //     cam = GetComponent<tk2dCamera>();
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dTileMapDemoFollowCam.Awake")
+        let s = self.m();
+        s.cam = s.base.game_object().get_component::<tk2dCamera>();
     }
 
     // private void FixedUpdate()

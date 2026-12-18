@@ -47,7 +47,7 @@ impl tk2dUIMultiStateToggleButton {
     //     SetState();
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dUIMultiStateToggleButton.Start")
+        self.set_state();
     }
 
     // private void OnEnable()
@@ -59,7 +59,13 @@ impl tk2dUIMultiStateToggleButton {
     //     }
     // }
     pub fn on_enable(self: &Gc<Self>) {
-        todo_port!("tk2dUIMultiStateToggleButton.OnEnable")
+        use crate::btb2::compat_q20 as cq;
+        let ui_item = self.base_class.ui_item.clone();
+        if cq::alive(&ui_item) {
+            let ui_item = ui_item.unwrap();
+            cq::ev_add(&mut ui_item.m().on_click, cq::handler0(self, "ButtonClick", |s| s.button_click()));
+            cq::ev_add(&mut ui_item.m().on_down, cq::handler0(self, "ButtonDown", |s| s.button_down()));
+        }
     }
 
     // private void OnDisable()
@@ -71,7 +77,13 @@ impl tk2dUIMultiStateToggleButton {
     //     }
     // }
     pub fn on_disable(self: &Gc<Self>) {
-        todo_port!("tk2dUIMultiStateToggleButton.OnDisable")
+        use crate::btb2::compat_q20 as cq;
+        let ui_item = self.base_class.ui_item.clone();
+        if cq::alive(&ui_item) {
+            let ui_item = ui_item.unwrap();
+            cq::ev_remove(&mut ui_item.m().on_click, &cq::handler0(self, "ButtonClick", |s| s.button_click()));
+            cq::ev_remove(&mut ui_item.m().on_down, &cq::handler0(self, "ButtonDown", |s| s.button_down()));
+        }
     }
 
     // private void ButtonClick()
@@ -82,7 +94,9 @@ impl tk2dUIMultiStateToggleButton {
     //     }
     // }
     pub fn button_click(self: &Gc<Self>) {
-        todo_port!("tk2dUIMultiStateToggleButton.ButtonClick")
+        if !self.activate_on_press {
+            self.button_toggle();
+        }
     }
 
     // private void ButtonDown()
@@ -93,7 +107,9 @@ impl tk2dUIMultiStateToggleButton {
     //     }
     // }
     pub fn button_down(self: &Gc<Self>) {
-        todo_port!("tk2dUIMultiStateToggleButton.ButtonDown")
+        if self.activate_on_press {
+            self.button_toggle();
+        }
     }
 
     // private void ButtonToggle()
@@ -108,7 +124,12 @@ impl tk2dUIMultiStateToggleButton {
     //     }
     // }
     pub fn button_toggle(self: &Gc<Self>) {
-        todo_port!("tk2dUIMultiStateToggleButton.ButtonToggle")
+        if self.index() + 1 >= self.states.len() as i32 {
+            self.set_index(0);
+        } else {
+            let i = self.index();
+            self.set_index(i + 1);
+        }
     }
 
     // private void SetState()
@@ -134,7 +155,21 @@ impl tk2dUIMultiStateToggleButton {
     //     }
     // }
     pub fn set_state(self: &Gc<Self>) {
-        todo_port!("tk2dUIMultiStateToggleButton.SetState")
+        let states = self.states.clone();
+        for i in 0..states.len() {
+            let game_object = states[i].clone();
+            if !(crate::btb2::compat_q20::go_alive(&game_object)) {
+                continue;
+            }
+            let go = game_object.unwrap();
+            if i as i32 != self.index {
+                if go.active_in_hierarchy() {
+                    crate::engine::scene::set_active(&go, false);
+                }
+            } else if !go.active_in_hierarchy() {
+                crate::engine::scene::set_active(&go, true);
+            }
+        }
     }
 
     // get
@@ -142,7 +177,7 @@ impl tk2dUIMultiStateToggleButton {
     //     return index;
     // }
     pub fn index(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dUIMultiStateToggleButton.Index.get")
+        self.index
     }
 
     // set
@@ -167,7 +202,20 @@ impl tk2dUIMultiStateToggleButton {
     //     }
     // }
     pub fn set_index(self: &Gc<Self>, value: i32) {
-        todo_port!("tk2dUIMultiStateToggleButton.Index.set")
+        let mut value = value;
+        if value >= self.states.len() as i32 {
+            value = self.states.len() as i32;
+        }
+        if value < 0 {
+            value = 0;
+        }
+        if self.index != value {
+            self.m().index = value;
+            self.set_state();
+            crate::btb2::compat_q20::fire1(&self.on_state_toggle, Some(self.clone()));
+            let name = self.send_message_on_state_toggle_method_name.clone();
+            tk2dUIBaseItemControl::do_send_message(self, &name, Some(std::rc::Rc::new(self.clone()) as std::rc::Rc<dyn std::any::Any>));
+        }
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.

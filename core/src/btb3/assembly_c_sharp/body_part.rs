@@ -29,6 +29,14 @@ use crate::engine::scene::MSG_COLLISION;
 use crate::engine::scene::MSG_TRIGGER;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSprite;
+use crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSpriteVirtual;
+use crate::engine::scene::MSG_UPDATE;
+use crate::engine::coroutine::{next_frame, wait_seconds};
+use crate::engine::{random, scene, time};
+use crate::btb3::compat_b2::*;
+
 
 // ==================================================================== BodyPart
 /// C# MonoBehaviour `BodyPart : UnityEngine.MonoBehaviour` (Assembly-CSharp\BodyPart.cs:5).
@@ -146,7 +154,11 @@ impl BodyPart {
     //     }
     // }
     pub fn disable_collider_shortly<__T: BodyPartVirtual + ?Sized>(this: &Gc<__T>) {
-        todo_port!("BodyPart.DisableColliderShortly")
+        let s = this.m().body_part_mut();
+        if !s.is_disabling_collider_shortly {
+            s.is_disabling_collider_shortly = true;
+            start(&s.base, BodyPart::disable_collider_shortly_enum(this.clone()));
+        }
     }
 
     // private IEnumerator DisableColliderShortlyEnum()
@@ -164,7 +176,11 @@ impl BodyPart {
     //     isDisablingColliderShortly = false;
     // }
     pub async fn disable_collider_shortly_enum<__T: BodyPartVirtual + ?Sized>(this: Gc<__T>) {
-        todo_port!("BodyPart.DisableColliderShortlyEnum")
+        let s = this.m().body_part_mut();
+        if !s.is_disabling_collider_shortly {
+            s.is_disabling_collider_shortly = true;
+            start(&s.base, BodyPart::disable_collider_shortly_enum(this.clone()));
+        }
     }
 
     // protected void BeingDraggedHandler(bool iIsBeingDragged)

@@ -714,3 +714,100 @@ changes until then). The wasm2c route stays so the Wii U step later reuses the s
   q8; port them from BTB3's own C# together with those classes (BTB3's versions differ).
 - Next: SpriteText. BTB3's is a newer EZ GUI (UITextBase/IUIText overrides, characterSpacing, maxWidthInPixels,
   password/masking, CreateInstance(IControl)); port it from BTB3's C#, using the BTB2 port only for the shared parts.
+
+## BTB3 batch 5 (2026-12-18)
+- SpriteText fully ported (105 bodies): 63 identical C# bodies transplanted from the BTB2 port, 24 changed ones
+  re-ported to BTB3's C# (new characterSpacing in SpriteFont.GetWidth overloads, Layout_Line's xOffset shift,
+  PixelSize divides, OnChange moved to UITextBase, Start without the unsupported-chars log), 18 new (property
+  setters, CreateInstance, Copy(IUIText)). DoMirror is editor-only (PORT note). SpriteFont and UITextBase done.
+- Tool: scratchpad st-transplant.ps1 matches each todo to the BTB2 function with the same name and identical C#
+  comment block and copies its body (-NoConvert for plain classes; default rewrites self -> this/st(this) for
+  SpriteText-style generic bodies). Skeleton backups: scratchpad *.btb3skel.rs.
+- UIManager: 41 identical bodies transplanted + BTB2's port helpers (pi, find_insertion_point_opt, poll_wheel).
+  btb3/compat_q9.rs is a BTB3 copy of btb2 compat_q9's c7 module without its button submodules.
+  EZScreenPlacement: 16 identical bodies transplanted.
+- Next: UIManager's 11 changed functions (Awake, DispatchInput, DispatchHelper, PollMouse, PollKeyboard,
+  ProcessKeyboard, Detarget, DetargetAllExcept, Retarget, GetPointer, SetFocusObject) and EZScreenPlacement's 4
+  (Start, ScreenPosToWorldPos, SetCamera, WorldToScreenPos). Then the GDPR panel, GameModel.
+- btb3 todo bodies left: 7548
+
+## BTB3 batch 6 (2026-12-18)
+- UIManager: all 52 done. BTB3 changes: Awake sets Screen.autorotate* (PORT: no effect on PC), DispatchHelper
+  sends OnInput also on MOVE_OFF, ProcessKeyboard backspace only when insert > 0, SetFocusObject opens the
+  keyboard with an empty placeholder for password fields. gameObject.active (obsolete) = activeInHierarchy.
+- EZScreenPlacement: all done. BTB3 renamed screenSize -> viewportPixels and ScreenPosToWorldPos measures from
+  renderCamera.pixelRect (adds SCREEN_LEFT / SCREEN_BOTTOM cases). RelativeTo ctors + methods copied.
+- btb3/unity_compat.rs TouchScreenKeyboard now re-exports engine/touch_keyboard (as BTB2 does).
+- Next: the GDPR panel script, then GameModel.
+- btb3 todo bodies left: 7529
+
+## BTB3 batch 7 (2026-12-18)
+- GDPRPanelScript done (all 15 languages; English is what engine::application::system_language() returns).
+  btb3 uc::Text (legacy UnityEngine.UI.Text) now holds its string (set_text) but is NOT drawn yet: engine/ui
+  only draws TMP text. Needed before the GDPR popup / other UI.Text labels show.
+- GameModel done (84 bodies). BTB3's GameModel is a different class from BTB2's: it forwards to WeaponModel,
+  PlayerModel, StageModel, SaveModel etc. (those are still todo). Short-hands wm()/pm()/sm() are PORT helpers.
+- btb3 uc::DateTime / TimeSpan got real methods + operators (utc_now, now, from_*, total_*, +/-).
+- btb3/compat_q23.rs: BTB3 copy of btb2 compat_q23 (object boxing, StringReader, find_go, instantiate_at,
+  + resources_load_go). MiniJSON (Assembly-CSharp\MiniJSON) = BTB2's firstpass MiniJSON port retyped (same C#).
+  The firstpass MiniJSONV copy is a different version, still skeleton.
+- Scratchpad fill-bodies.ps1 + gm-map.txt: fills simple bodies from a name => body map.
+- Next: the models GameModel forwards to (SaveModel, PlayerModel/PlayerInfo, WeaponModel, StageModel).
+- btb3 todo bodies left: 7418
+
+## BTB3 batch 8 (2026-12-18) - GHTool, saves, player, stages
+
+- GHTool: 47 BTB2 bodies transplanted + 40 BTB3-only ones (dict/list readers, time-span text, MoveIn/MoveOut,
+  GetBakedPosition, ChangeSprite, GetSkinFrom, CreateHUDPrefab, TryConvert...). 5 left: generic enum helpers
+  (GetListOfEnums, GetEnumString x2, GetEnum<T>) that nothing in BTB3 calls.
+  BTB3 overload numbers differ from BTB2 (extra MoveTo/Move overloads): move_to_3 / move__3 are the 7-arg ones.
+- btb3/compat_q17.rs (new): type-free helpers from btb2 compat_q17 (split, substring, enum_parse, get_comp...)
+  + .NET text: int/bool TryParse, concat_obj (string.Concat(obj, "")), DateTime and TimeSpan ToString/Parse,
+  resources_load_text / resources_load_texture, try_convert_obj. obj_to_string now prints DateTime/TimeSpan
+  like .NET so MiniJSON saves round-trip.
+- GHEncryption (UTF-16 char add/sub with the 9-number key) done.
+- Saves: SaveModel + SaveFile done. SaveFile is ISerializable with 3 values (saveCount, lastSavedVersion,
+  masterSaveString = encrypted JSON of every model's save string). PORT: BinaryFormatter is replaced by
+  uc::SerializationInfo::to_bytes/from_bytes (our own little-endian name/value stream). Files
+  BEAT_THE_BOSS_3_SAVE_{0,1,2}.adat in Application.persistentDataPath, newest saveCount wins, as on the phone.
+  Phone saves cannot be loaded (different stream format); nobody asked for that.
+- PlayerModel + PlayerInfo done. Note: the shipped APK's PlayerInfo.GetCoins/GetDiamonds return 999999900
+  (fixed balance), kept as is. DecrementRevives does revives++ in the C# too.
+- StageModel + StageInfo done (StageInfo.txt table, construction timers, speed-up).
+- Scratchpad fill-blocks.ps1: map file of "@@ name" blocks -> fills `todo_port!` bodies (and the
+  `let this = ...; todo_port!(void ..); this` constructors). Maps: ghtool/savemodel/savefile/playermodel/
+  playerinfo/stagemodel/stageinfo-map.txt.
+- Next: WeaponModel (40), WeaponInfo (13), WeaponPartInfo (6); then the HUD/menus GameModel drives.
+- btb3 todo bodies left: 7213 (counting `todo_port!("`; plus 220 `todo_port!(void` constructors)
+
+## BTB3 batch 9 (2026-12-18) - no mods, weapons, dropped initializers
+
+- USER RULE: no mods in the port. The BTB3 APK is a patched build. Restored the game's own code, marked
+  `// PORT: un-modded`: PlayerInfo.GetCoins/GetDiamonds (APK: return 999999900f) -> coins/diamonds +
+  GOODS_OFFSET; GameModel.HasEnoughCoins + PlayerModel.HasEnoughCoins (APK: return true) -> GetCoins() >= cost;
+  PlayerInfo.DecrementRevives (APK: revives++) -> revives--. A scan of one-line constant returns found no other
+  money/unlock patches (WeaponInfo.GetAssembleTimeLeftInFloat `return 0.5f` left as is: no caller depends on
+  it for gameplay). IAP buying is still free on PC (standing rule), the in-game coin/diamond prices are real.
+- WeaponModel (40), WeaponInfo (13), WeaponPartInfo (6) done.
+- skelgen bug found + fixed by hand: field initializers with a non-literal size / value came out as
+  Default::default(): GHConst *_COUNT (Enum.GetNames(..).Length) were 0, StatsModel counts too, and arrays like
+  `new T[GHConst.X_COUNT]` (WeaponModel, BossModel, MainMenuScript, PlayScene.allDropItems,
+  WeaponManagerHandler) were empty. All set now (counts from the enums' variant counts). If a new
+  index-out-of-range shows up on an empty Vec, check the C# field initializer first.
+- btb3 todo bodies left: 7156
+
+## BTB3 batch 10 (2026-12-18) - bulk reuse of BTB1/BTB2 bodies
+
+- Every BTB3 function whose C# comment is byte-identical to a ported BTB2 (else BTB1) function of the same
+  file name got that body (scratchpad st-transplant.ps1 -NoConvert, 303 class/file pairs, 3053 SAME).
+- Carried imports + helpers: per-file `use` lines from the source file (only when the btb3 module exists),
+  file-level helper fns, and the BTB2/BTB1 compat helpers the bodies call, copied into
+  `src/btb3/compat_b2.rs` (paths switched to btb3) with a `compat_b2::prelude` standing in for the
+  btb2 `compat_q1/q2/q14` / btb1 `compat_p1` preludes (`cq` there = compat_b2).
+- Anything that did not type-check against BTB3's classes (BossScript has no Virtual trait in BTB3, BTB2-only
+  weapons/BossID, different param names, ...) was put back to its skeleton `todo_port!` (from the pre-sweep
+  backup) and its helper deleted from compat_b2. So every reused body compiles unchanged; DIFF functions
+  (886, C# differs) were not touched.
+- Result: 0 errors; todo bodies 7156 -> 5067 (+218 void ctors).
+- Scripts (scratchpad, not durable): st-transplant, carry-imports, b2-extract, fix-round, revert-fns,
+  prune-b2/prune-all, round.ps1; pre-sweep backup btb3-backup-pre-sweep.

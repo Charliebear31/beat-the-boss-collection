@@ -90,7 +90,10 @@ impl tk2dClippedSprite {
     //     }
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("tk2dClippedSprite.OnDestroy")
+        // PORT: Object.Destroy(mesh): meshes are refcounted, dropping the reference frees it.
+        if self.mesh.is_some() {
+            self.m().mesh = None;
+        }
     }
 
     // protected new void SetColors(Color32[] dest)
@@ -101,7 +104,11 @@ impl tk2dClippedSprite {
     //     }
     // }
     pub fn set_colors(self: &Gc<Self>, dest: &mut Vec<uc::Color32>) {
-        todo_port!("tk2dClippedSprite.SetColors")
+        use crate::btb3::assembly_c_sharp::tk2d_sprite_geom_gen::tk2dSpriteGeomGen;
+        if tk2dBaseSprite::current_sprite(self).expect("NullReferenceException: CurrentSprite").positions.len() == 4 {
+            let premul = self.base_class.collection_inst.as_ref().expect("NullReferenceException: collectionInst").premultiplied_alpha;
+            tk2dSpriteGeomGen::set_sprite_colors(dest, 0, 4, self.base_class._color, premul);
+        }
     }
 
     // protected void SetGeometry(Vector3[] vertices, Vector2[] uvs)
@@ -124,7 +131,37 @@ impl tk2dClippedSprite {
     //     }
     // }
     pub fn set_geometry(self: &Gc<Self>, vertices: &mut Vec<Vec3>, uvs: &mut Vec<Vec2>) {
-        todo_port!("tk2dClippedSprite.SetGeometry")
+        use crate::btb3::assembly_c_sharp::tk2d_sprite_geom_gen::tk2dSpriteGeomGen;
+        use crate::btb2::compat_q19 as cq;
+        // PORT: C# fills the meshVertices / meshUvs fields; every caller passes exactly those as vertices / uvs.
+        let current_sprite = tk2dBaseSprite::current_sprite(self);
+        let bc = self.base_class.box_collider.clone();
+        let collider_offset_z = if !cq::alive(&bc) { 0.0 } else { cq::box_center(bc.as_ref().unwrap()).z };
+        let collider_extent_z = if !cq::alive(&bc) { 0.5 } else { cq::box_size(bc.as_ref().unwrap()).z * 0.5 };
+        let mut bounds_center = Vec3::ZERO;
+        let mut bounds_extents = Vec3::ZERO;
+        tk2dSpriteGeomGen::set_clipped_sprite_geom(
+            vertices, uvs, 0, &mut bounds_center, &mut bounds_extents, current_sprite.clone(), self.base_class._scale,
+            self._clip_bottom_left, self._clip_top_right, collider_offset_z, collider_extent_z,
+        );
+        {
+            let s = self.m();
+            s.bounds_center = bounds_center;
+            s.bounds_extents = bounds_extents;
+        }
+        let cs = current_sprite.expect("NullReferenceException: CurrentSprite");
+        if self.mesh_normals.len() > 0 || self.mesh_tangents.len() > 0 {
+            let (p0, p3) = (vertices[0], vertices[3]);
+            let mut n = cs.normals.clone();
+            let mut t = cs.tangents.clone();
+            let s = self.m();
+            tk2dSpriteGeomGen::set_sprite_vertex_normals(vertices, p0, p3, &mut n, &mut t, &mut s.mesh_normals, &mut s.mesh_tangents);
+        }
+        if cs.positions.len() != 4 || cs.complex_geometry {
+            for i in 0..vertices.len() {
+                vertices[i] = Vec3::ZERO;
+            }
+        }
     }
 
     // protected void UpdateColorsImpl()
@@ -138,7 +175,14 @@ impl tk2dClippedSprite {
     //     mesh.colors32 = meshColors;
     // }
     pub fn update_colors_impl(self: &Gc<Self>) {
-        todo_port!("tk2dClippedSprite.UpdateColorsImpl")
+        if self.mesh_colors.len() == 0 {
+            self.clone().build();
+            return;
+        }
+        let mut c = std::mem::take(&mut self.m().mesh_colors);
+        self.set_colors(&mut c);
+        self.m().mesh_colors = c;
+        crate::btb2::compat_q19::mesh_set_colors32(self.mesh.as_ref().expect("NullReferenceException: mesh"), &self.mesh_colors);
     }
 
     // protected void UpdateGeometryImpl()
@@ -157,7 +201,24 @@ impl tk2dClippedSprite {
     //     mesh.bounds = tk2dBaseSprite.AdjustedMeshBounds(mesh.bounds, renderLayer);
     // }
     pub fn update_geometry_impl(self: &Gc<Self>) {
-        todo_port!("tk2dClippedSprite.UpdateGeometryImpl")
+        use crate::btb2::compat_q19 as cq;
+        if self.mesh_vertices.len() == 0 {
+            self.clone().build();
+            return;
+        }
+        let mut v = std::mem::take(&mut self.m().mesh_vertices);
+        let mut u = std::mem::take(&mut self.m().mesh_uvs);
+        self.set_geometry(&mut v, &mut u);
+        let s = self.m();
+        s.mesh_vertices = v;
+        s.mesh_uvs = u;
+        let mesh = s.mesh.clone().expect("NullReferenceException: mesh");
+        mesh.m().set_vertices(s.mesh_vertices.clone());
+        cq::mesh_set_uv(&mesh, &s.mesh_uvs);
+        cq::mesh_set_normals(&mesh, &s.mesh_normals);
+        cq::mesh_set_tangents(&mesh, &s.mesh_tangents);
+        mesh.m().recalculate_bounds();
+        cq::mesh_set_bounds(&mesh, tk2dBaseSprite::adjusted_mesh_bounds(cq::mesh_bounds(&mesh), s.base_class.render_layer));
     }
 
     // get
@@ -166,7 +227,9 @@ impl tk2dClippedSprite {
     //     return _clipRect;
     // }
     pub fn clip_rect(self: &Gc<Self>) -> Rect {
-        todo_port!("tk2dClippedSprite.ClipRect.get")
+        let s = self.m();
+        s._clip_rect = Rect { x: s._clip_bottom_left.x, y: s._clip_bottom_left.y, width: s._clip_top_right.x - s._clip_bottom_left.x, height: s._clip_top_right.y - s._clip_bottom_left.y };
+        s._clip_rect
     }
 
     // set
@@ -177,7 +240,11 @@ impl tk2dClippedSprite {
     //     clipTopRight = vector2;
     // }
     pub fn set_clip_rect(self: &Gc<Self>, value: Rect) {
-        todo_port!("tk2dClippedSprite.ClipRect.set")
+        let mut vector2 = Vec2::new(value.x, value.y);
+        self.set_clip_bottom_left(vector2);
+        vector2.x += value.width;
+        vector2.y += value.height;
+        self.set_clip_top_right(vector2);
     }
 
     // get
@@ -185,7 +252,7 @@ impl tk2dClippedSprite {
     //     return _clipBottomLeft;
     // }
     pub fn clip_bottom_left(self: &Gc<Self>) -> Vec2 {
-        todo_port!("tk2dClippedSprite.clipBottomLeft.get")
+        self._clip_bottom_left
     }
 
     // set
@@ -198,7 +265,11 @@ impl tk2dClippedSprite {
     //     }
     // }
     pub fn set_clip_bottom_left(self: &Gc<Self>, value: Vec2) {
-        todo_port!("tk2dClippedSprite.clipBottomLeft.set")
+        if !crate::btb2::compat_q19::v2_eq(value, self._clip_bottom_left) {
+            self.m()._clip_bottom_left = Vec2::new(value.x, value.y);
+            self.clone().build();
+            self.clone().update_collider();
+        }
     }
 
     // get
@@ -206,7 +277,7 @@ impl tk2dClippedSprite {
     //     return _clipTopRight;
     // }
     pub fn clip_top_right(self: &Gc<Self>) -> Vec2 {
-        todo_port!("tk2dClippedSprite.clipTopRight.get")
+        self._clip_top_right
     }
 
     // set
@@ -219,7 +290,11 @@ impl tk2dClippedSprite {
     //     }
     // }
     pub fn set_clip_top_right(self: &Gc<Self>, value: Vec2) {
-        todo_port!("tk2dClippedSprite.clipTopRight.set")
+        if !crate::btb2::compat_q19::v2_eq(value, self._clip_top_right) {
+            self.m()._clip_top_right = Vec2::new(value.x, value.y);
+            self.clone().build();
+            self.clone().update_collider();
+        }
     }
 
     // get
@@ -227,7 +302,7 @@ impl tk2dClippedSprite {
     //     return _createBoxCollider;
     // }
     pub fn create_box_collider(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dClippedSprite.CreateBoxCollider.get")
+        self._create_box_collider
     }
 
     // set
@@ -239,7 +314,10 @@ impl tk2dClippedSprite {
     //     }
     // }
     pub fn set_create_box_collider(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dClippedSprite.CreateBoxCollider.set")
+        if self._create_box_collider != value {
+            self.m()._create_box_collider = value;
+            self.clone().update_collider();
+        }
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -319,7 +397,7 @@ impl tk2dBaseSpriteVirtual for tk2dClippedSprite {
     //     UpdateGeometryImpl();
     // }
     fn update_geometry(self: Gc<Self>) {
-        todo_port!("tk2dClippedSprite.UpdateGeometry")
+        self.update_geometry_impl();
     }
 
     // protected override void UpdateColors()
@@ -327,7 +405,7 @@ impl tk2dBaseSpriteVirtual for tk2dClippedSprite {
     //     UpdateColorsImpl();
     // }
     fn update_colors(self: Gc<Self>) {
-        todo_port!("tk2dClippedSprite.UpdateColors")
+        self.update_colors_impl();
     }
 
     // protected override void UpdateVertices()
@@ -335,7 +413,7 @@ impl tk2dBaseSpriteVirtual for tk2dClippedSprite {
     //     UpdateGeometryImpl();
     // }
     fn update_vertices(self: Gc<Self>) {
-        todo_port!("tk2dClippedSprite.UpdateVertices")
+        self.update_geometry_impl();
     }
 
     // protected override void UpdateCollider()
@@ -367,7 +445,7 @@ impl tk2dBaseSpriteVirtual for tk2dClippedSprite {
     //     UpdateCollider();
     // }
     fn create_collider(self: Gc<Self>) {
-        todo_port!("tk2dClippedSprite.CreateCollider")
+        self.update_collider();
     }
 
     // protected override void UpdateMaterial()
@@ -387,7 +465,7 @@ impl tk2dBaseSpriteVirtual for tk2dClippedSprite {
     //     return 4;
     // }
     fn get_current_vertex_count(self: Gc<Self>) -> i32 {
-        todo_port!("tk2dClippedSprite.GetCurrentVertexCount")
+        4
     }
 
     // public override void ReshapeBounds(Vector3 dMin, Vector3 dMax)
@@ -418,7 +496,7 @@ impl tk2dBaseSpriteVirtual for tk2dClippedSprite {
     //     base.scale = new Vector3(_scale.x * vector4.x, _scale.y * vector4.y, _scale.z);
     // }
     fn reshape_bounds(self: Gc<Self>, d_min: Vec3, d_max: Vec3) {
-        todo_port!("tk2dClippedSprite.ReshapeBounds")
+        crate::btb3::assembly_c_sharp::tk2d_sprite::tk2dSprite::reshape_bounds_impl(&self, d_min, d_max);
     }
 }
 

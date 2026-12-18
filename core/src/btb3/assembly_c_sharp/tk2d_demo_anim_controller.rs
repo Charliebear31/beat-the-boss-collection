@@ -13,6 +13,7 @@ use crate::engine::assets::Value;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== tk2dDemoAnimController
 /// C# MonoBehaviour `tk2dDemoAnimController : UnityEngine.MonoBehaviour` (Assembly-CSharp\tk2dDemoAnimController.cs:5).
@@ -52,7 +53,11 @@ impl tk2dDemoAnimController {
     //     StartCoroutine(PopupText(text));
     // }
     pub fn animation_event_handler(self: &Gc<Self>, animator: Option<Gc<dyn tk2dSpriteAnimatorVirtual>>, clip: Option<Gc<tk2dSpriteAnimationClip>>, frame_num: i32) {
-        todo_port!("tk2dDemoAnimController.AnimationEventHandler")
+        let animator = animator.expect("NullReferenceException: animator");
+        let clip = clip.expect("NullReferenceException: clip");
+        let frame = tk2dSpriteAnimationClip::get_frame(&clip, frame_num).expect("NullReferenceException: frame");
+        let text = animator.tk2d_sprite_animator().base.game_object().name.clone() + "\n" + &clip.name + "\nINFO: " + &frame.event_info;
+        crate::engine::coroutine::start_coroutine(&self.base, tk2dDemoAnimController::popup_text(self.clone(), text));
     }
 
     // private IEnumerator PopupText(string text)
@@ -133,7 +138,59 @@ impl tk2dDemoAnimController {
     //     GUILayout.EndVertical();
     // }
     pub fn on_gui(self: &Gc<Self>) {
-        todo_port!("tk2dDemoAnimController.OnGUI")
+        // PORT: IMGUI demo GUI (the class is in no BTB2 scene/prefab); compat_q19::gui_layout has no IMGUI, so
+        // the buttons never fire (ENGINE-GAP).
+        use crate::btb2::compat_q19::gui_layout as gl;
+        let play = |name: &str| {
+            let a = self.animator.clone().expect("NullReferenceException: animator");
+            tk2dSpriteAnimator::play_1(&a, name);
+        };
+        gl::begin_vertical();
+        gl::label("Animation wrap modes");
+        if gl::button_opt("Loop", gl::max_width(100.0)) {
+            play("demo_loop");
+        }
+        gl::label("  This animation will play indefinitely");
+        if gl::button_opt("LoopSection", gl::max_width(100.0)) {
+            play("demo_loopsection");
+        }
+        gl::label("  This animation has been set up to loop from frame 3.\nIt will play 0 1 2 3 4 2 3 4 2 3 4 indefinitely");
+        if gl::button_opt("Once", gl::max_width(100.0)) {
+            play("demo_once");
+        }
+        gl::label("  This animation will play once and stop at the last frame");
+        if gl::button_opt("Ping pong", gl::max_width(100.0)) {
+            play("demo_pingpong");
+        }
+        gl::label("  This animation will play once forward, and then reverse, repeating indefinitely");
+        gl::begin_horizontal();
+        if gl::button_opt("Single", gl::max_width(100.0)) {
+            play("demo_single1");
+        }
+        if gl::button_opt("Single", gl::max_width(100.0)) {
+            play("demo_single2");
+        }
+        gl::end_horizontal();
+        gl::label("  Use this for non-animated states and placeholders.");
+        gl::space(20.0);
+        gl::label("Animation delegate example");
+        if gl::button_opt("Delegate", gl::max_width(100.0)) {
+            play("demo_once");
+            let this = self.clone();
+            let a = self.animator.clone().expect("NullReferenceException: animator");
+            a.m().tk2d_sprite_animator_mut().animation_completed = Some(std::rc::Rc::new(move |_, _| {
+                crate::btb2::compat_q19::log("Delegate");
+                let a = this.animator.clone().expect("NullReferenceException: animator");
+                tk2dSpriteAnimator::play_1(&a, "demo_pingpong");
+                a.m().tk2d_sprite_animator_mut().animation_completed = None;
+            }));
+        }
+        gl::label("Play demo_once, then immediately play demo_pingpong after that");
+        if gl::button_opt("Message", gl::max_width(100.0)) {
+            play("demo_message");
+        }
+        gl::label("Plays demo_message once, will trigger an event when frame 3 is hit.\nLook at how this animation is set up.");
+        gl::end_vertical();
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

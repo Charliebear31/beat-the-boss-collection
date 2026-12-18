@@ -21,6 +21,13 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::MSG_UPDATE;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q3 as cq;
+use crate::btb3::assembly_c_sharp::boss_script::BossScript;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::weapon_manager_handler::WeaponManagerHandler;
+use crate::engine::{coroutine, time};
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== NuclearWeaponManagerScript
 /// C# MonoBehaviour `NuclearWeaponManagerScript : FPSWeaponManager` (Assembly-CSharp\NuclearWeaponManagerScript.cs:4).
@@ -104,7 +111,7 @@ impl NuclearWeaponManagerScript {
     //     StartCoroutine(ExecuteLaunch());
     // }
     pub fn launch_nuke(self: &Gc<Self>) {
-        todo_port!("NuclearWeaponManagerScript.LaunchNuke")
+        cq::start(&self.base_class.base_class.base, Self::execute_launch(self.clone()));
     }
 
     // protected IEnumerator ExecuteLaunch()

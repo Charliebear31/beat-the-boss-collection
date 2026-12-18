@@ -76,7 +76,14 @@ impl tk2dUIDropDownMenu {
     //     UpdateList();
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dUIDropDownMenu.Awake")
+        let s = self.m();
+        let array = s.starting_item_list.clone();
+        for item in array.iter() {
+            s.item_list.push(item.clone());
+        }
+        s.index = s.starting_index;
+        crate::engine::scene::set_active(&s.drop_down_item_template.as_ref().expect("NullReferenceException: dropDownItemTemplate").base_class.base.game_object(), false);
+        self.update_list();
     }
 
     // private void OnEnable()
@@ -84,7 +91,8 @@ impl tk2dUIDropDownMenu {
     //     dropDownButton.OnDown += ExpandButtonPressed;
     // }
     pub fn on_enable(self: &Gc<Self>) {
-        todo_port!("tk2dUIDropDownMenu.OnEnable")
+        use crate::btb2::compat_q20 as cq;
+        cq::ev_add(&mut self.drop_down_button.as_ref().expect("NullReferenceException: dropDownButton").m().on_down, cq::handler0(self, "ExpandButtonPressed", |s| s.expand_button_pressed()));
     }
 
     // private void OnDisable()
@@ -92,7 +100,8 @@ impl tk2dUIDropDownMenu {
     //     dropDownButton.OnDown -= ExpandButtonPressed;
     // }
     pub fn on_disable(self: &Gc<Self>) {
-        todo_port!("tk2dUIDropDownMenu.OnDisable")
+        use crate::btb2::compat_q20 as cq;
+        cq::ev_remove(&mut self.drop_down_button.as_ref().expect("NullReferenceException: dropDownButton").m().on_down, &cq::handler0(self, "ExpandButtonPressed", |s| s.expand_button_pressed()));
     }
 
     // public void UpdateList()
@@ -159,7 +168,25 @@ impl tk2dUIDropDownMenu {
     //     }
     // }
     pub fn set_selected_item(self: &Gc<Self>) {
-        todo_port!("tk2dUIDropDownMenu.SetSelectedItem")
+        use crate::btb2::compat_q20 as cq;
+        let s = self.m();
+        let count = self.item_list().len() as i32;
+        if s.index < 0 || s.index >= count {
+            s.index = 0;
+        }
+        let tm = s.selected_text_mesh.clone().expect("NullReferenceException: selectedTextMesh");
+        if s.index >= 0 && s.index < count {
+            tm.set_text(self.item_list()[s.index as usize].clone());
+            tm.commit();
+        } else {
+            tm.set_text(String::new());
+            tm.commit();
+        }
+        cq::fire0(&s.on_selected_item_change);
+        let target = self.send_message_target();
+        if cq::go_alive(&target) && s.send_message_on_selected_item_change_method_name.encode_utf16().count() > 0 {
+            cq::send_message_obj(target.as_ref().unwrap(), &s.send_message_on_selected_item_change_method_name.clone(), self.clone(), true);
+        }
     }
 
     // private tk2dUIDropDownItem CreateAnotherDropDownItem()
@@ -188,7 +215,10 @@ impl tk2dUIDropDownMenu {
     //     Index = item.Index;
     // }
     pub fn item_selected(self: &Gc<Self>, item: Option<Gc<tk2dUIDropDownItem>>) {
-        todo_port!("tk2dUIDropDownMenu.ItemSelected")
+        if self.is_expanded {
+            self.collapse_list();
+        }
+        self.set_index(item.expect("NullReferenceException: item").index());
     }
 
     // private void ExpandButtonPressed()
@@ -203,7 +233,11 @@ impl tk2dUIDropDownMenu {
     //     }
     // }
     pub fn expand_button_pressed(self: &Gc<Self>) {
-        todo_port!("tk2dUIDropDownMenu.ExpandButtonPressed")
+        if self.is_expanded {
+            self.collapse_list();
+        } else {
+            self.expand_list();
+        }
     }
 
     // private void ExpandList()
@@ -221,7 +255,17 @@ impl tk2dUIDropDownMenu {
     //     }
     // }
     pub fn expand_list(self: &Gc<Self>) {
-        todo_port!("tk2dUIDropDownMenu.ExpandList")
+        use crate::btb2::compat_q20 as cq;
+        let s = self.m();
+        s.is_expanded = true;
+        let num = (self.item_list().len() as i32).min(s.drop_down_items.len() as i32);
+        for i in 0..num {
+            crate::engine::scene::set_active(&s.drop_down_items[i as usize].as_ref().expect("NullReferenceException: dropDownItems[i]").base_class.base.game_object(), true);
+        }
+        let tk2d_ui_drop_down_item2 = s.drop_down_items.get(s.index as usize).cloned().expect("ArgumentOutOfRangeException: dropDownItems[index]").expect("NullReferenceException: dropDownItems[index]");
+        if cq::alive(&tk2d_ui_drop_down_item2.up_down_hover_btn) {
+            tk2d_ui_drop_down_item2.up_down_hover_btn.as_ref().unwrap().set_is_over(true);
+        }
     }
 
     // private void CollapseList()
@@ -233,7 +277,11 @@ impl tk2dUIDropDownMenu {
     //     }
     // }
     pub fn collapse_list(self: &Gc<Self>) {
-        todo_port!("tk2dUIDropDownMenu.CollapseList")
+        let s = self.m();
+        s.is_expanded = false;
+        for drop_down_item in s.drop_down_items.clone().iter() {
+            crate::engine::scene::set_active(&drop_down_item.as_ref().expect("NullReferenceException: dropDownItem").base_class.base.game_object(), false);
+        }
     }
 
     // private void DropDownItemHoverBtnToggle(tk2dUIUpDownHoverButton upDownHoverButton)
@@ -251,7 +299,16 @@ impl tk2dUIDropDownMenu {
     //     }
     // }
     pub fn drop_down_item_hover_btn_toggle(self: &Gc<Self>, up_down_hover_button: Option<Gc<tk2dUIUpDownHoverButton>>) {
-        todo_port!("tk2dUIDropDownMenu.DropDownItemHoverBtnToggle")
+        use crate::btb2::compat_q20 as cq;
+        if !up_down_hover_button.as_ref().expect("NullReferenceException: upDownHoverButton").is_over() {
+            return;
+        }
+        for drop_down_item in self.drop_down_items.clone().iter() {
+            let d = drop_down_item.as_ref().expect("NullReferenceException: dropDownItem");
+            if !cq::same(&d.up_down_hover_btn, &up_down_hover_button) && cq::alive(&d.up_down_hover_btn) {
+                d.up_down_hover_btn.as_ref().unwrap().set_is_over(false);
+            }
+        }
     }
 
     // private void OnDestroy()
@@ -266,7 +323,14 @@ impl tk2dUIDropDownMenu {
     //     }
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("tk2dUIDropDownMenu.OnDestroy")
+        use crate::btb2::compat_q20 as cq;
+        for drop_down_item in self.drop_down_items.clone().iter() {
+            let d = drop_down_item.as_ref().expect("NullReferenceException: dropDownItem");
+            cq::ev_remove(&mut d.m().on_item_selected, &cq::handler1(self, "ItemSelected", |s, item| s.item_selected(item)));
+            if cq::alive(&d.up_down_hover_btn) {
+                cq::ev_remove(&mut d.up_down_hover_btn.as_ref().unwrap().m().on_toggle_over, &cq::handler1(self, "DropDownItemHoverBtnToggle", |s, b| s.drop_down_item_hover_btn_toggle(b)));
+            }
+        }
     }
 
     // get
@@ -274,7 +338,7 @@ impl tk2dUIDropDownMenu {
     //     return itemList;
     // }
     pub fn item_list(self: &Gc<Self>) -> Vec<String> {
-        todo_port!("tk2dUIDropDownMenu.ItemList.get")
+        self.item_list.clone()
     }
 
     // set
@@ -282,7 +346,7 @@ impl tk2dUIDropDownMenu {
     //     itemList = value;
     // }
     pub fn set_item_list(self: &Gc<Self>, value: Vec<String>) {
-        todo_port!("tk2dUIDropDownMenu.ItemList.set")
+        self.m().item_list = value;
     }
 
     // get
@@ -290,7 +354,7 @@ impl tk2dUIDropDownMenu {
     //     return index;
     // }
     pub fn index(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dUIDropDownMenu.Index.get")
+        self.index
     }
 
     // set
@@ -299,7 +363,9 @@ impl tk2dUIDropDownMenu {
     //     SetSelectedItem();
     // }
     pub fn set_index(self: &Gc<Self>, value: i32) {
-        todo_port!("tk2dUIDropDownMenu.Index.set")
+        let count = self.item_list().len() as i32;
+        self.m().index = crate::btb2::compat_q20::clamp_i(value, 0, count - 1);
+        self.set_selected_item();
     }
 
     // get
@@ -311,7 +377,10 @@ impl tk2dUIDropDownMenu {
     //     return string.Empty;
     // }
     pub fn selected_item(self: &Gc<Self>) -> String {
-        todo_port!("tk2dUIDropDownMenu.SelectedItem.get")
+        if self.index >= 0 && (self.index as usize) < self.item_list.len() {
+            return self.item_list[self.index as usize].clone();
+        }
+        String::new()
     }
 
     // get
@@ -323,7 +392,10 @@ impl tk2dUIDropDownMenu {
     //     return null;
     // }
     pub fn send_message_target(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("tk2dUIDropDownMenu.SendMessageTarget.get")
+        if crate::btb2::compat_q20::alive(&self.drop_down_button) {
+            return self.drop_down_button.as_ref().unwrap().send_message_target.clone();
+        }
+        None
     }
 
     // set
@@ -334,7 +406,10 @@ impl tk2dUIDropDownMenu {
     //     }
     // }
     pub fn set_send_message_target(self: &Gc<Self>, value: Option<Gc<GameObject>>) {
-        todo_port!("tk2dUIDropDownMenu.SendMessageTarget.set")
+        use crate::btb2::compat_q20 as cq;
+        if cq::alive(&self.drop_down_button) && !cq::same(&self.drop_down_button.as_ref().unwrap().send_message_target, &value) {
+            self.drop_down_button.as_ref().unwrap().m().send_message_target = value;
+        }
     }
 
     // get
@@ -342,7 +417,7 @@ impl tk2dUIDropDownMenu {
     //     return menuLayoutItem;
     // }
     pub fn menu_layout_item(self: &Gc<Self>) -> Option<Gc<dyn tk2dUILayoutVirtual>> {
-        todo_port!("tk2dUIDropDownMenu.MenuLayoutItem.get")
+        self.menu_layout_item.clone()
     }
 
     // set
@@ -350,7 +425,7 @@ impl tk2dUIDropDownMenu {
     //     menuLayoutItem = value;
     // }
     pub fn set_menu_layout_item(self: &Gc<Self>, value: Option<Gc<dyn tk2dUILayoutVirtual>>) {
-        todo_port!("tk2dUIDropDownMenu.MenuLayoutItem.set")
+        self.m().menu_layout_item = value;
     }
 
     // get
@@ -358,7 +433,7 @@ impl tk2dUIDropDownMenu {
     //     return templateLayoutItem;
     // }
     pub fn template_layout_item(self: &Gc<Self>) -> Option<Gc<dyn tk2dUILayoutVirtual>> {
-        todo_port!("tk2dUIDropDownMenu.TemplateLayoutItem.get")
+        self.template_layout_item.clone()
     }
 
     // set
@@ -366,7 +441,7 @@ impl tk2dUIDropDownMenu {
     //     templateLayoutItem = value;
     // }
     pub fn set_template_layout_item(self: &Gc<Self>, value: Option<Gc<dyn tk2dUILayoutVirtual>>) {
-        todo_port!("tk2dUIDropDownMenu.TemplateLayoutItem.set")
+        self.m().template_layout_item = value;
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

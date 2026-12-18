@@ -74,7 +74,8 @@ impl Default for BossModel {
         Self {
             base: Default::default(),
             // PORT: init new BossCustomizationInfo[GHConst.CUSTOMIZE_BOSS_CATEGORY_COUNT][]
-            boss_customization_info_order: Default::default(),
+            // PORT: C# `new BossCustomizationInfo[CUSTOMIZE_BOSS_CATEGORY_COUNT][]` (skelgen dropped the non-literal size).
+            boss_customization_info_order: vec![Vec::new(); crate::btb3::assembly_c_sharp::gh_const::GHConst::customize_boss_category_count().max(0) as usize],
             all_boss_text: Default::default(),
             all_user_boss_customizations: Default::default(),
             current_selected_boss: Default::default(),

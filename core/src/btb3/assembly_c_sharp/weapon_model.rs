@@ -18,6 +18,23 @@ use crate::engine::assets::Value;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+use crate::engine::coroutine;
+use crate::btb3::compat_q17 as cq;
+use crate::btb3::compat_q23 as cp;
+use crate::btb3::compat_q23::gm;
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::player_info::PlayerInfo;
+use crate::btb3::assembly_c_sharp::gh_tool::GHTool;
+use crate::btb3::assembly_c_sharp::gh_const::GHConst;
+use crate::btb3::assembly_c_sharp::hud::HUD;
+use crate::btb3::assembly_c_sharp::play_scene::PlayScene;
+use crate::btb3::assembly_c_sharp::skin_id::SkinID;
+use crate::btb3::assembly_c_sharp::income_type::IncomeType;
+use crate::btb3::assembly_c_sharp::objective_model::ObjectiveModel;
+use crate::btb3::assembly_c_sharp::iap_controller::IAPController;
+use crate::btb3::assembly_c_sharp::iap_convert_type::IAPConvertType;
+use crate::btb3::assembly_c_sharp::ui_text_base::UITextBaseVirtual;
+use crate::btb3::assembly_c_sharp_mini_json::json::Json;
 
 // ==================================================================== WeaponModel
 /// C# MonoBehaviour `WeaponModel : UnityEngine.MonoBehaviour` (Assembly-CSharp\WeaponModel.cs:7).
@@ -49,25 +66,33 @@ impl Default for WeaponModel {
             weapon_part_need_count: Default::default(),
             all_weapon_customization_info: Default::default(),
             // PORT: init new WeaponInfo[GHConst.WEAPON_CATEGORY_COUNT][]
-            weapon_info_order: Default::default(),
+            // PORT: C# `new WeaponInfo[GHConst.WEAPON_CATEGORY_COUNT][]` (skelgen dropped the non-literal size).
+            weapon_info_order: vec![Vec::new(); GHConst::weapon_category_count() as usize],
             done_assembling_delegate: Default::default(),
             update_assemble_timer_delegate: Default::default(),
             fast_assemble_array: vec![3.0, 30.0, 60.0, 180.0, 300.0, 600.0],
             fast_assemble_weapons: vec![Default::default(); 6],
             // PORT: init new float[GHConst.WEAPON_PART_ID_COUNT]
-            drop_chance_array: Default::default(),
+            // PORT: C# `new float[GHConst.WEAPON_PART_ID_COUNT]` (skelgen dropped the non-literal size).
+            drop_chance_array: vec![0.0; GHConst::weapon_part_id_count() as usize],
         }
     }
 }
 
 impl WeaponModel {
+    /// PORT: `GetWeaponInfo(id)` where the C# dereferences it (NullReferenceException when missing).
+    fn wi(self: &Gc<Self>, id: WeaponID) -> Gc<WeaponInfo> { self.get_weapon_info(id).expect("NullReferenceException: GetWeaponInfo") }
+    /// PORT: `IAPController.instance`.
+    fn iap() -> Gc<IAPController> { IAPController::instance().expect("NullReferenceException: IAPController.instance") }
+    /// PORT: `GameModel.instance.playerModel.playerInfo`.
+    fn pinfo() -> Gc<PlayerInfo> { gm().player_model().expect("NullReferenceException").player_info().expect("NullReferenceException") }
 
     // private void Start()
     // {
     //     StartCoroutine(CheckWeaponAssemblingTimer());
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("WeaponModel.Start")
+        coroutine::start_coroutine(&self.base, WeaponModel::check_weapon_assembling_timer(self.clone()));
     }
 
     // public void InitializeWeaponModel(string iJSONString)
@@ -103,7 +128,29 @@ impl WeaponModel {
     //     UpdateDropChanceArray();
     // }
     pub fn initialize_weapon_model(self: &Gc<Self>, i_json_string: &str) {
-        todo_port!("WeaponModel.InitializeWeaponModel")
+        let dictionary = cp::as_dictionary(&Json::deserialize(i_json_string));
+        fn sub_int(d: &Option<uc::Dictionary<String, uc::Object>>, k: &str) -> Option<uc::Dictionary<String, i32>> {
+            let d = d.as_ref()?;
+            let v = d.get(&k.to_string())?;
+            let mut inner = cp::as_dictionary(v).expect("NullReferenceException");
+            Some(GHTool::convert_to_int_dictionary(&mut inner))
+        }
+        let mut i_saved_weapon_levels = sub_int(&dictionary, "allWeaponLevel").unwrap_or_default();
+        let mut i_saved_weapon_skins = sub_int(&dictionary, "allWeaponSkin").unwrap_or_default();
+        let mut i_saved_weapon_part_count = sub_int(&dictionary, "weaponPartCount").unwrap_or_default();
+        let mut i_weapon_assemble_start_time = uc::Dictionary::<String, uc::DateTime>::default();
+        if let Some(v) = dictionary.as_ref().and_then(|d| d.get(&"weaponAssembleStartTime".to_string())) {
+            let mut inner = cp::as_dictionary(v).expect("NullReferenceException");
+            i_weapon_assemble_start_time = GHTool::convert_to_time_dictionary(&mut inner);
+        }
+        let mut i_saved_new_weapons = uc::Dictionary::<String, bool>::default();
+        if let Some(v) = dictionary.as_ref().and_then(|d| d.get(&"allNewWeapon".to_string())) {
+            let mut inner = cp::as_dictionary(v).expect("NullReferenceException");
+            i_saved_new_weapons = GHTool::convert_to_bool_dictionary(&mut inner);
+        }
+        self.load_all_weapon_info(&mut i_saved_weapon_levels, &mut i_weapon_assemble_start_time, &mut i_saved_weapon_skins, &mut i_saved_new_weapons);
+        self.load_all_weapon_part_info(&mut i_saved_weapon_part_count);
+        self.update_drop_chance_array();
     }
 
     // public string GetJSONString()
@@ -133,7 +180,30 @@ impl WeaponModel {
     //     return Json.Serialize(dictionary6);
     // }
     pub fn get_json_string(self: &Gc<Self>) -> String {
-        todo_port!("WeaponModel.GetJSONString")
+        fn bx<T: 'static>(v: T) -> uc::Object { Some(std::rc::Rc::new(v)) }
+        let mut dictionary = uc::Dictionary::<String, uc::Object>::default();
+        let mut dictionary2 = uc::Dictionary::<String, uc::Object>::default();
+        let mut dictionary3 = uc::Dictionary::<String, uc::Object>::default();
+        let mut dictionary4 = uc::Dictionary::<String, uc::Object>::default();
+        for (key, info) in self.all_weapon_info.iter() {
+            let info = info.as_ref().expect("NullReferenceException");
+            let k = format!("{:?}", key);
+            dictionary.set(k.clone(), bx(info.weapon_level() as i32));
+            dictionary3.set(k.clone(), bx(info.skin_id() as i32));
+            dictionary2.set(k.clone(), bx(info.assemble_start_time()));
+            dictionary4.set(k, bx(info.is_weapon_new()));
+        }
+        let mut dictionary5 = uc::Dictionary::<String, uc::Object>::default();
+        for (key2, info) in self.all_weapon_part_info.iter() {
+            dictionary5.set(format!("{:?}", key2), bx(info.as_ref().expect("NullReferenceException").count()));
+        }
+        let mut dictionary6 = uc::Dictionary::<String, uc::Object>::default();
+        dictionary6.set("allWeaponLevel".to_string(), cp::box_dictionary(Some(dictionary)));
+        dictionary6.set("allWeaponSkin".to_string(), cp::box_dictionary(Some(dictionary3)));
+        dictionary6.set("weaponAssembleStartTime".to_string(), cp::box_dictionary(Some(dictionary2)));
+        dictionary6.set("weaponPartCount".to_string(), cp::box_dictionary(Some(dictionary5)));
+        dictionary6.set("allNewWeapon".to_string(), cp::box_dictionary(Some(dictionary4)));
+        Json::serialize(cp::box_dictionary(Some(dictionary6)))
     }
 
     // private void LoadAllWeaponInfo(Dictionary<string, int> iSavedWeaponLevels, Dictionary<string, DateTime> iWeaponAssembleStartTime, Dictionary<string, int> iSavedWeaponSkins, Dictionary<string, bool> iSavedNewWeapons)
@@ -254,7 +324,89 @@ impl WeaponModel {
     //     }
     // }
     pub fn load_all_weapon_info(self: &Gc<Self>, i_saved_weapon_levels: &mut uc::Dictionary<String, i32>, i_weapon_assemble_start_time: &mut uc::Dictionary<String, uc::DateTime>, i_saved_weapon_skins: &mut uc::Dictionary<String, i32>, i_saved_new_weapons: &mut uc::Dictionary<String, bool>) {
-        todo_port!("WeaponModel.LoadAllWeaponInfo")
+        let path = "Documents/WeaponInfo";
+        let text_asset = cq::resources_load_text(path);
+        if text_asset.is_none() {
+            crate::error!("Can't load WeaponInfo.txt");
+        }
+        let text = text_asset.expect("NullReferenceException").text();
+        let wcc = GHConst::weapon_category_count() as usize;
+        let lc = GHConst::language_count() as usize;
+        let mut array: Vec<Vec<Option<Gc<WeaponInfo>>>> = vec![Vec::new(); wcc];
+        let array2 = cq::split(&text, '\n');
+        for j in 1..array2.len() {
+            let text2 = &array2[j];
+            if text2.trim().is_empty() {
+                continue;
+            }
+            let array3 = GHTool::parse_row(text2);
+            if array3[0].trim() == "WeaponType" || array3[0].trim().is_empty() {
+                continue;
+            }
+            let text3 = array3[0].trim().to_string();
+            let Some(weapon_id) = cq::enum_parse(WeaponID::from_i32, &text3) else {
+                if cq::len(&text3) > 1 {
+                    crate::error!("{}", "CRITICAL BUG NEEDS TO BE FIXED:".to_string() + &text3 + " in WeaponInfo.txt isn't a valid weapon id.");
+                }
+                continue;
+            };
+            let text4 = array3[2].trim().to_string();
+            let Some(weapon_category) = cq::enum_parse(WeaponCategory::from_i32, &text4) else {
+                crate::warn!("{}", text4 + " is not found in GHConst.WeaponCategory");
+                continue;
+            };
+            let i_cost_coin = cq::convert_to_double(&array3[3]) as f32;
+            let i_cost_upgrade = cq::convert_to_double(&array3[4]) as f32;
+            let i_assemble_time = cq::convert_to_double(&array3[5]) as f32;
+            let flag = cq::int_parse(&array3[6]) != 0;
+            let mut i_is_customizable = false;
+            if cq::int_parse(&array3[7]) == 1 {
+                i_is_customizable = true;
+            }
+            if !flag || GameModel::is_rated_r() {
+                // C#: (WeaponPartID)GHTool.GetEnum(...) unboxes null -> NullReferenceException.
+                let part = |s: &str| cq::enum_parse(WeaponPartID::from_i32, s).expect("NullReferenceException: GetEnum(WeaponPartID)");
+                let weapon_part_id = part(&array3[8]);
+                let weapon_part_id2 = part(&array3[9]);
+                let weapon_part_id3 = part(&array3[10]);
+                let num = cq::int_parse(&array3[11]);
+                let num2 = cq::int_parse(&array3[12]);
+                let num3 = cq::int_parse(&array3[13]);
+                let num4 = 14;
+                let mut array4 = vec![String::new(); lc];
+                array4[0] = array3[1].trim().to_string();
+                for k in 1..lc {
+                    array4[k] = array3[k + num4].trim().to_string();
+                }
+                let key = format!("{:?}", weapon_id);
+                let mut i_weapon_level = WeaponLevel::Locked;
+                let mut i_skin_id = SkinID::None;
+                let mut i_assemble_start_time = uc::DateTime { ticks: 0 };
+                let mut i_is_new_weapon = false;
+                if let Some(v) = i_saved_weapon_levels.get(&key) { i_weapon_level = WeaponLevel::from_i32(*v); }
+                if let Some(v) = i_saved_weapon_skins.get(&key) { i_skin_id = SkinID::from_i32(*v); }
+                if let Some(v) = i_weapon_assemble_start_time.get(&key) { i_assemble_start_time = *v; }
+                if let Some(v) = i_saved_new_weapons.get(&key) { i_is_new_weapon = *v; }
+                let weapon_info = WeaponInfo::new(weapon_id, weapon_category, i_cost_coin, flag, i_cost_upgrade, i_weapon_level, i_assemble_time, &mut array4, i_assemble_start_time, i_is_new_weapon, i_is_customizable, i_skin_id);
+                weapon_info.set_weapon_parts(weapon_part_id, weapon_part_id2, weapon_part_id3, num, num2, num3);
+                if self.all_weapon_info.contains_key(&weapon_id) {
+                    crate::error!("{}", format!("{:?} already exists!", weapon_id));
+                }
+                self.m().all_weapon_info.add(weapon_id, Some(weapon_info.clone()));
+                array[weapon_category as usize].push(Some(weapon_info.clone()));
+                if weapon_info.weapon_level() == WeaponLevel::Assembling {
+                    self.start_assembling_one_weapon(Some(weapon_info.clone()), true);
+                }
+                if weapon_info.weapon_level() == WeaponLevel::Locked {
+                    self.increment_weapon_part_need_count(weapon_part_id, num);
+                    self.increment_weapon_part_need_count(weapon_part_id2, num2);
+                    self.increment_weapon_part_need_count(weapon_part_id3, num3);
+                }
+            }
+        }
+        for l in 0..wcc {
+            self.m().weapon_info_order[l] = array[l].clone();
+        }
     }
 
     // private void LoadAllWeaponPartInfo(Dictionary<string, int> iSavedWeaponPartCount)
@@ -298,7 +450,38 @@ impl WeaponModel {
     //     }
     // }
     pub fn load_all_weapon_part_info(self: &Gc<Self>, i_saved_weapon_part_count: &mut uc::Dictionary<String, i32>) {
-        todo_port!("WeaponModel.LoadAllWeaponPartInfo")
+        let path = "Documents/WeaponPartInfo";
+        let text_asset = cq::resources_load_text(path);
+        if text_asset.is_none() {
+            crate::error!("Can't load Documents/WeaponPartInfo.txt");
+        }
+        let text = text_asset.expect("NullReferenceException").text();
+        let lc = GHConst::language_count() as usize;
+        let array = cq::split(&text, '\n');
+        for i in 1..array.len() {
+            let text2 = &array[i];
+            if text2.trim().is_empty() {
+                continue;
+            }
+            let array2 = GHTool::parse_row(text2);
+            if array2[0].trim() != "WeaponPartID" && !array2[0].trim().is_empty() {
+                let weapon_part_id = cq::enum_parse(WeaponPartID::from_i32, array2[0].trim()).expect("NullReferenceException: GetEnum(WeaponPartID)");
+                let num = 4;
+                let mut array3 = vec![String::new(); lc];
+                for j in 0..lc {
+                    array3[j] = array2[j + num].trim().to_string();
+                }
+                let i_cost_diamond = cq::convert_to_double(&array2[1]) as f32;
+                let i_sell_price = cq::convert_to_double(&array2[2]) as f32;
+                let mut num2 = 0;
+                if let Some(v) = i_saved_weapon_part_count.get(&format!("{:?}", weapon_part_id)) {
+                    num2 = *v;
+                }
+                self.increment_weapon_part_need_count(weapon_part_id, -num2);
+                let value = WeaponPartInfo::new(weapon_part_id, i_cost_diamond, i_sell_price, &mut array3, num2);
+                self.m().all_weapon_part_info.add(weapon_part_id, Some(value));
+            }
+        }
     }
 
     // public WeaponInfo[] GetWeaponList(WeaponCategory category)
@@ -306,7 +489,7 @@ impl WeaponModel {
     //     return weaponInfoOrder[(int)category];
     // }
     pub fn get_weapon_list(self: &Gc<Self>, category: WeaponCategory) -> Vec<Option<Gc<WeaponInfo>>> {
-        todo_port!("WeaponModel.GetWeaponList")
+        self.weapon_info_order[category as usize].clone()
     }
 
     // public WeaponInfo GetWeaponInfo(WeaponID iWeaponID)
@@ -322,7 +505,13 @@ impl WeaponModel {
     //     return null;
     // }
     pub fn get_weapon_info(self: &Gc<Self>, i_weapon_id: WeaponID) -> Option<Gc<WeaponInfo>> {
-        todo_port!("WeaponModel.GetWeaponInfo")
+        if let Some(w) = self.all_weapon_info.get(&i_weapon_id) {
+            return w.clone();
+        }
+        if GameModel::is_test_mode() {
+            crate::warn!("{}", format!("Cannot find weapon: {:?} in allWeaponInfo. Check to make sure it is an unique weapon.", i_weapon_id));
+        }
+        None
     }
 
     // public bool BuyCoinWeapon(WeaponID iWeaponID)
@@ -352,7 +541,23 @@ impl WeaponModel {
     //     return flag;
     // }
     pub fn buy_coin_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) -> bool {
-        todo_port!("WeaponModel.BuyCoinWeapon")
+        let weapon_info = self.wi(i_weapon_id);
+        let weapon_level = weapon_info.weapon_level();
+        let mut flag = false;
+        if weapon_level == WeaponLevel::Locked && weapon_info.cost_coin() >= 10.0 {
+            flag = Self::iap().check_if_have_enough_to_spend(false, weapon_info.cost_coin(), IAPConvertType::CoinWeaponBuy, &format!("{:?}", i_weapon_id));
+            if !flag {
+                if GameModel::is_test_mode() {
+                    crate::info!("not enough coins");
+                }
+            } else {
+                gm().spend_coins(weapon_info.cost_coin());
+            }
+        }
+        if flag {
+            weapon_info.unlock_weapon();
+        }
+        flag
     }
 
     // public bool UpgradeWeapon(WeaponID iWeaponID)
@@ -380,7 +585,23 @@ impl WeaponModel {
     //     return flag;
     // }
     pub fn upgrade_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) -> bool {
-        todo_port!("WeaponModel.UpgradeWeapon")
+        let weapon_info = self.wi(i_weapon_id);
+        let weapon_level = weapon_info.weapon_level();
+        let mut flag = false;
+        if weapon_level == WeaponLevel::Unlocked {
+            flag = Self::iap().check_if_have_enough_to_spend(false, weapon_info.cost_upgrade(), IAPConvertType::WeaopnUpgrade, &format!("{:?}", i_weapon_id));
+            if flag {
+                gm().spend_coins(weapon_info.cost_upgrade());
+            }
+        }
+        if flag {
+            ObjectiveModel::instance().expect("NullReferenceException").add_to_weapon_upgrade_objectives();
+            weapon_info.upgrade_weapon();
+            if GameModel::is_test_mode() {
+                crate::info!("{}", format!("upgrading weapon: {:?}", i_weapon_id));
+            }
+        }
+        flag
     }
 
     // public WeaponLevel GetWeaponLevel(WeaponID iWeaponID)
@@ -388,7 +609,7 @@ impl WeaponModel {
     //     return GetWeaponInfo(iWeaponID).weaponLevel;
     // }
     pub fn get_weapon_level(self: &Gc<Self>, i_weapon_id: WeaponID) -> WeaponLevel {
-        todo_port!("WeaponModel.GetWeaponLevel")
+        self.wi(i_weapon_id).weapon_level()
     }
 
     // public void REMOVE_LATER_SetWeaponLevel(WeaponID iWeaponID, WeaponLevel iWeaponLevel)
@@ -399,7 +620,9 @@ impl WeaponModel {
     //     }
     // }
     pub fn remove_later_set_weapon_level(self: &Gc<Self>, i_weapon_id: WeaponID, i_weapon_level: WeaponLevel) {
-        todo_port!("WeaponModel.REMOVE_LATER_SetWeaponLevel")
+        if let Some(w) = self.all_weapon_info.get(&i_weapon_id).cloned() {
+            w.expect("NullReferenceException").remove_later_set_level(i_weapon_level);
+        }
     }
 
     // public int GetWeaponPartCount(WeaponPartID iWeaponPartID)
@@ -412,7 +635,11 @@ impl WeaponModel {
     //     return result;
     // }
     pub fn get_weapon_part_count(self: &Gc<Self>, i_weapon_part_id: WeaponPartID) -> i32 {
-        todo_port!("WeaponModel.GetWeaponPartCount")
+        let mut result = 0;
+        if let Some(p) = self.all_weapon_part_info.get(&i_weapon_part_id) {
+            result = p.as_ref().expect("NullReferenceException").count();
+        }
+        result
     }
 
     // public WeaponPartInfo GetWeaponPartInfo(WeaponPartID iWeaponPartID)
@@ -430,7 +657,15 @@ impl WeaponModel {
     //     return null;
     // }
     pub fn get_weapon_part_info(self: &Gc<Self>, i_weapon_part_id: WeaponPartID) -> Option<Gc<WeaponPartInfo>> {
-        todo_port!("WeaponModel.GetWeaponPartInfo")
+        if let Some(p) = self.all_weapon_part_info.get(&i_weapon_part_id) {
+            return p.clone();
+        }
+        if i_weapon_part_id == WeaponPartID::None {
+            crate::warn!("GameModel.GetWeaponPartInfo: weapon part id is NONE");
+            return None;
+        }
+        crate::error!("{}", format!("Cannot find weapon part:{:?} in allWeaponPartInfo.", i_weapon_part_id));
+        None
     }
 
     // public WeaponPartID GetWeaponPartID(WeaponID iWeaponID, int iWeaponPartIndex)
@@ -438,7 +673,8 @@ impl WeaponModel {
     //     return allWeaponInfo[iWeaponID].GetWeaponParts()[iWeaponPartIndex];
     // }
     pub fn get_weapon_part_id(self: &Gc<Self>, i_weapon_id: WeaponID, i_weapon_part_index: i32) -> WeaponPartID {
-        todo_port!("WeaponModel.GetWeaponPartID")
+        let w = self.all_weapon_info.get(&i_weapon_id).cloned().unwrap_or_else(|| panic!("KeyNotFoundException: {:?}", i_weapon_id)).expect("NullReferenceException");
+        w.get_weapon_parts()[i_weapon_part_index as usize]
     }
 
     // public void UpdateWeaponPartCountByOffset(WeaponPartID iWeaponPartID, int iCount)
@@ -450,7 +686,11 @@ impl WeaponModel {
     //     GameModel.instance.saveModel.SetNeedToSaveWeaponModel();
     // }
     pub fn update_weapon_part_count_by_offset(self: &Gc<Self>, i_weapon_part_id: WeaponPartID, i_count: i32) {
-        todo_port!("WeaponModel.UpdateWeaponPartCountByOffset")
+        let weapon_part_info = self.get_weapon_part_info(i_weapon_part_id).expect("NullReferenceException");
+        weapon_part_info.update_count_by_offset(i_count);
+        self.increment_weapon_part_need_count(i_weapon_part_id, -i_count);
+        self.update_drop_chance_array_soon();
+        gm().save_model().expect("NullReferenceException").set_need_to_save_weapon_model();
     }
 
     // public void IncrementWeaponPart(WeaponPartID iWeaponPartID)
@@ -458,7 +698,7 @@ impl WeaponModel {
     //     UpdateWeaponPartCountByOffset(iWeaponPartID, 1);
     // }
     pub fn increment_weapon_part(self: &Gc<Self>, i_weapon_part_id: WeaponPartID) {
-        todo_port!("WeaponModel.IncrementWeaponPart")
+        self.update_weapon_part_count_by_offset(i_weapon_part_id, 1);
     }
 
     // private IEnumerator CheckWeaponAssemblingTimer()
@@ -470,7 +710,10 @@ impl WeaponModel {
     //     }
     // }
     pub async fn check_weapon_assembling_timer(this: Gc<Self>) {
-        todo_port!("WeaponModel.CheckWeaponAssemblingTimer")
+        loop {
+            this.check_assembling_status();
+            coroutine::wait_seconds(1.0).await;
+        }
     }
 
     // private void CheckAssemblingStatus()
@@ -507,7 +750,33 @@ impl WeaponModel {
     //     }
     // }
     pub fn check_assembling_status(self: &Gc<Self>) {
-        todo_port!("WeaponModel.CheckAssemblingStatus")
+        let count = self.all_assembling_weapons.len();
+        for i in 0..count {
+            if i >= self.all_assembling_weapons.len() {
+                continue;
+            }
+            let weapon_info = self.all_assembling_weapons[i].clone().expect("NullReferenceException");
+            if weapon_info.is_assembling_done() || weapon_info.weapon_level() == WeaponLevel::Unlocked {
+                crate::info!("{}", format!("GH: {:?} is done assembling. Setting state to ToBeCollected", weapon_info.weapon_id()));
+                weapon_info.finish_assembling();
+                if let Some(k) = self.all_assembling_weapons.iter().position(|w| w.as_ref().is_some_and(|w| Gc::ptr_eq(w, &weapon_info))) {
+                    self.m().all_assembling_weapons.remove(k);
+                }
+                if let Some(d) = self.done_assembling_delegate.clone() {
+                    d(Some(weapon_info));
+                }
+                continue;
+            }
+            let text = GHTool::show_time_span(weapon_info.get_assemble_time_left());
+            if i < self.all_assembling_weapon_timer_text.len() {
+                let t = self.all_assembling_weapon_timer_text[i].clone().expect("NullReferenceException");
+                UITextBaseVirtual::set_text(t, text.clone());
+            }
+            if let Some(d) = self.update_assemble_timer_delegate.clone() {
+                d(Some(weapon_info.clone()), text.clone());
+            }
+            HUD::instance().expect("NullReferenceException").main_menu().expect("NullReferenceException").update_weapon_menu_icon_timer(weapon_info.weapon_id(), &text);
+        }
     }
 
     // public TimeSpan GetAssembleTime(WeaponID iWeaponID)
@@ -523,7 +792,14 @@ impl WeaponModel {
     //     return result;
     // }
     pub fn get_assemble_time(self: &Gc<Self>, i_weapon_id: WeaponID) -> uc::TimeSpan {
-        todo_port!("WeaponModel.GetAssembleTime")
+        let weapon_info = self.wi(i_weapon_id);
+        let mut result = uc::TimeSpan::from_minutes(weapon_info.assemble_time() as f64);
+        let total_assemble_weapon_count = Self::pinfo().total_assemble_weapon_count();
+        crate::error!("{}", "totalAssembleWeaponCount:".to_string() + &total_assemble_weapon_count.to_string());
+        if (total_assemble_weapon_count as usize) < self.fast_assemble_array.len() && total_assemble_weapon_count >= 0 {
+            result = uc::TimeSpan::from_seconds(self.fast_assemble_array[total_assemble_weapon_count as usize] as f64);
+        }
+        result
     }
 
     // public bool CanAssembleWeapon(WeaponID iWeaponID)
@@ -551,7 +827,23 @@ impl WeaponModel {
     //     return result;
     // }
     pub fn can_assemble_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) -> bool {
-        todo_port!("WeaponModel.CanAssembleWeapon")
+        let weapon_info = self.wi(i_weapon_id);
+        if !weapon_info.requires_parts() || weapon_info.weapon_level() as i32 != 0 {
+            return false;
+        }
+        let weapon_parts = weapon_info.get_weapon_parts();
+        let weapon_part_counts = weapon_info.get_weapon_part_counts();
+        let mut result = true;
+        for i in 0..weapon_parts.len() {
+            if weapon_parts[i] as i32 != 0 && self.get_weapon_part_info(weapon_parts[i]).expect("NullReferenceException").count() < weapon_part_counts[i] {
+                result = false;
+                break;
+            }
+        }
+        if weapon_info.cost_coin() > Self::pinfo().get_coins() {
+            result = false;
+        }
+        result
     }
 
     // public int GetUniqueWeaponNowCost(WeaponID iWeaponID)
@@ -580,7 +872,25 @@ impl WeaponModel {
     //     return (int)num;
     // }
     pub fn get_unique_weapon_now_cost(self: &Gc<Self>, i_weapon_id: WeaponID) -> i32 {
-        todo_port!("WeaponModel.GetUniqueWeaponNowCost")
+        let weapon_info = self.wi(i_weapon_id);
+        let weapon_parts = weapon_info.get_weapon_parts();
+        let weapon_part_counts = weapon_info.get_weapon_part_counts();
+        let mut num = 0.0f32;
+        for i in 0..weapon_parts.len() {
+            if weapon_parts[i] as i32 != 0 {
+                let weapon_part_info = self.get_weapon_part_info(weapon_parts[i]).expect("NullReferenceException");
+                if weapon_part_info.count() < weapon_part_counts[i] {
+                    num += (weapon_part_counts[i] - weapon_part_info.count()) as f32 * weapon_part_info.get_weapon_part_diamond_cost();
+                }
+            }
+        }
+        let sv = gm().server_vars().expect("NullReferenceException");
+        num += self.get_diamond_cost_to_speed_up_assemble(i_weapon_id) * sv.get_unique_weapon_now_speed_up_cost_ratio;
+        let num2 = (weapon_info.cost_coin() - Self::pinfo().get_coins()).ceil() as i32;
+        if num2 > 0 {
+            num += (num2 as f32 / sv.diamond_to_coin_ratio).ceil();
+        }
+        num as i32
     }
 
     // public bool GetUniqueWeaponNow(WeaponID iWeaponID)
@@ -624,7 +934,39 @@ impl WeaponModel {
     //     return result;
     // }
     pub fn get_unique_weapon_now(self: &Gc<Self>, i_weapon_id: WeaponID) -> bool {
-        todo_port!("WeaponModel.GetUniqueWeaponNow")
+        if GameModel::is_test_mode() {
+            crate::info!("{}", format!("Getting unique weapon now:{:?}", i_weapon_id));
+        }
+        let mut result = false;
+        let unique_weapon_now_cost = self.get_unique_weapon_now_cost(i_weapon_id);
+        if Self::iap().check_if_have_enough_to_spend(true, unique_weapon_now_cost as f32, IAPConvertType::UniqueWeaponBuy, &format!("{:?}", i_weapon_id)) {
+            let weapon_info = self.wi(i_weapon_id);
+            let weapon_parts = weapon_info.get_weapon_parts();
+            let weapon_part_counts = weapon_info.get_weapon_part_counts();
+            for i in 0..weapon_parts.len() {
+                if weapon_parts[i] as i32 != 0 {
+                    let weapon_part_info = self.get_weapon_part_info(weapon_parts[i]).expect("NullReferenceException");
+                    let mut num = weapon_part_counts[i];
+                    if weapon_part_info.count() < num {
+                        num = weapon_part_counts[i] - weapon_part_info.count();
+                    }
+                    self.update_weapon_part_count_by_offset(weapon_parts[i], num);
+                    let c = self.get_weapon_part_info(weapon_parts[i]).expect("NullReferenceException").count();
+                    self.update_weapon_part_count_by_offset(weapon_parts[i], -1 * c);
+                }
+            }
+            let num2 = (weapon_info.cost_coin() - Self::pinfo().get_coins()).ceil() as i32;
+            let mut i_total_coins = weapon_info.cost_coin();
+            if num2 > 0 {
+                i_total_coins = Self::pinfo().get_coins();
+            }
+            let pm = gm().player_model().expect("NullReferenceException");
+            pm.spend_coins(i_total_coins);
+            pm.spend_diamonds(unique_weapon_now_cost as f32);
+            self.collect_weapon_now(i_weapon_id);
+            result = true;
+        }
+        result
     }
 
     // public void AssembleWeapon(WeaponID iWeaponID)
@@ -651,7 +993,22 @@ impl WeaponModel {
     //     GameModel.instance.SpendCoins(weaponInfo.costCoin);
     // }
     pub fn assemble_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) {
-        todo_port!("WeaponModel.AssembleWeapon")
+        if !self.can_assemble_weapon(i_weapon_id) {
+            return;
+        }
+        let weapon_info = self.wi(i_weapon_id);
+        if !Self::iap().check_if_have_enough_to_spend(false, weapon_info.cost_coin(), IAPConvertType::WeaponAssemble, &format!("{:?}", i_weapon_id)) {
+            return;
+        }
+        let weapon_parts = weapon_info.get_weapon_parts();
+        let weapon_part_counts = weapon_info.get_weapon_part_counts();
+        self.start_assembling_one_weapon(Some(weapon_info.clone()), false);
+        for i in 0..weapon_parts.len() {
+            if weapon_parts[i] as i32 != 0 {
+                self.get_weapon_part_info(weapon_parts[i]).expect("NullReferenceException").update_count_by_offset(-weapon_part_counts[i]);
+            }
+        }
+        gm().spend_coins(weapon_info.cost_coin());
     }
 
     // public float[] getFastAssembleArray()
@@ -659,7 +1016,8 @@ impl WeaponModel {
     //     return fastAssembleArray;
     // }
     pub fn get_fast_assemble_array(self: &Gc<Self>) -> Vec<f32> {
-        todo_port!("WeaponModel.getFastAssembleArray")
+        // PORT: C# returns the array reference.
+        self.fast_assemble_array.clone()
     }
 
     // public WeaponID[] getFastAssembleWeapons()
@@ -667,7 +1025,8 @@ impl WeaponModel {
     //     return fastAssembleWeapons;
     // }
     pub fn get_fast_assemble_weapons(self: &Gc<Self>) -> Vec<WeaponID> {
-        todo_port!("WeaponModel.getFastAssembleWeapons")
+        // PORT: C# returns the array reference.
+        self.fast_assemble_weapons.clone()
     }
 
     // public void StartAssemblingOneWeapon(WeaponInfo iWeaponInfo, bool iResumeAssembling)
@@ -690,7 +1049,22 @@ impl WeaponModel {
     //     allAssemblingWeapons.Add(iWeaponInfo);
     // }
     pub fn start_assembling_one_weapon(self: &Gc<Self>, i_weapon_info: Option<Gc<WeaponInfo>>, i_resume_assembling: bool) {
-        todo_port!("WeaponModel.StartAssemblingOneWeapon")
+        let i_weapon_info = i_weapon_info.expect("NullReferenceException");
+        if !i_resume_assembling {
+            let g = gm();
+            g.save_model().expect("NullReferenceException").set_need_to_save_weapon_model();
+            i_weapon_info.set_assemble_start_time(g.get_current_utc_date_time());
+            let total_assemble_weapon_count = Self::pinfo().total_assemble_weapon_count();
+            if total_assemble_weapon_count >= 0 && (total_assemble_weapon_count as usize) < self.fast_assemble_array.len() {
+                let num = self.fast_assemble_array[total_assemble_weapon_count as usize];
+                crate::info!("{}", format!("totalAssembleWeaponCount:{} is less than {}. Setting assemble time to be:{} sec.", total_assemble_weapon_count, self.fast_assemble_array.len(), crate::engine::clr::f32_to_string(num)));
+                self.m().fast_assemble_weapons[total_assemble_weapon_count as usize] = i_weapon_info.weapon_id();
+                i_weapon_info.set_assemble_start_time(g.get_current_utc_date_time() - uc::TimeSpan::from_seconds((i_weapon_info.assemble_time() * 60.0 - num) as f64));
+            }
+            Self::pinfo().increment_total_assemble_weapon_count();
+        }
+        i_weapon_info.start_assembling();
+        self.m().all_assembling_weapons.push(Some(i_weapon_info));
     }
 
     // private void CollectWeaponNow(WeaponID iWeaponID)
@@ -699,7 +1073,8 @@ impl WeaponModel {
     //     PlayScene.instance.SelectWeapon(iWeaponID);
     // }
     pub fn collect_weapon_now(self: &Gc<Self>, i_weapon_id: WeaponID) {
-        todo_port!("WeaponModel.CollectWeaponNow")
+        self.wi(i_weapon_id).collect_weapon();
+        PlayScene::instance().expect("NullReferenceException").select_weapon(i_weapon_id);
     }
 
     // public bool CollectWeapon(WeaponID iWeaponID)
@@ -718,14 +1093,20 @@ impl WeaponModel {
     //     return result;
     // }
     pub fn collect_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) -> bool {
-        todo_port!("WeaponModel.CollectWeapon")
+        let mut result = false;
+        let weapon_info = self.wi(i_weapon_id);
+        let num = weapon_info.assemble_time() * 60.0 - (gm().get_current_utc_date_time() - weapon_info.assemble_start_time()).total_seconds() as f32;
+        if num <= 3.0 {
+            self.collect_weapon_now(i_weapon_id);
+            result = true;
+        }
+        result
     }
 
     // private void CloseCollectWeaponNoInternetPanel()
     // {
     // }
     pub fn close_collect_weapon_no_internet_panel(self: &Gc<Self>) {
-        todo_port!("WeaponModel.CloseCollectWeaponNoInternetPanel")
     }
 
     // public bool BuyWeaponPart(WeaponPartID iWeaponPartID)
@@ -747,7 +1128,19 @@ impl WeaponModel {
     //     return result;
     // }
     pub fn buy_weapon_part(self: &Gc<Self>, i_weapon_part_id: WeaponPartID) -> bool {
-        todo_port!("WeaponModel.BuyWeaponPart")
+        let mut result = false;
+        if GameModel::is_test_mode() {
+            crate::info!("{}", format!("Buying weapon part:{:?}", i_weapon_part_id));
+        }
+        let weapon_part_info = self.get_weapon_part_info(i_weapon_part_id).expect("NullReferenceException");
+        let _diamonds = Self::pinfo().get_diamonds();
+        let weapon_part_diamond_cost = weapon_part_info.get_weapon_part_diamond_cost();
+        if Self::iap().check_if_have_enough_to_spend(true, weapon_part_diamond_cost, IAPConvertType::WeaponPartBuy, &format!("{:?}", i_weapon_part_id)) {
+            gm().player_model().expect("NullReferenceException").spend_diamonds(weapon_part_diamond_cost);
+            weapon_part_info.update_count_by_offset(1);
+            result = true;
+        }
+        result
     }
 
     // public void SellWeaponPart(WeaponPartID iWeaponPartID)
@@ -760,7 +1153,11 @@ impl WeaponModel {
     //     }
     // }
     pub fn sell_weapon_part(self: &Gc<Self>, i_weapon_part_id: WeaponPartID) {
-        todo_port!("WeaponModel.SellWeaponPart")
+        let weapon_part_info = self.get_weapon_part_info(i_weapon_part_id).expect("NullReferenceException");
+        if weapon_part_info.count() > 0 {
+            weapon_part_info.update_count_by_offset(-1);
+            gm().player_model().expect("NullReferenceException").add_coins(weapon_part_info.sell_price(), IncomeType::SellWeaponPart);
+        }
     }
 
     // public float GetDiamondCostToSpeedUpAssemble(WeaponID iWeaponID)
@@ -775,7 +1172,17 @@ impl WeaponModel {
     //     return IAPController.instance.GetSpeedUpDiamondCost(num);
     // }
     pub fn get_diamond_cost_to_speed_up_assemble(self: &Gc<Self>, i_weapon_id: WeaponID) -> f32 {
-        todo_port!("WeaponModel.GetDiamondCostToSpeedUpAssemble")
+        let w = self.all_weapon_info.get(&i_weapon_id).cloned().unwrap_or_else(|| panic!("KeyNotFoundException: {:?}", i_weapon_id)).expect("NullReferenceException");
+        let total_assemble_weapon_count = Self::pinfo().total_assemble_weapon_count();
+        let mut num = if total_assemble_weapon_count as usize >= self.fast_assemble_array.len() || total_assemble_weapon_count < 0 {
+            (w.assemble_start_time() - gm().get_current_utc_date_time()).total_minutes() as f32 + w.assemble_time()
+        } else {
+            self.fast_assemble_array[total_assemble_weapon_count as usize]
+        };
+        if num > w.assemble_time() || num < 0.0 {
+            num = w.assemble_time();
+        }
+        Self::iap().get_speed_up_diamond_cost(num)
     }
 
     // public bool SpeedUpAssemblingWeapon(WeaponID iWeaponID)
@@ -793,7 +1200,17 @@ impl WeaponModel {
     //     return result;
     // }
     pub fn speed_up_assembling_weapon(self: &Gc<Self>, i_weapon_id: WeaponID) -> bool {
-        todo_port!("WeaponModel.SpeedUpAssemblingWeapon")
+        let mut result = false;
+        let diamond_cost_to_speed_up_assemble = self.get_diamond_cost_to_speed_up_assemble(i_weapon_id);
+        if Self::iap().check_if_have_enough_to_spend(true, diamond_cost_to_speed_up_assemble, IAPConvertType::StageSpeedUp, &format!("{:?}", i_weapon_id)) {
+            gm().player_model().expect("NullReferenceException").spend_diamonds(diamond_cost_to_speed_up_assemble);
+            let w = self.all_weapon_info.get(&i_weapon_id).cloned().unwrap_or_else(|| panic!("KeyNotFoundException: {:?}", i_weapon_id)).expect("NullReferenceException");
+            w.set_assemble_start_time(uc::DateTime::min_value());
+            w.finish_assembling();
+            result = true;
+            Self::pinfo().increment_weapons_sped_up();
+        }
+        result
     }
 
     // public bool DoesPlayerOwnUniqueWeapon()
@@ -808,7 +1225,14 @@ impl WeaponModel {
     //     return false;
     // }
     pub fn does_player_own_unique_weapon(self: &Gc<Self>) -> bool {
-        todo_port!("WeaponModel.DoesPlayerOwnUniqueWeapon")
+        for (_, v) in self.all_weapon_info.iter() {
+            let v = v.as_ref().expect("NullReferenceException");
+            let l = v.weapon_level();
+            if v.is_weapon_unique() && (l == WeaponLevel::Assembling || l == WeaponLevel::Maxed || l == WeaponLevel::Unlocked) {
+                return true;
+            }
+        }
+        false
     }
 
     // public float GetCurrentBossWeaponDropChance()
@@ -823,7 +1247,14 @@ impl WeaponModel {
     //     return num;
     // }
     pub fn get_current_boss_weapon_drop_chance(self: &Gc<Self>) -> f32 {
-        todo_port!("WeaponModel.GetCurrentBossWeaponDropChance")
+        let sv = gm().server_vars().expect("NullReferenceException");
+        let boss_weapon_part_drop_chance = sv.boss_weapon_part_drop_chance;
+        let boss_weapon_part_drop_chance_max = sv.boss_weapon_part_drop_chance_max;
+        let mut num = boss_weapon_part_drop_chance_max - Self::pinfo().total_weapon_part_collected() as f32 * 0.005;
+        if num < boss_weapon_part_drop_chance {
+            num = boss_weapon_part_drop_chance;
+        }
+        num
     }
 
     // private void IncrementWeaponPartNeedCount(WeaponPartID iWeaponPartID, int iOffset)
@@ -845,7 +1276,17 @@ impl WeaponModel {
     //     }
     // }
     pub fn increment_weapon_part_need_count(self: &Gc<Self>, i_weapon_part_id: WeaponPartID, i_offset: i32) {
-        todo_port!("WeaponModel.IncrementWeaponPartNeedCount")
+        if i_weapon_part_id as i32 != 0 {
+            let s = self.m();
+            let cur = s.weapon_part_need_count.get(&i_weapon_part_id).copied();
+            match cur {
+                Some(c) => s.weapon_part_need_count.set(i_weapon_part_id, c + i_offset),
+                None => s.weapon_part_need_count.set(i_weapon_part_id, i_offset),
+            }
+            if *s.weapon_part_need_count.get(&i_weapon_part_id).unwrap() < 1 {
+                s.weapon_part_need_count.set(i_weapon_part_id, 1);
+            }
+        }
     }
 
     // private void UpdateDropChanceArray()
@@ -879,7 +1320,34 @@ impl WeaponModel {
     //     }
     // }
     pub fn update_drop_chance_array(self: &Gc<Self>) {
-        todo_port!("WeaponModel.UpdateDropChanceArray")
+        let mut num = 0.0f32;
+        let keys: Vec<(WeaponPartID, i32)> = self.weapon_part_need_count.iter().map(|(k, v)| (*k, *v)).collect();
+        let cost = |k: WeaponPartID| -> f32 {
+            self.all_weapon_part_info.get(&k).cloned().unwrap_or_else(|| panic!("KeyNotFoundException: {:?}", k)).expect("NullReferenceException").get_weapon_part_diamond_cost()
+        };
+        for (key, need) in &keys {
+            if *key as i32 != 0 {
+                let v = *need as f32 / cost(*key);
+                self.m().drop_chance_array[*key as usize] = v;
+                num += v;
+            }
+        }
+        if num <= 0.0 {
+            for (key2, _) in &keys {
+                if *key2 as i32 != 0 {
+                    let v = 1.0 / cost(*key2);
+                    self.m().drop_chance_array[*key2 as usize] = v;
+                    num += v;
+                }
+            }
+        }
+        let mut num2 = 0.0f32;
+        let s = self.m();
+        for i in 0..s.drop_chance_array.len() {
+            let num3 = s.drop_chance_array[i] / num;
+            s.drop_chance_array[i] = num2 + num3;
+            num2 = s.drop_chance_array[i];
+        }
     }
 
     // private void UpdateDropChanceArraySoon()
@@ -888,7 +1356,8 @@ impl WeaponModel {
     //     StartCoroutine("UpdateDropChanceArraySoonAction");
     // }
     pub fn update_drop_chance_array_soon(self: &Gc<Self>) {
-        todo_port!("WeaponModel.UpdateDropChanceArraySoon")
+        coroutine::stop_coroutine_named(&self.base, "UpdateDropChanceArraySoonAction");
+        coroutine::start_coroutine_named(&self.base, "UpdateDropChanceArraySoonAction", WeaponModel::update_drop_chance_array_soon_action(self.clone()));
     }
 
     // private IEnumerator UpdateDropChanceArraySoonAction()
@@ -897,7 +1366,8 @@ impl WeaponModel {
     //     UpdateDropChanceArray();
     // }
     pub async fn update_drop_chance_array_soon_action(this: Gc<Self>) {
-        todo_port!("WeaponModel.UpdateDropChanceArraySoonAction")
+        coroutine::wait_seconds(2.0).await;
+        this.update_drop_chance_array();
     }
 
     // public WeaponPartID GetRandomDroppedWeaponPart()
@@ -915,7 +1385,15 @@ impl WeaponModel {
     //     return result;
     // }
     pub fn get_random_dropped_weapon_part(self: &Gc<Self>) -> WeaponPartID {
-        todo_port!("WeaponModel.GetRandomDroppedWeaponPart")
+        let mut result = WeaponPartID::Wood;
+        let num = crate::engine::random::range_f32(0.0, 1.0);
+        for i in 1..self.drop_chance_array.len() {
+            if num < self.drop_chance_array[i] {
+                result = WeaponPartID::from_i32(i as i32);
+                break;
+            }
+        }
+        result
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

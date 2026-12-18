@@ -102,7 +102,7 @@ impl tk2dStaticSpriteBatcher {
     //     Build();
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dStaticSpriteBatcher.Awake")
+        self.build();
     }
 
     // private bool UpgradeData()
@@ -149,7 +149,39 @@ impl tk2dStaticSpriteBatcher {
     //     return true;
     // }
     pub fn upgrade_data(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dStaticSpriteBatcher.UpgradeData")
+        use crate::btb3::assembly_c_sharp::tk2d_batched_sprite::tk2dBatchedSprite_Type;
+        let s = self.m();
+        if s.version == Self::current_version() {
+            return false;
+        }
+        if crate::btb2::compat_q20::v3_eq(s._scale, Vec3::ZERO) {
+            s._scale = Vec3::ONE;
+        }
+        // batchedSprites != null: a serialized array is never null here.
+        if s.version < 2 {
+            let array = s.batched_sprites.clone();
+            for b in array.iter() {
+                b.as_ref().expect("NullReferenceException: batchedSprites[i]").m().parent_id = -1;
+            }
+        }
+        if s.version < 3 {
+            let array2 = s.batched_sprites.clone();
+            for b in array2.iter() {
+                let b = b.as_ref().expect("NullReferenceException: batchedSprites[i]");
+                if b.sprite_id == -1 {
+                    b.m().type_ = tk2dBatchedSprite_Type::EmptyGameObject;
+                    continue;
+                }
+                b.m().type_ = tk2dBatchedSprite_Type::Sprite;
+                if !crate::btb2::compat_q20::alive(&b.sprite_collection) {
+                    b.m().sprite_collection = s.sprite_collection.clone();
+                }
+            }
+            self.update_matrices();
+            s.sprite_collection = None;
+        }
+        s.version = Self::current_version();
+        true
     }
 
     // protected void OnDestroy()
@@ -164,7 +196,13 @@ impl tk2dStaticSpriteBatcher {
     //     }
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("tk2dStaticSpriteBatcher.OnDestroy")
+        let s = self.m();
+        if crate::btb2::compat_q20::mesh_alive(&s.mesh) {
+            s.mesh.as_ref().unwrap().m().destroy();
+        }
+        if crate::btb2::compat_q20::mesh_alive(&s.collider_mesh) {
+            s.collider_mesh.as_ref().unwrap().m().destroy();
+        }
     }
 
     // public void UpdateMatrices()
@@ -200,7 +238,35 @@ impl tk2dStaticSpriteBatcher {
     //     }
     // }
     pub fn update_matrices(self: &Gc<Self>) {
-        todo_port!("tk2dStaticSpriteBatcher.UpdateMatrices")
+        let s = self.m();
+        let mut flag = false;
+        let array = s.batched_sprites.clone();
+        for b in array.iter() {
+            if b.as_ref().expect("NullReferenceException: batchedSprites[i]").parent_id != -1 {
+                flag = true;
+                break;
+            }
+        }
+        if flag {
+            let mut list: Vec<Option<Gc<tk2dBatchedSprite>>> = s.batched_sprites.clone();
+            // PORT: List.Sort is an unstable introsort in Mono; a stable sort here (equal parentIds keep their order).
+            crate::btb2::compat_q20::array_sort_by(&mut list, &mut |a, b| {
+                let (a, b) = (a.as_ref().unwrap(), b.as_ref().unwrap());
+                if a.parent_id < b.parent_id { -1 } else if a.parent_id > b.parent_id { 1 } else { 0 }
+            });
+            for item in list.iter() {
+                let item = item.as_ref().unwrap();
+                let matrix4x = crate::engine::Mat4::from_scale_rotation_translation(item.local_scale, item.rotation, item.position);
+                let parent = if item.parent_id != -1 { s.batched_sprites[item.parent_id as usize].as_ref().expect("NullReferenceException: batchedSprites[parentId]").relative_matrix } else { crate::engine::Mat4::IDENTITY };
+                item.m().relative_matrix = parent * matrix4x;
+            }
+            return;
+        }
+        let array2 = s.batched_sprites.clone();
+        for b in array2.iter() {
+            let b = b.as_ref().unwrap();
+            b.m().relative_matrix = crate::engine::Mat4::from_scale_rotation_translation(b.local_scale, b.rotation, b.position);
+        }
     }
 
     // public void Build()
@@ -229,7 +295,24 @@ impl tk2dStaticSpriteBatcher {
     //     }
     // }
     pub fn build(self: &Gc<Self>) {
-        todo_port!("tk2dStaticSpriteBatcher.Build")
+        use crate::btb2::compat_q20::mesh_alive;
+        self.upgrade_data();
+        let s = self.m();
+        if !mesh_alive(&s.mesh) {
+            s.mesh = Some(crate::btb2::compat_q20::new_mesh());
+            crate::btb2::compat_q20::set_mesh_filter_mesh(&s.base.game_object(), s.mesh.clone());
+        } else {
+            s.mesh.as_ref().unwrap().m().clear();
+        }
+        if mesh_alive(&s.collider_mesh) {
+            s.collider_mesh.as_ref().unwrap().m().destroy();
+            s.collider_mesh = None;
+        }
+        if s.batched_sprites.len() != 0 {
+            self.sort_batched_sprites();
+            self.build_render_mesh();
+            self.build_physics_mesh();
+        }
     }
 
     // private void SortBatchedSprites()
@@ -282,7 +365,46 @@ impl tk2dStaticSpriteBatcher {
     //     batchedSprites = list4.ToArray();
     // }
     pub fn sort_batched_sprites(self: &Gc<Self>) {
-        todo_port!("tk2dStaticSpriteBatcher.SortBatchedSprites")
+        let s = self.m();
+        let mut list: Vec<Option<Gc<tk2dBatchedSprite>>> = Vec::new();
+        let mut list2: Vec<Option<Gc<tk2dBatchedSprite>>> = Vec::new();
+        let mut list3: Vec<Option<Gc<tk2dBatchedSprite>>> = Vec::new();
+        let array = s.batched_sprites.clone();
+        for b in array.iter() {
+            let bs = b.as_ref().expect("NullReferenceException: batchedSprites[i]");
+            if !bs.is_drawn() {
+                list3.push(b.clone());
+                continue;
+            }
+            let material = self.get_material(b.clone());
+            if let Some(material) = material {
+                if material.render_queue == 2000 {
+                    list.push(b.clone());
+                } else {
+                    list2.push(b.clone());
+                }
+            } else {
+                list.push(b.clone());
+            }
+        }
+        let mut list4: Vec<Option<Gc<tk2dBatchedSprite>>> = Vec::with_capacity(list.len() + list2.len() + list3.len());
+        list4.extend(list);
+        list4.extend(list2);
+        list4.extend(list3);
+        let mut dictionary: std::collections::HashMap<usize, i32> = std::collections::HashMap::new();
+        let mut num = 0;
+        for item in list4.iter() {
+            dictionary.insert(item.as_ref().unwrap().addr(), num);
+            num += 1;
+        }
+        for item2 in list4.iter() {
+            let item2 = item2.as_ref().unwrap();
+            if item2.parent_id != -1 {
+                let key = s.batched_sprites[item2.parent_id as usize].as_ref().expect("NullReferenceException: batchedSprites[parentId]").addr();
+                item2.m().parent_id = *dictionary.get(&key).expect("KeyNotFoundException");
+            }
+        }
+        s.batched_sprites = list4;
     }
 
     // private Material GetMaterial(tk2dBatchedSprite bs)
@@ -295,7 +417,14 @@ impl tk2dStaticSpriteBatcher {
     //     };
     // }
     pub fn get_material(self: &Gc<Self>, bs: Option<Gc<tk2dBatchedSprite>>) -> Option<Gc<Material>> {
-        todo_port!("tk2dStaticSpriteBatcher.GetMaterial")
+        use crate::btb3::assembly_c_sharp::tk2d_batched_sprite::tk2dBatchedSprite_Type;
+        let bs = bs.expect("NullReferenceException: bs");
+        match bs.type_ {
+            tk2dBatchedSprite_Type::EmptyGameObject => None,
+            tk2dBatchedSprite_Type::TextMesh => self.all_text_mesh_data[bs.x_ref_id as usize].as_ref().expect("NullReferenceException: allTextMeshData[xRefId]")
+                .font.as_ref().expect("NullReferenceException: font").material_inst.clone(),
+            _ => bs.get_sprite_definition().expect("NullReferenceException: GetSpriteDefinition()").material_inst.clone(),
+        }
     }
 
     // private void BuildRenderMesh()
@@ -887,7 +1016,79 @@ impl tk2dStaticSpriteBatcher {
     //     meshCollider.sharedMesh = colliderMesh;
     // }
     pub fn build_physics_mesh3d(self: &Gc<Self>, mesh_collider: Option<Gc<Collider>>, flatten_depth: bool, num_vertices: i32, num_indices: i32) {
-        todo_port!("tk2dStaticSpriteBatcher.BuildPhysicsMesh3D")
+        use crate::btb3::assembly_c_sharp::tk2d_batched_sprite::{tk2dBatchedSprite_Type, tk2dBatchedSprite_Flags};
+        use crate::btb3::assembly_c_sharp::tk2d_sprite_definition::tk2dSpriteDefinition_ColliderType;
+        use crate::btb3::assembly_c_sharp::tk2d_sprite_geom_gen::tk2dSpriteGeomGen;
+        use crate::btb2::compat_q20 as cq;
+        use crate::engine::Mat4;
+        let s = self.m();
+        let mut mesh_collider = mesh_collider;
+        if mesh_collider.is_none() {
+            mesh_collider = Some(cq::add_mesh_collider(&s.base.game_object()));
+        }
+        if !cq::mesh_alive(&s.collider_mesh) {
+            s.collider_mesh = Some(cq::new_mesh());
+        } else {
+            s.collider_mesh.as_ref().unwrap().m().clear();
+        }
+        let mut num = 0;
+        let mut array: Vec<Vec3> = vec![Vec3::ZERO; num_vertices as usize];
+        let mut num2 = 0;
+        let mut array2: Vec<i32> = vec![0; num_indices as usize];
+        let mut identity = Mat4::IDENTITY;
+        identity.x_axis.x = s._scale.x;
+        identity.y_axis.y = s._scale.y;
+        identity.z_axis.z = s._scale.z;
+        let array3 = s.batched_sprites.clone();
+        for b in array3.iter() {
+            let b = b.as_ref().expect("NullReferenceException: batchedSprites[i]");
+            if !b.is_drawn() {
+                break;
+            }
+            let sprite_definition = b.get_sprite_definition();
+            let mut flag = false;
+            let mut flag2 = false;
+            let mut origin = Vec3::ZERO;
+            let mut extents = Vec3::ZERO;
+            match b.type_ {
+                tk2dBatchedSprite_Type::Sprite => {
+                    if sprite_definition.as_ref().map(|d| d.collider_type == tk2dSpriteDefinition_ColliderType::Mesh).unwrap_or(false) {
+                        flag = true;
+                    }
+                    if let Some(d) = sprite_definition.as_ref().filter(|d| d.collider_type == tk2dSpriteDefinition_ColliderType::Box) {
+                        flag2 = true;
+                        origin = d.collider_vertices[0];
+                        extents = d.collider_vertices[1];
+                    }
+                }
+                tk2dBatchedSprite_Type::TiledSprite | tk2dBatchedSprite_Type::SlicedSprite | tk2dBatchedSprite_Type::ClippedSprite => {
+                    flag2 = b.check_flag(tk2dBatchedSprite_Flags::Sprite_CreateBoxCollider);
+                    if flag2 {
+                        origin = b.cached_bounds_center();
+                        extents = b.cached_bounds_extents();
+                    }
+                }
+                _ => {}
+            }
+            let mut mat = identity * b.relative_matrix;
+            if flatten_depth {
+                mat.w_axis.z = 0.0;
+            }
+            if flag {
+                tk2dSpriteGeomGen::set_sprite_definition_mesh_data(&mut array, &mut array2, num, num2, num, sprite_definition.clone(), mat, b.base_scale);
+                let sd = sprite_definition.as_ref().unwrap();
+                num += sd.collider_vertices.len() as i32;
+                num2 += sd.collider_indices_fwd.len() as i32;
+            } else if flag2 {
+                tk2dSpriteGeomGen::set_box_mesh_data(&mut array, &mut array2, num, num2, num, origin, extents, mat, b.base_scale);
+                num += 8;
+                num2 += 36;
+            }
+        }
+        let cm = s.collider_mesh.clone().unwrap();
+        cm.m().set_vertices(array);
+        cq::mesh_set_triangles(&cm, &array2);
+        mesh_collider.unwrap().set_shared_mesh(Some(cm));
     }
 
     // public bool UsesSpriteCollection(tk2dSpriteCollectionData spriteCollection)
@@ -895,7 +1096,7 @@ impl tk2dStaticSpriteBatcher {
     //     return this.spriteCollection == spriteCollection;
     // }
     pub fn uses_sprite_collection(self: &Gc<Self>, sprite_collection: Option<Gc<tk2dSpriteCollectionData>>) -> bool {
-        todo_port!("tk2dStaticSpriteBatcher.UsesSpriteCollection")
+        crate::btb2::compat_q20::same(&self.sprite_collection, &sprite_collection)
     }
 
     // public void ForceBuild()
@@ -903,7 +1104,7 @@ impl tk2dStaticSpriteBatcher {
     //     Build();
     // }
     pub fn force_build(self: &Gc<Self>) {
-        todo_port!("tk2dStaticSpriteBatcher.ForceBuild")
+        self.build();
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

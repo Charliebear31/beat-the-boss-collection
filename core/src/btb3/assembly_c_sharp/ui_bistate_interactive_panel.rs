@@ -29,6 +29,11 @@ use crate::engine::scene::Component;
 use crate::engine::scene::GameObject;
 use crate::engine::scene::Remap;
 use crate::engine::scene::Transform;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q8::ctl as c6;
+use crate::btb3::assembly_c_sharp::pointer_info::POINTER_INFO_INPUT_EVENT;
+use crate::btb3::assembly_c_sharp::ui_manager::{UIManager, UIManager_PointerInfoDelegate};
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== UIBistateInteractivePanel
 /// C# MonoBehaviour `UIBistateInteractivePanel : UIPanelBase` (Assembly-CSharp\UIBistateInteractivePanel.cs:4).
@@ -104,7 +109,22 @@ impl UIBistateInteractivePanel {
     //     }
     // }
     pub fn panel_clicked(self: &Gc<Self>, ptr: POINTER_INFO) {
-        todo_port!("UIBistateInteractivePanel.PanelClicked")
+        let s_ = self.m();
+        if ptr.action_id == s_.last_action_id {
+            return;
+        }
+        s_.last_action_id = ptr.action_id;
+        if ptr.caller_is_control {
+            if s_.m_panel_state == UIBistateInteractivePanel_STATE::HIDDEN && s_.show_on_child_click {
+                self.set_panel_state(UIBistateInteractivePanel_STATE::SHOWING);
+            } else if s_.m_panel_state == UIBistateInteractivePanel_STATE::SHOWING && s_.dismiss_on_child_click {
+                self.set_panel_state(UIBistateInteractivePanel_STATE::HIDDEN);
+            }
+        } else if s_.always_show_on_click {
+            self.set_panel_state(UIBistateInteractivePanel_STATE::SHOWING);
+        } else {
+            self.toggle_state();
+        }
     }
 
     // public void ToggleState()
@@ -119,7 +139,11 @@ impl UIBistateInteractivePanel {
     //     }
     // }
     pub fn toggle_state(self: &Gc<Self>) {
-        todo_port!("UIBistateInteractivePanel.ToggleState")
+        if self.m_panel_state == UIBistateInteractivePanel_STATE::HIDDEN {
+            self.set_panel_state(UIBistateInteractivePanel_STATE::SHOWING);
+        } else {
+            self.set_panel_state(UIBistateInteractivePanel_STATE::HIDDEN);
+        }
     }
 
     // protected void SetPanelState(STATE s)
@@ -193,7 +217,7 @@ impl UIBistateInteractivePanel {
     //     StartTransition(UIPanelManager.SHOW_MODE.DismissForward);
     // }
     pub fn hide(self: &Gc<Self>) {
-        todo_port!("UIBistateInteractivePanel.Hide")
+        UIPanelBaseVirtual::start_transition(self.clone(), UIPanelManager_SHOW_MODE::DismissForward)
     }
 
     // public void Reveal()
@@ -201,7 +225,7 @@ impl UIBistateInteractivePanel {
     //     StartTransition(UIPanelManager.SHOW_MODE.BringInForward);
     // }
     pub fn reveal(self: &Gc<Self>) {
-        todo_port!("UIBistateInteractivePanel.Reveal")
+        UIPanelBaseVirtual::start_transition(self.clone(), UIPanelManager_SHOW_MODE::BringInForward)
     }
 
     // public void AddStateChangeDelegate(PanelStateChangeDelegate del)
@@ -209,7 +233,8 @@ impl UIBistateInteractivePanel {
     //     stateChangeDel = (PanelStateChangeDelegate)Delegate.Combine(stateChangeDel, del);
     // }
     pub fn add_state_change_delegate(self: &Gc<Self>, del: UIBistateInteractivePanel_PanelStateChangeDelegate) {
-        todo_port!("UIBistateInteractivePanel.AddStateChangeDelegate")
+        let s_ = self.m();
+        s_.state_change_del = c6::delegate_combine(s_.state_change_del.clone(), del);
     }
 
     // public void RemoveStateChangeDelegate(PanelStateChangeDelegate del)
@@ -217,7 +242,8 @@ impl UIBistateInteractivePanel {
     //     stateChangeDel = (PanelStateChangeDelegate)Delegate.Remove(stateChangeDel, del);
     // }
     pub fn remove_state_change_delegate(self: &Gc<Self>, del: UIBistateInteractivePanel_PanelStateChangeDelegate) {
-        todo_port!("UIBistateInteractivePanel.RemoveStateChangeDelegate")
+        let s_ = self.m();
+        s_.state_change_del = c6::delegate_remove(s_.state_change_del.clone(), del);
     }
 
     // public void SetStateChangeDelegate(PanelStateChangeDelegate del)
@@ -225,7 +251,7 @@ impl UIBistateInteractivePanel {
     //     stateChangeDel = del;
     // }
     pub fn set_state_change_delegate(self: &Gc<Self>, del: UIBistateInteractivePanel_PanelStateChangeDelegate) {
-        todo_port!("UIBistateInteractivePanel.SetStateChangeDelegate")
+        self.m().state_change_del = del;
     }
 
     // public static UIBistateInteractivePanel Create(string name, Vector3 pos)
@@ -235,7 +261,9 @@ impl UIBistateInteractivePanel {
     //     return (UIBistateInteractivePanel)gameObject.AddComponent(typeof(UIBistateInteractivePanel));
     // }
     pub fn create(name: &str, pos: Vec3) -> Option<Gc<UIBistateInteractivePanel>> {
-        todo_port!("UIBistateInteractivePanel.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        Some(crate::engine::scene::add_component(&game_object, UIBistateInteractivePanel::default()))
     }
 
     // public static UIBistateInteractivePanel Create(string name, Vector3 pos, Quaternion rotation)
@@ -246,7 +274,10 @@ impl UIBistateInteractivePanel {
     //     return (UIBistateInteractivePanel)gameObject.AddComponent(typeof(UIBistateInteractivePanel));
     // }
     pub fn create_1(name: &str, pos: Vec3, rotation: Quat) -> Option<Gc<UIBistateInteractivePanel>> {
-        todo_port!("UIBistateInteractivePanel.Create")
+        let game_object = GameObject::new(name);
+        game_object.transform.m().set_position(pos);
+        game_object.transform.m().set_rotation(rotation);
+        Some(crate::engine::scene::add_component(&game_object, UIBistateInteractivePanel::default()))
     }
 
     // get
@@ -254,7 +285,7 @@ impl UIBistateInteractivePanel {
     //     return m_panelState;
     // }
     pub fn state(self: &Gc<Self>) -> UIBistateInteractivePanel_STATE {
-        todo_port!("UIBistateInteractivePanel.State.get")
+        self.m_panel_state
     }
 
     // set
@@ -262,12 +293,12 @@ impl UIBistateInteractivePanel {
     //     SetPanelState(value);
     // }
     pub fn set_state(self: &Gc<Self>, value: UIBistateInteractivePanel_STATE) {
-        todo_port!("UIBistateInteractivePanel.State.set")
+        self.set_panel_state(value)
     }
 
     // => m_panelState == STATE.SHOWING
     pub fn is_showing(self: &Gc<Self>) -> bool {
-        todo_port!("UIBistateInteractivePanel.IsShowing.get")
+        self.m_panel_state == UIBistateInteractivePanel_STATE::SHOWING
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.
@@ -311,7 +342,7 @@ impl UIPanelBaseVirtual for UIBistateInteractivePanel {
 
     // => transitions
     fn transitions(self: Gc<Self>) -> Option<Gc<EZTransitionList>> {
-        todo_port!("UIBistateInteractivePanel.Transitions.get")
+        self.transitions.clone()
     }
 
     // public override void OnInput(POINTER_INFO ptr)
@@ -388,7 +419,11 @@ impl UIPanelBaseVirtual for UIBistateInteractivePanel {
     //     }
     // }
     fn start_transition(self: Gc<Self>, mode: UIPanelManager_SHOW_MODE) {
-        todo_port!("UIBistateInteractivePanel.StartTransition")
+        if mode == UIPanelManager_SHOW_MODE::BringInBack || mode == UIPanelManager_SHOW_MODE::BringInForward {
+            self.set_panel_state(UIBistateInteractivePanel_STATE::SHOWING);
+        } else {
+            self.set_panel_state(UIBistateInteractivePanel_STATE::HIDDEN);
+        }
     }
 }
 
@@ -496,3 +531,38 @@ impl UIBistateInteractivePanel_STATE {
 pub type UIBistateInteractivePanel_PanelStateChangeDelegate = Option<std::rc::Rc<dyn Fn(UIBistateInteractivePanel_STATE)>>;
 pub type UIBistateInteractivePanel_PanelStateChangeDelegate_Fn = std::rc::Rc<dyn Fn(UIBistateInteractivePanel_STATE)>;
 
+// PORT: helpers carried over with the reused BTB1/BTB2 bodies.
+thread_local! {
+    static CLICK_LISTENER_DELS: std::cell::RefCell<std::collections::HashMap<usize, std::rc::Rc<dyn Fn(POINTER_INFO)>>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+/// `ClickListener` as a delegate: one Rc per panel (C# compares delegates by target+method, so
+/// Add/Remove*PtrListener must see the same Rc).
+fn click_listener_del(this: &Gc<UIBistateInteractivePanel>) -> UIManager_PointerInfoDelegate {
+    let key = this.addr();
+    CLICK_LISTENER_DELS.with(|m| {
+        let mut m = m.borrow_mut();
+        if let Some(d) = m.get(&key) {
+            return Some(d.clone());
+        }
+        let w = this.downgrade();
+        let d: std::rc::Rc<dyn Fn(POINTER_INFO)> = std::rc::Rc::new(move |ptr| {
+            if let Some(t) = w.upgrade() {
+                t.click_listener(ptr);
+            }
+        });
+        m.insert(key, d.clone());
+        Some(d)
+    })
+}
+
+/// `Transform.IsChildOf(parent)`: true when `parent` is `t` or one of its ancestors.
+fn transform_is_child_of(t: &Gc<Transform>, parent: &Gc<Transform>) -> bool {
+    let mut cur = Some(t.clone());
+    while let Some(c) = cur {
+        if Gc::ptr_eq(&c, parent) {
+            return true;
+        }
+        cur = c.parent();
+    }
+    false
+}

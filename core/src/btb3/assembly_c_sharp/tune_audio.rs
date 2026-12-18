@@ -12,6 +12,9 @@ use crate::btb3::assembly_c_sharp::iez_linked_list_item::IEZLinkedListItem;
 use crate::engine::Gc;
 use crate::engine::audio::AudioSource;
 use crate::engine::scene::GameObject;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::ez_animation::EZAnimation_ANIM_TYPE;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== TuneAudio
 /// C# class `TuneAudio : EZAnimation` (Assembly-CSharp\TuneAudio.cs:3).
@@ -54,7 +57,9 @@ impl TuneAudio {
     //     return tuneAudio;
     // }
     pub fn do_(audio: Option<Gc<AudioSource>>, mode: EZAnimation_ANIM_MODE, begin: f32, dest: f32, interp: EZAnimation_Interpolator, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) -> Option<Gc<TuneAudio>> {
-        todo_port!("TuneAudio.Do")
+        let tune_audio = get_anim::<TuneAudio>(EZAnimation_ANIM_TYPE::TuneAudio).expect("InvalidCastException: (TuneAudio)GetAnimation");
+        tune_audio.start_2(audio, mode, begin, dest, interp, dur, delay, start_del, del);
+        Some(tune_audio)
     }
 
     // public static TuneAudio Do(AudioSource audio, ANIM_MODE mode, float dest, Interpolator interp, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -64,7 +69,9 @@ impl TuneAudio {
     //     return tuneAudio;
     // }
     pub fn do__1(audio: Option<Gc<AudioSource>>, mode: EZAnimation_ANIM_MODE, dest: f32, interp: EZAnimation_Interpolator, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) -> Option<Gc<TuneAudio>> {
-        todo_port!("TuneAudio.Do")
+        let tune_audio = get_anim::<TuneAudio>(EZAnimation_ANIM_TYPE::TuneAudio).expect("InvalidCastException: (TuneAudio)GetAnimation");
+        tune_audio.start_1(audio, mode, dest, interp, dur, delay, start_del, del);
+        Some(tune_audio)
     }
 
     // public void Start(AudioSource audio, ANIM_MODE mode, float dest, Interpolator interp, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -72,7 +79,8 @@ impl TuneAudio {
     //     Start(audio, mode, audio.pitch, dest, interp, dur, delay, startDel, del);
     // }
     pub fn start_1(self: &Gc<Self>, audio: Option<Gc<AudioSource>>, mode: EZAnimation_ANIM_MODE, dest: f32, interp: EZAnimation_Interpolator, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("TuneAudio.Start")
+        let p = audio.as_ref().expect("NullReferenceException: audio").pitch;
+        self.start_2(audio, mode, p, dest, interp, dur, delay, start_del, del);
     }
 
     // public void Start(AudioSource sub, ANIM_MODE mode, float begin, float dest, Interpolator interp, float dur, float delay, CompletionDelegate startDel, CompletionDelegate del)
@@ -102,7 +110,26 @@ impl TuneAudio {
     //     EZAnimator.instance.AddAnimation(this);
     // }
     pub fn start_2(self: &Gc<Self>, sub: Option<Gc<AudioSource>>, mode: EZAnimation_ANIM_MODE, begin: f32, dest: f32, interp: EZAnimation_Interpolator, dur: f32, delay: f32, start_del: EZAnimation_CompletionDelegate, del: EZAnimation_CompletionDelegate) {
-        todo_port!("TuneAudio.Start")
+        let s = self.m();
+        s.subject = sub;
+        s.start = begin;
+        s.base_class.m_mode = mode;
+        if mode == EZAnimation_ANIM_MODE::By {
+            s.delta = dest;
+        } else {
+            s.delta = dest - s.start;
+        }
+        s.end = s.start + s.delta;
+        s.base_class.interpolator = interp;
+        s.base_class.duration = dur;
+        s.base_class.m_wait = delay;
+        s.base_class.completed_delegate = del;
+        s.base_class.start_delegate = start_del;
+        EZAnimation::start_common(self);
+        if mode == EZAnimation_ANIM_MODE::FromTo && delay == 0.0 {
+            s.subject.as_ref().expect("NullReferenceException: subject").m().pitch = s.start;
+        }
+        add_anim(self);
     }
 }
 
@@ -128,7 +155,12 @@ impl EZAnimationVirtual for TuneAudio {
     //     base._end();
     // }
     fn _end(self: Gc<Self>) {
-        todo_port!("TuneAudio._end")
+        let s = self.m();
+        if !comp_null(&s.subject) {
+            set_volume(s.subject.as_ref().unwrap(), s.end);
+        }
+        // base._end() = EZAnimation._end: _stop()
+        EZAnimation::_stop(&self);
     }
 
     // protected override void LoopReset()
@@ -140,7 +172,11 @@ impl EZAnimationVirtual for TuneAudio {
     //     }
     // }
     fn loop_reset(self: Gc<Self>) {
-        todo_port!("TuneAudio.LoopReset")
+        let s = self.m();
+        if EZAnimation::mode(&self) == EZAnimation_ANIM_MODE::By && !s.base_class.restart_on_repeat {
+            s.start = s.end;
+            s.end = s.start + s.delta;
+        }
     }
 
     // protected override void WaitDone()
@@ -168,7 +204,14 @@ impl EZAnimationVirtual for TuneAudio {
     //     }
     // }
     fn do_anim(self: Gc<Self>) {
-        todo_port!("TuneAudio.DoAnim")
+        let s = self.m();
+        if comp_null(&s.subject) {
+            EZAnimation::_stop(&self);
+        } else {
+            let f = s.base_class.interpolator.clone().expect("NullReferenceException: interpolator");
+            let v = f(s.base_class.time_elapsed, s.start, s.delta, s.base_class.interval);
+            s.subject.as_ref().unwrap().m().pitch = v;
+        }
     }
 
     // public override bool Start(GameObject sub, AnimParams parms)
@@ -196,7 +239,25 @@ impl EZAnimationVirtual for TuneAudio {
     //     return true;
     // }
     fn start(self: Gc<Self>, sub: Option<Gc<GameObject>>, parms: Option<Gc<AnimParams>>) -> bool {
-        todo_port!("TuneAudio.Start")
+        if go_null(&sub) {
+            return false;
+        }
+        let s = self.m();
+        s.subject = sub.as_ref().unwrap().get_component::<AudioSource>();
+        if comp_null(&s.subject) {
+            return false;
+        }
+        let parms = parms.expect("NullReferenceException: parms");
+        s.base_class.ping_pong = parms.ping_pong;
+        s.base_class.restart_on_repeat = parms.restart_on_repeat;
+        s.base_class.repeat_delay = parms.repeat_delay;
+        if parms.mode == EZAnimation_ANIM_MODE::FromTo {
+            self.start_2(s.subject.clone(), parms.mode, parms.float_val, parms.float_val2, EZAnimation::get_interpolator(parms.easing), parms.duration, parms.delay, None, on_anim_end_del(&parms));
+        } else {
+            let p = s.subject.as_ref().unwrap().pitch;
+            self.start_2(s.subject.clone(), parms.mode, p, parms.float_val, EZAnimation::get_interpolator(parms.easing), parms.duration, parms.delay, None, on_anim_end_del(&parms));
+        }
+        true
     }
 }
 

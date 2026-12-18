@@ -12,6 +12,9 @@ use crate::engine::render::Material;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::language::Language;
 
 // ==================================================================== FontModel
 /// C# MonoBehaviour `FontModel : UnityEngine.MonoBehaviour` (Assembly-CSharp\FontModel.cs:3).
@@ -95,7 +98,11 @@ impl FontModel {
     //     return calibriMaterial;
     // }
     pub fn get_calibri_material(self: &Gc<Self>) -> Option<Gc<Material>> {
-        todo_port!("FontModel.GetCalibriMaterial")
+        let s = self.m();
+        if s.calibri_material.is_none() {
+            s.calibri_material = crate::btb2::compat_q17::resources_load_material("Font/Full/FontCalibriWhite");
+        }
+        s.calibri_material.clone()
     }
 
     // public TextAsset GetCooperFont()
@@ -119,7 +126,11 @@ impl FontModel {
     //     return cooperMaterial;
     // }
     pub fn get_cooper_material(self: &Gc<Self>) -> Option<Gc<Material>> {
-        todo_port!("FontModel.GetCooperMaterial")
+        let s = self.m();
+        if s.cooper_material.is_none() {
+            s.cooper_material = crate::btb2::compat_q17::resources_load_material("Font/Full/FontCooper");
+        }
+        s.cooper_material.clone()
     }
 
     // public TextAsset GetMyriadFont()
@@ -143,7 +154,11 @@ impl FontModel {
     //     return myriadMaterial;
     // }
     pub fn get_myriad_material(self: &Gc<Self>) -> Option<Gc<Material>> {
-        todo_port!("FontModel.GetMyriadMaterial")
+        let s = self.m();
+        if s.myriad_material.is_none() {
+            s.myriad_material = crate::btb2::compat_q17::resources_load_material("Font/Full/FontMyriadWhite");
+        }
+        s.myriad_material.clone()
     }
 
     // public TextAsset GetCooperYellowGreenFont()
@@ -191,7 +206,11 @@ impl FontModel {
     //     return myriadBrownOutlineMaterial;
     // }
     pub fn get_myriad_brown_outline_material(self: &Gc<Self>) -> Option<Gc<Material>> {
-        todo_port!("FontModel.GetMyriadBrownOutlineMaterial")
+        let s = self.m();
+        if s.myriad_brown_outline_material.is_none() {
+            s.myriad_brown_outline_material = crate::btb2::compat_q17::resources_load_material("Font/Full/FontMyriadBrownOutline");
+        }
+        s.myriad_brown_outline_material.clone()
     }
 
     // public TextAsset GetHeiticFont()
@@ -215,7 +234,11 @@ impl FontModel {
     //     return heiticMaterial;
     // }
     pub fn get_heitic_material(self: &Gc<Self>) -> Option<Gc<Material>> {
-        todo_port!("FontModel.GetHeiticMaterial")
+        let s = self.m();
+        if s.heitic_material.is_none() {
+            s.heitic_material = crate::btb2::compat_q17::resources_load_material("Font/Full/STHeitic");
+        }
+        s.heitic_material.clone()
     }
 
     // public TextAsset GetKoreanFont()
@@ -239,7 +262,11 @@ impl FontModel {
     //     return koreanMaterial;
     // }
     pub fn get_korean_material(self: &Gc<Self>) -> Option<Gc<Material>> {
-        todo_port!("FontModel.GetKoreanMaterial")
+        let s = self.m();
+        if s.korean_material.is_none() {
+            s.korean_material = crate::btb2::compat_q17::resources_load_material("Font/Full/FontKorean");
+        }
+        s.korean_material.clone()
     }
 
     // public TextAsset GetDiamondStoreFont()

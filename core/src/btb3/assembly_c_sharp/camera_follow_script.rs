@@ -10,6 +10,9 @@ use crate::engine::assets::Value;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb3::assembly_c_sharp::game_model::GameModel;
+use crate::btb3::assembly_c_sharp::screen_ratio::ScreenRatio;
 
 // ==================================================================== CameraFollowScript
 /// C# MonoBehaviour `CameraFollowScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\CameraFollowScript.cs:3).
@@ -65,7 +68,10 @@ impl CameraFollowScript {
     //     }
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("CameraFollowScript.Start")
+        if GameModel::screen_ratio() == ScreenRatio::iPhoneNarrow {
+            self.m().boss_bound_x *= 0.8;
+        } else if GameModel::screen_ratio() != ScreenRatio::iPhoneWide {
+        }
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

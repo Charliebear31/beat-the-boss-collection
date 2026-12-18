@@ -101,7 +101,29 @@ impl tk2dTileMap {
     //     }
     // }
     pub fn awake(self: &Gc<Self>) {
-        todo_port!("tk2dTileMap.Awake")
+        let s = self.m();
+        let mut flag = true;
+        if let Some(sci) = self.sprite_collection_inst().filter(|c| !c.base.is_destroyed()) {
+            if sci.build_key != s.sprite_collection_key || sci.need_material_instance {
+                flag = false;
+            }
+        }
+        // RuntimePlatform.WindowsEditor = 7, OSXEditor = 0
+        let platform = crate::engine::application::platform();
+        if platform == 7 || platform == 0 {
+            if (crate::engine::application::is_playing() && s._in_edit_mode) || !flag {
+                self.end_edit_mode();
+            } else if crate::btb2::compat_q20::alive(&s.sprite_collection) && s.data.is_some() && !crate::btb2::compat_q20::go_alive(&s.render_data) {
+                self.build_1(tk2dTileMap_BuildFlags::ForceBuild);
+            }
+        } else if s._in_edit_mode {
+            crate::btb2::compat_q20::log_error(&format!("Tilemap {} is still in edit mode. Please fix.Building overhead will be significant.", s.base.game_object().name));
+            self.end_edit_mode();
+        } else if !flag {
+            self.build_1(tk2dTileMap_BuildFlags::ForceBuild);
+        } else if crate::btb2::compat_q20::alive(&s.sprite_collection) && s.data.is_some() && !crate::btb2::compat_q20::go_alive(&s.render_data) {
+            self.build_1(tk2dTileMap_BuildFlags::ForceBuild);
+        }
     }
 
     // private void OnDestroy()
@@ -120,7 +142,15 @@ impl tk2dTileMap {
     //     }
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("tk2dTileMap.OnDestroy")
+        let s = self.m();
+        let array = s.layers.clone();
+        for layer in array.iter() {
+            layer.as_ref().expect("NullReferenceException: layers[i]").destroy_game_data(Some(self.clone()));
+        }
+        if crate::btb2::compat_q20::go_alive(&s.render_data) {
+            // tk2dUtil.DestroyImmediate(renderData)
+            crate::engine::scene::destroy_now(s.render_data.as_ref().unwrap());
+        }
     }
 
     // public void Build()
@@ -128,7 +158,7 @@ impl tk2dTileMap {
     //     Build(BuildFlags.Default);
     // }
     pub fn build(self: &Gc<Self>) {
-        todo_port!("tk2dTileMap.Build")
+        self.build_1(tk2dTileMap_BuildFlags::Default);
     }
 
     // public void ForceBuild()
@@ -136,7 +166,7 @@ impl tk2dTileMap {
     //     Build(BuildFlags.ForceBuild);
     // }
     pub fn force_build(self: &Gc<Self>) {
-        todo_port!("tk2dTileMap.ForceBuild")
+        self.build_1(tk2dTileMap_BuildFlags::ForceBuild);
     }
 
     // private void ClearSpawnedInstances()
@@ -169,7 +199,27 @@ impl tk2dTileMap {
     //     }
     // }
     pub fn clear_spawned_instances(self: &Gc<Self>) {
-        todo_port!("tk2dTileMap.ClearSpawnedInstances")
+        use crate::btb3::assembly_c_sharp_tk2d_runtime_tile_map::builder_util::BuilderUtil;
+        let s = self.m();
+        BuilderUtil::hide_tile_map_prefabs(Some(self.clone()));
+        for i in 0..s.layers.len() {
+            let layer = s.layers[i].clone().expect("NullReferenceException: layers[i]");
+            let sc = layer.sprite_channel.clone().expect("NullReferenceException: spriteChannel");
+            for j in 0..sc.chunks.len() {
+                let sprite_chunk = sc.chunks[j].clone().expect("NullReferenceException: chunks[j]");
+                if crate::btb2::compat_q20::go_alive(&sprite_chunk.game_object) {
+                    let transform = sprite_chunk.game_object.as_ref().unwrap().transform.clone();
+                    let mut list: Vec<Gc<crate::engine::scene::Transform>> = Vec::new();
+                    for k in 0..transform.child_count() {
+                        list.push(transform.get_child(k));
+                    }
+                    for l in 0..list.len() {
+                        // tk2dUtil.DestroyImmediate(list[l].gameObject)
+                        crate::engine::scene::destroy_now(&list[l].game_object());
+                    }
+                }
+            }
+        }
     }
 
     // private void SetPrefabsRootActive(bool active)
@@ -180,7 +230,10 @@ impl tk2dTileMap {
     //     }
     // }
     pub fn set_prefabs_root_active(self: &Gc<Self>, active: bool) {
-        todo_port!("tk2dTileMap.SetPrefabsRootActive")
+        use crate::btb3::assembly_c_sharp::tk2d_util::tk2dUtil;
+        if crate::btb2::compat_q20::go_alive(&self.prefabs_root) {
+            tk2dUtil::set_active(self.prefabs_root.clone(), active);
+        }
     }
 
     // public void Build(BuildFlags buildFlags)
@@ -253,7 +306,64 @@ impl tk2dTileMap {
     //     }
     // }
     pub fn build_1(self: &Gc<Self>, build_flags: tk2dTileMap_BuildFlags) {
-        todo_port!("tk2dTileMap.Build")
+        use crate::btb3::assembly_c_sharp::tk2d_sprite_definition::tk2dSpriteDefinition_PhysicsEngine;
+        use crate::btb3::assembly_c_sharp_tk2d_runtime_tile_map::builder_util::BuilderUtil;
+        use crate::btb3::assembly_c_sharp_tk2d_runtime_tile_map::render_mesh_builder::RenderMeshBuilder;
+        use crate::btb3::assembly_c_sharp_tk2d_runtime_tile_map::collider_builder2d::ColliderBuilder2D;
+        use crate::btb3::assembly_c_sharp_tk2d_runtime_tile_map::collider_builder3d::ColliderBuilder3D;
+        let s = self.m();
+        if !(s.data.is_some()) || !crate::btb2::compat_q20::alive(&s.sprite_collection) {
+            return;
+        }
+        let data = s.data.clone().unwrap();
+        let count = self.sprite_collection_inst().expect("NullReferenceException: SpriteCollectionInst").count();
+        // data.tilePrefabs == null: a serialized array is never null; Array.Resize keeps the first entries.
+        if data.tile_prefabs.len() as i32 != count {
+            data.m().tile_prefabs.resize(count.max(0) as usize, None);
+        }
+        BuilderUtil::init_data_store(Some(self.clone()));
+        if let Some(sci) = self.sprite_collection_inst().filter(|c| !c.base.is_destroyed()) {
+            sci.init_material_ids();
+        }
+        let mut flag = (build_flags.0 & tk2dTileMap_BuildFlags::ForceBuild.0) != 0;
+        if let Some(sci) = self.sprite_collection_inst().filter(|c| !c.base.is_destroyed()) {
+            if sci.build_key != s.sprite_collection_key {
+                flag = true;
+            }
+        }
+        let mut dictionary: uc::Dictionary<Option<Gc<Layer>>, bool> = uc::Dictionary::new();
+        for i in 0..s.layers.len() {
+            let layer = s.layers[i].clone();
+            if let Some(l) = &layer {
+                if crate::btb2::compat_q20::go_alive(&l.game_object) {
+                    dictionary.set(layer.clone(), l.game_object.as_ref().unwrap().active_self);
+                }
+            }
+        }
+        if flag {
+            self.clear_spawned_instances();
+        }
+        BuilderUtil::create_render_data(Some(self.clone()), s._in_edit_mode, &mut dictionary);
+        RenderMeshBuilder::build(Some(self.clone()), s._in_edit_mode, flag);
+        if !s._in_edit_mode {
+            let first_valid_definition = self.sprite_collection_inst().expect("NullReferenceException: SpriteCollectionInst").first_valid_definition();
+            if first_valid_definition.as_ref().map(|d| d.physics_engine == tk2dSpriteDefinition_PhysicsEngine::Physics2D).unwrap_or(false) {
+                ColliderBuilder2D::build(Some(self.clone()), flag);
+            } else {
+                ColliderBuilder3D::build(Some(self.clone()), flag);
+            }
+            BuilderUtil::spawn_prefabs(Some(self.clone()), flag);
+        }
+        let array = s.layers.clone();
+        for layer2 in array.iter() {
+            layer2.as_ref().expect("NullReferenceException: layers[i]").clear_dirty_flag();
+        }
+        if let Some(cc) = s.color_channel.clone() {
+            cc.clear_dirty_flag();
+        }
+        if let Some(sci) = self.sprite_collection_inst().filter(|c| !c.base.is_destroyed()) {
+            s.sprite_collection_key = sci.build_key;
+        }
     }
 
     // public bool GetTileAtPosition(Vector3 position, out int x, out int y)
@@ -266,7 +376,13 @@ impl tk2dTileMap {
     //     return tileFracAtPosition;
     // }
     pub fn get_tile_at_position(self: &Gc<Self>, position: Vec3, x: &mut i32, y: &mut i32) -> bool {
-        todo_port!("tk2dTileMap.GetTileAtPosition")
+        let mut x2 = 0.0f32;
+        let mut y2 = 0.0f32;
+        let tile_frac_at_position = self.get_tile_frac_at_position(position, &mut x2, &mut y2);
+        use crate::engine::clr::ClrCast as _;
+        *x = x2.cvt_i32();
+        *y = y2.cvt_i32();
+        tile_frac_at_position
     }
 
     // public bool GetTileFracAtPosition(Vector3 position, out float x, out float y)
@@ -328,7 +444,52 @@ impl tk2dTileMap {
     //     return false;
     // }
     pub fn get_tile_frac_at_position(self: &Gc<Self>, position: Vec3, x: &mut f32, y: &mut f32) -> bool {
-        todo_port!("tk2dTileMap.GetTileFracAtPosition")
+        use crate::btb3::assembly_c_sharp::tk2d_tile_map_data::tk2dTileMapData_TileType;
+        use crate::engine::clr::ClrCast as _;
+        let s = self.m();
+        let data = s.data.clone().expect("NullReferenceException: data");
+        match data.tile_type {
+            tk2dTileMapData_TileType::Rectangular => {
+                let vector2 = s.base.transform().world_to_local().project_point3(position);
+                *x = (vector2.x - data.tile_origin.x) / data.tile_size.x;
+                *y = (vector2.y - data.tile_origin.y) / data.tile_size.y;
+                return *x >= 0.0 && *x < s.width as f32 && *y >= 0.0 && *y < s.height as f32;
+            }
+            tk2dTileMapData_TileType::Isometric => {
+                if data.tile_size.x != 0.0 {
+                    let num = data.tile_size.y.atan2(data.tile_size.x / 2.0);
+                    let vector = s.base.transform().world_to_local().project_point3(position);
+                    *x = (vector.x - data.tile_origin.x) / data.tile_size.x;
+                    *y = (vector.y - data.tile_origin.y) / data.tile_size.y;
+                    let num2 = *y * 0.5;
+                    let num3 = num2.cvt_i32();
+                    let num4 = num2 - num3 as f32;
+                    let num5 = *x % 1.0;
+                    *x = (*x).cvt_i32() as f32;
+                    *y = (num3 * 2) as f32;
+                    if num5 > 0.5 {
+                        if num4 > 0.5 && (1.0 - num4).atan2((num5 - 0.5) * 2.0) < num {
+                            *y += 1.0;
+                        } else if num4 < 0.5 && num4.atan2((num5 - 0.5) * 2.0) < num {
+                            *y -= 1.0;
+                        }
+                    } else if num5 < 0.5 {
+                        if num4 > 0.5 && (num4 - 0.5).atan2(num5 * 2.0) > num {
+                            *y += 1.0;
+                            *x -= 1.0;
+                        }
+                        if num4 < 0.5 && num4.atan2((0.5 - num5) * 2.0) < num {
+                            *y -= 1.0;
+                            *x -= 1.0;
+                        }
+                    }
+                    return *x >= 0.0 && *x < s.width as f32 && *y >= 0.0 && *y < s.height as f32;
+                }
+            }
+        }
+        *x = 0.0;
+        *y = 0.0;
+        false
     }
 
     // public Vector3 GetTilePosition(int x, int y)
@@ -359,7 +520,16 @@ impl tk2dTileMap {
     //     return layers[layer].GetTile(x, y);
     // }
     pub fn get_tile_id_at_position(self: &Gc<Self>, position: Vec3, layer: i32) -> i32 {
-        todo_port!("tk2dTileMap.GetTileIdAtPosition")
+        let s = self.m();
+        if layer < 0 || layer >= s.layers.len() as i32 {
+            return -1;
+        }
+        let mut x = 0;
+        let mut y = 0;
+        if !self.get_tile_at_position(position, &mut x, &mut y) {
+            return -1;
+        }
+        s.layers[layer as usize].as_ref().expect("NullReferenceException: layers[layer]").get_tile(x, y)
     }
 
     // public TileInfo GetTileInfoForTileId(int tileId)
@@ -367,7 +537,7 @@ impl tk2dTileMap {
     //     return data.GetTileInfoForSprite(tileId);
     // }
     pub fn get_tile_info_for_tile_id(self: &Gc<Self>, tile_id: i32) -> Option<Gc<TileInfo>> {
-        todo_port!("tk2dTileMap.GetTileInfoForTileId")
+        self.data.clone().expect("NullReferenceException: data").get_tile_info_for_sprite(tile_id)
     }
 
     // public Color GetInterpolatedColorAtPosition(Vector3 position)
@@ -403,7 +573,35 @@ impl tk2dTileMap {
     //     return Color.Lerp(a3, b3, t2);
     // }
     pub fn get_interpolated_color_at_position(self: &Gc<Self>, position: Vec3) -> Vec4 {
-        todo_port!("tk2dTileMap.GetInterpolatedColorAtPosition")
+        use crate::engine::clr::ClrCast as _;
+        let s = self.m();
+        let data = s.data.clone().expect("NullReferenceException: data");
+        let vector = s.base.transform().world_to_local().project_point3(position);
+        let num = ((vector.x - data.tile_origin.x) / data.tile_size.x).cvt_i32();
+        let num2 = ((vector.y - data.tile_origin.y) / data.tile_size.y).cvt_i32();
+        let Some(cc) = s.color_channel.clone().filter(|c| !c.is_empty()) else { return Vec4::new(1.0, 1.0, 1.0, 1.0) };
+        if num < 0 || num >= s.width || num2 < 0 || num2 >= s.height {
+            return cc.clear_color;
+        }
+        let mut offset = 0;
+        let color_chunk = cc.find_chunk_and_coordinate(num, num2, &mut offset).expect("NullReferenceException: colorChunk");
+        if color_chunk.empty() {
+            return cc.clear_color;
+        }
+        let num3 = s.partition_size_x + 1;
+        let a = color_chunk.colors[offset as usize].to_color();
+        let b = color_chunk.colors[(offset + 1) as usize].to_color();
+        let a2 = color_chunk.colors[(offset + num3) as usize].to_color();
+        let b2 = color_chunk.colors[(offset + num3 + 1) as usize].to_color();
+        let num4 = num as f32 * data.tile_size.x + data.tile_origin.x;
+        let num5 = num2 as f32 * data.tile_size.y + data.tile_origin.y;
+        let t = (vector.x - num4) / data.tile_size.x;
+        let t2 = (vector.y - num5) / data.tile_size.y;
+        // Color.Lerp clamps t to [0, 1]
+        let lerp = |p: Vec4, q: Vec4, t: f32| { let t = crate::btb2::compat_q20::clamp01(t); Vec4::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, p.z + (q.z - p.z) * t, p.w + (q.w - p.w) * t) };
+        let a3 = lerp(a, b, t);
+        let b3 = lerp(a2, b2, t);
+        lerp(a3, b3, t2)
     }
 
     // public bool UsesSpriteCollection(tk2dSpriteCollectionData spriteCollection)
@@ -411,7 +609,12 @@ impl tk2dTileMap {
     //     return this.spriteCollection != null && (spriteCollection == this.spriteCollection || spriteCollection == this.spriteCollection.inst);
     // }
     pub fn uses_sprite_collection(self: &Gc<Self>, sprite_collection: Option<Gc<tk2dSpriteCollectionData>>) -> bool {
-        todo_port!("tk2dTileMap.UsesSpriteCollection")
+        let s = self.m();
+        if !crate::btb2::compat_q20::alive(&s.sprite_collection) {
+            return false;
+        }
+        let sc = s.sprite_collection.clone().unwrap();
+        crate::btb2::compat_q20::same(&sprite_collection, &s.sprite_collection) || crate::btb2::compat_q20::same(&sprite_collection, &sc.inst())
     }
 
     // public void EndEditMode()
@@ -426,14 +629,21 @@ impl tk2dTileMap {
     //     }
     // }
     pub fn end_edit_mode(self: &Gc<Self>) {
-        todo_port!("tk2dTileMap.EndEditMode")
+        let s = self.m();
+        s._in_edit_mode = false;
+        self.set_prefabs_root_active(true);
+        self.build_1(tk2dTileMap_BuildFlags::ForceBuild);
+        if crate::btb2::compat_q20::go_alive(&s.prefabs_root) {
+            // tk2dUtil.DestroyImmediate(prefabsRoot)
+            crate::engine::scene::destroy_now(s.prefabs_root.as_ref().unwrap());
+            s.prefabs_root = None;
+        }
     }
 
     // public void TouchMesh(Mesh mesh)
     // {
     // }
     pub fn touch_mesh(self: &Gc<Self>, mesh: Option<Gc<Mesh>>) {
-        todo_port!("tk2dTileMap.TouchMesh")
     }
 
     // public void DestroyMesh(Mesh mesh)
@@ -441,7 +651,10 @@ impl tk2dTileMap {
     //     tk2dUtil.DestroyImmediate(mesh);
     // }
     pub fn destroy_mesh(self: &Gc<Self>, mesh: Option<Gc<Mesh>>) {
-        todo_port!("tk2dTileMap.DestroyMesh")
+        // tk2dUtil.DestroyImmediate(mesh)
+        if let Some(m) = &mesh {
+            m.m().destroy();
+        }
     }
 
     // public int GetTilePrefabsListCount()
@@ -449,7 +662,7 @@ impl tk2dTileMap {
     //     return tilePrefabsList.Count;
     // }
     pub fn get_tile_prefabs_list_count(self: &Gc<Self>) -> i32 {
-        todo_port!("tk2dTileMap.GetTilePrefabsListCount")
+        self.tile_prefabs_list.len() as i32
     }
 
     // public void GetTilePrefabsListItem(int index, out int x, out int y, out int layer, out GameObject instance)
@@ -461,7 +674,11 @@ impl tk2dTileMap {
     //     instance = tilemapPrefabInstance.instance;
     // }
     pub fn get_tile_prefabs_list_item(self: &Gc<Self>, index: i32, x: &mut i32, y: &mut i32, layer: &mut i32, instance: &mut Option<Gc<GameObject>>) {
-        todo_port!("tk2dTileMap.GetTilePrefabsListItem")
+        let t = self.tile_prefabs_list[index as usize].clone().expect("NullReferenceException: tilePrefabsList[index]");
+        *x = t.x;
+        *y = t.y;
+        *layer = t.layer;
+        *instance = t.instance.clone();
     }
 
     // public void SetTilePrefabsList(List<int> xs, List<int> ys, List<int> layers, List<GameObject> instances)
@@ -479,7 +696,17 @@ impl tk2dTileMap {
     //     }
     // }
     pub fn set_tile_prefabs_list(self: &Gc<Self>, xs: &mut Vec<i32>, ys: &mut Vec<i32>, layers: &mut Vec<i32>, instances: &mut Vec<Option<Gc<GameObject>>>) {
-        todo_port!("tk2dTileMap.SetTilePrefabsList")
+        let s = self.m();
+        let count = instances.len();
+        s.tile_prefabs_list = Vec::with_capacity(count);
+        for i in 0..count {
+            let mut t = tk2dTileMap_TilemapPrefabInstance::default();
+            t.x = xs[i];
+            t.y = ys[i];
+            t.layer = layers[i];
+            t.instance = instances[i].clone();
+            s.tile_prefabs_list.push(Some(Gc::new(t)));
+        }
     }
 
     // public int GetTile(int x, int y, int layer)
@@ -491,7 +718,10 @@ impl tk2dTileMap {
     //     return layers[layer].GetTile(x, y);
     // }
     pub fn get_tile(self: &Gc<Self>, x: i32, y: i32, layer: i32) -> i32 {
-        todo_port!("tk2dTileMap.GetTile")
+        if layer < 0 || layer >= self.layers.len() as i32 {
+            return -1;
+        }
+        self.layers[layer as usize].as_ref().expect("NullReferenceException: layers[layer]").get_tile(x, y)
     }
 
     // public tk2dTileFlags GetTileFlags(int x, int y, int layer)
@@ -503,7 +733,10 @@ impl tk2dTileMap {
     //     return layers[layer].GetTileFlags(x, y);
     // }
     pub fn get_tile_flags(self: &Gc<Self>, x: i32, y: i32, layer: i32) -> tk2dTileFlags {
-        todo_port!("tk2dTileMap.GetTileFlags")
+        if layer < 0 || layer >= self.layers.len() as i32 {
+            return tk2dTileFlags::None;
+        }
+        self.layers[layer as usize].as_ref().expect("NullReferenceException: layers[layer]").get_tile_flags(x, y)
     }
 
     // public void SetTile(int x, int y, int layer, int tile)
@@ -514,7 +747,9 @@ impl tk2dTileMap {
     //     }
     // }
     pub fn set_tile(self: &Gc<Self>, x: i32, y: i32, layer: i32, tile: i32) {
-        todo_port!("tk2dTileMap.SetTile")
+        if layer >= 0 && layer < self.layers.len() as i32 {
+            self.layers[layer as usize].as_ref().expect("NullReferenceException: layers[layer]").set_tile(x, y, tile);
+        }
     }
 
     // public void SetTileFlags(int x, int y, int layer, tk2dTileFlags flags)
@@ -525,7 +760,9 @@ impl tk2dTileMap {
     //     }
     // }
     pub fn set_tile_flags(self: &Gc<Self>, x: i32, y: i32, layer: i32, flags: tk2dTileFlags) {
-        todo_port!("tk2dTileMap.SetTileFlags")
+        if layer >= 0 && layer < self.layers.len() as i32 {
+            self.layers[layer as usize].as_ref().expect("NullReferenceException: layers[layer]").set_tile_flags(x, y, flags);
+        }
     }
 
     // public void ClearTile(int x, int y, int layer)
@@ -536,7 +773,9 @@ impl tk2dTileMap {
     //     }
     // }
     pub fn clear_tile(self: &Gc<Self>, x: i32, y: i32, layer: i32) {
-        todo_port!("tk2dTileMap.ClearTile")
+        if layer >= 0 && layer < self.layers.len() as i32 {
+            self.layers[layer as usize].as_ref().expect("NullReferenceException: layers[layer]").clear_tile(x, y);
+        }
     }
 
     // get
@@ -544,7 +783,7 @@ impl tk2dTileMap {
     //     return spriteCollection;
     // }
     pub fn editor__sprite_collection(self: &Gc<Self>) -> Option<Gc<tk2dSpriteCollectionData>> {
-        todo_port!("tk2dTileMap.Editor__SpriteCollection.get")
+        self.sprite_collection.clone()
     }
 
     // set
@@ -552,7 +791,7 @@ impl tk2dTileMap {
     //     spriteCollection = value;
     // }
     pub fn set_editor__sprite_collection(self: &Gc<Self>, value: Option<Gc<tk2dSpriteCollectionData>>) {
-        todo_port!("tk2dTileMap.Editor__SpriteCollection.set")
+        self.m().sprite_collection = value;
     }
 
     // get
@@ -564,17 +803,20 @@ impl tk2dTileMap {
     //     return null;
     // }
     pub fn sprite_collection_inst(self: &Gc<Self>) -> Option<Gc<tk2dSpriteCollectionData>> {
-        todo_port!("tk2dTileMap.SpriteCollectionInst.get")
+        if crate::btb2::compat_q20::alive(&self.sprite_collection) {
+            return self.sprite_collection.as_ref().unwrap().inst();
+        }
+        None
     }
 
     // => _inEditMode
     pub fn allow_edit(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dTileMap.AllowEdit.get")
+        self._in_edit_mode
     }
 
     // => tilePrefabsList
     pub fn tile_prefabs_list(self: &Gc<Self>) -> Vec<Option<Gc<tk2dTileMap_TilemapPrefabInstance>>> {
-        todo_port!("tk2dTileMap.TilePrefabsList.get")
+        self.tile_prefabs_list.clone()
     }
 
     // get
@@ -582,7 +824,7 @@ impl tk2dTileMap {
     //     return layers;
     // }
     pub fn layers(self: &Gc<Self>) -> Vec<Option<Gc<Layer>>> {
-        todo_port!("tk2dTileMap.Layers.get")
+        self.layers.clone()
     }
 
     // set
@@ -590,7 +832,7 @@ impl tk2dTileMap {
     //     layers = value;
     // }
     pub fn set_layers(self: &Gc<Self>, value: Vec<Option<Gc<Layer>>>) {
-        todo_port!("tk2dTileMap.Layers.set")
+        self.m().layers = value;
     }
 
     // get
@@ -598,7 +840,7 @@ impl tk2dTileMap {
     //     return colorChannel;
     // }
     pub fn color_channel(self: &Gc<Self>) -> Option<Gc<ColorChannel>> {
-        todo_port!("tk2dTileMap.ColorChannel.get")
+        self.color_channel.clone()
     }
 
     // set
@@ -606,7 +848,7 @@ impl tk2dTileMap {
     //     colorChannel = value;
     // }
     pub fn set_color_channel(self: &Gc<Self>, value: Option<Gc<ColorChannel>>) {
-        todo_port!("tk2dTileMap.ColorChannel.set")
+        self.m().color_channel = value;
     }
 
     // get
@@ -614,7 +856,7 @@ impl tk2dTileMap {
     //     return prefabsRoot;
     // }
     pub fn prefabs_root(self: &Gc<Self>) -> Option<Gc<GameObject>> {
-        todo_port!("tk2dTileMap.PrefabsRoot.get")
+        self.prefabs_root.clone()
     }
 
     // set
@@ -622,7 +864,7 @@ impl tk2dTileMap {
     //     prefabsRoot = value;
     // }
     pub fn set_prefabs_root(self: &Gc<Self>, value: Option<Gc<GameObject>>) {
-        todo_port!("tk2dTileMap.PrefabsRoot.set")
+        self.m().prefabs_root = value;
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

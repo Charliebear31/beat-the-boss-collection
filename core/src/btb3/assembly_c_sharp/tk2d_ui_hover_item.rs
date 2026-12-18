@@ -47,7 +47,7 @@ impl tk2dUIHoverItem {
     //     SetState();
     // }
     pub fn start(self: &Gc<Self>) {
-        todo_port!("tk2dUIHoverItem.Start")
+        self.set_state();
     }
 
     // private void OnEnable()
@@ -59,7 +59,13 @@ impl tk2dUIHoverItem {
     //     }
     // }
     pub fn on_enable(self: &Gc<Self>) {
-        todo_port!("tk2dUIHoverItem.OnEnable")
+        use crate::btb2::compat_q20 as cq;
+        let ui_item = self.base_class.ui_item.clone();
+        if cq::alive(&ui_item) {
+            let ui_item = ui_item.unwrap();
+            cq::ev_add(&mut ui_item.m().on_hover_over, cq::handler0(self, "HoverOver", |s| s.hover_over()));
+            cq::ev_add(&mut ui_item.m().on_hover_out, cq::handler0(self, "HoverOut", |s| s.hover_out()));
+        }
     }
 
     // private void OnDisable()
@@ -71,7 +77,13 @@ impl tk2dUIHoverItem {
     //     }
     // }
     pub fn on_disable(self: &Gc<Self>) {
-        todo_port!("tk2dUIHoverItem.OnDisable")
+        use crate::btb2::compat_q20 as cq;
+        let ui_item = self.base_class.ui_item.clone();
+        if cq::alive(&ui_item) {
+            let ui_item = ui_item.unwrap();
+            cq::ev_remove(&mut ui_item.m().on_hover_over, &cq::handler0(self, "HoverOver", |s| s.hover_over()));
+            cq::ev_remove(&mut ui_item.m().on_hover_out, &cq::handler0(self, "HoverOut", |s| s.hover_out()));
+        }
     }
 
     // private void HoverOver()
@@ -79,7 +91,7 @@ impl tk2dUIHoverItem {
     //     IsOver = true;
     // }
     pub fn hover_over(self: &Gc<Self>) {
-        todo_port!("tk2dUIHoverItem.HoverOver")
+        self.set_is_over(true);
     }
 
     // private void HoverOut()
@@ -87,7 +99,7 @@ impl tk2dUIHoverItem {
     //     IsOver = false;
     // }
     pub fn hover_out(self: &Gc<Self>) {
-        todo_port!("tk2dUIHoverItem.HoverOut")
+        self.set_is_over(false);
     }
 
     // public void SetState()
@@ -96,7 +108,8 @@ impl tk2dUIHoverItem {
     //     tk2dUIBaseItemControl.ChangeGameObjectActiveStateWithNullCheck(outStateGO, !isOver);
     // }
     pub fn set_state(self: &Gc<Self>) {
-        todo_port!("tk2dUIHoverItem.SetState")
+        tk2dUIBaseItemControl::change_game_object_active_state_with_null_check(self.over_state_go.clone(), self.is_over);
+        tk2dUIBaseItemControl::change_game_object_active_state_with_null_check(self.out_state_go.clone(), !self.is_over);
     }
 
     // get
@@ -104,7 +117,7 @@ impl tk2dUIHoverItem {
     //     return isOver;
     // }
     pub fn is_over(self: &Gc<Self>) -> bool {
-        todo_port!("tk2dUIHoverItem.IsOver.get")
+        self.is_over
     }
 
     // set
@@ -121,7 +134,13 @@ impl tk2dUIHoverItem {
     //     }
     // }
     pub fn set_is_over(self: &Gc<Self>, value: bool) {
-        todo_port!("tk2dUIHoverItem.IsOver.set")
+        if self.is_over != value {
+            self.m().is_over = value;
+            self.set_state();
+            crate::btb2::compat_q20::fire1(&self.on_toggle_hover, Some(self.clone()));
+            let name = self.send_message_on_toggle_hover_method_name.clone();
+            tk2dUIBaseItemControl::do_send_message(self, &name, Some(std::rc::Rc::new(self.clone()) as std::rc::Rc<dyn std::any::Any>));
+        }
     }
 
     /// Unity serialization: fills the serialized fields (base class first) from a scene/prefab field tree.

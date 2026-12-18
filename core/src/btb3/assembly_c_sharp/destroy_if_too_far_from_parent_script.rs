@@ -10,6 +10,10 @@ use crate::engine::physics::Collider;
 use crate::engine::scene::Base;
 use crate::engine::scene::Component;
 use crate::engine::scene::Remap;
+// PORT: imports carried over with the reused BTB1/BTB2 bodies.
+use crate::btb2::compat_q13 as cq;
+use crate::engine::coroutine;
+use crate::btb3::compat_b2::*;
 
 // ==================================================================== DestroyIfTooFarFromParentScript
 /// C# MonoBehaviour `DestroyIfTooFarFromParentScript : UnityEngine.MonoBehaviour` (Assembly-CSharp\DestroyIfTooFarFromParentScript.cs:5).
@@ -50,7 +54,13 @@ impl DestroyIfTooFarFromParentScript {
     //     StartCoroutine(DestroyIfTooFarFromBossEnum());
     // }
     pub fn init_script(self: &Gc<Self>, i_parent_collider: Option<Gc<Collider>>, i_destroy_if_too_far_handler: DestroyIfTooFarFromParentScript_DestroyIfTooFarDelegate, i_destroy_automatically: bool, i_overlap_radius: f32) {
-        todo_port!("DestroyIfTooFarFromParentScript.InitScript")
+        self.m().destroy_if_too_far_handler = i_destroy_if_too_far_handler;
+        let combined = cq::del_combine(self.destroy_if_too_far_delegate.clone(), self.destroy_if_too_far_handler.clone());
+        self.m().destroy_if_too_far_delegate = combined;
+        self.m().parent_collider = i_parent_collider;
+        self.m().overlap_radius = i_overlap_radius;
+        self.m().destroy_automatically = i_destroy_automatically;
+        coroutine::start_coroutine(&self.base, DestroyIfTooFarFromParentScript::destroy_if_too_far_from_boss_enum(self.clone()));
     }
 
     // public void InitScript(Collider iParentCollider, DestroyIfTooFarDelegate iDestroyIfTooFarHandler, bool iDestroyAutomatically)
@@ -58,7 +68,7 @@ impl DestroyIfTooFarFromParentScript {
     //     InitScript(iParentCollider, iDestroyIfTooFarHandler, iDestroyAutomatically, overlapRadius);
     // }
     pub fn init_script_1(self: &Gc<Self>, i_parent_collider: Option<Gc<Collider>>, i_destroy_if_too_far_handler: DestroyIfTooFarFromParentScript_DestroyIfTooFarDelegate, i_destroy_automatically: bool) {
-        todo_port!("DestroyIfTooFarFromParentScript.InitScript")
+        self.init_script(i_parent_collider, i_destroy_if_too_far_handler, i_destroy_automatically, self.overlap_radius);
     }
 
     // private IEnumerator DestroyIfTooFarFromBossEnum()
@@ -100,7 +110,9 @@ impl DestroyIfTooFarFromParentScript {
     //     destroyIfTooFarDelegate = (DestroyIfTooFarDelegate)Delegate.Combine(destroyIfTooFarDelegate, destroyIfTooFarHandler);
     // }
     pub fn on_destroy(self: &Gc<Self>) {
-        todo_port!("DestroyIfTooFarFromParentScript.OnDestroy")
+        // Combine (not Remove) as in the C#.
+        let combined = cq::del_combine(self.destroy_if_too_far_delegate.clone(), self.destroy_if_too_far_handler.clone());
+        self.m().destroy_if_too_far_delegate = combined;
     }
 
     /// Unity serialization: fills the serialized fields from a scene/prefab field tree.

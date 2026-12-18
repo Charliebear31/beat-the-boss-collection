@@ -37,6 +37,9 @@ pub fn on(key: &str) -> bool { events::setting(key).as_deref() == Some("on") }
 pub fn toggle(key: &str) { events::set_setting(key, if on(key) { "off" } else { "on" }); }
 
 /// A game booted (lib.rs): its overrides apply now, before its scenes load; its cheats run in tick.
+/// The running game (0 = launcher).
+pub fn game() -> u32 { GAME.with(|g| g.get()) }
+
 pub fn boot(game: u32) {
     GAME.with(|g| g.set(game));
     if game == 1 || game == 2 {
