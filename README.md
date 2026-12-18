@@ -1,5 +1,7 @@
 <p align="center"><img src="docs/banner.png" alt="Beat the Boss Collection"></p>
 
+<p align="center"><img src="docs/gameplay.gif" alt="Beat the Boss 1 and 2 gameplay" width="640"></p>
+
 # Beat the Boss Collection
 
 A fan-made PC port of the Beat the Boss phone games, all in one launcher. The games' code is ported from the
