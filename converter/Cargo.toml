@@ -1,0 +1,16 @@
+[package]
+name = "btbconv"
+version = "0.1.0"
+edition = "2021"
+description = "Beat the Boss asset converter (fork of juice/converter): AssetRipper export (Unity YAML, png, ogg) -> data/<game>.pak for the core"
+
+[dependencies]
+yaml-rust2 = "0.9"
+png = "0.17"
+md4 = "0.10"
+miniz_oxide = "0.8"
+rayon = "1.10"
+
+[profile.release]
+opt-level = 3
+debug = false

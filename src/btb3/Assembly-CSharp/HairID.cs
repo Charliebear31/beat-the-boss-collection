@@ -1,0 +1,24 @@
+public enum HairID
+{
+	None,
+	Jason,
+	ChrisShort,
+	Afro,
+	Charlie,
+	Blonde,
+	Spencie,
+	JoesDad,
+	Stevie,
+	RedHair,
+	SmartGirl,
+	Chris,
+	CurlyShort,
+	NotLesbian,
+	PonyTail,
+	Punk,
+	Wolfcut,
+	Kangster,
+	Wendy,
+	CloudHair,
+	JoeHair
+}

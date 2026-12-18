@@ -1,0 +1,19 @@
+public enum Sound
+{
+	soundNone,
+	soundPurchase,
+	soundPunch1,
+	soundPunch2,
+	soundButtonClick,
+	soundDramaticKill,
+	soundRevive1,
+	soundImpact14,
+	soundImpact16,
+	soundImpact21,
+	soundFail,
+	soundGetItem,
+	soundDizzy,
+	soundBlop,
+	soundBoneBreak1,
+	soundBoneBreak2
+}

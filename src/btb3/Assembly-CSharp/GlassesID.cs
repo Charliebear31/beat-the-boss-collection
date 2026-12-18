@@ -1,0 +1,21 @@
+public enum GlassesID
+{
+	None,
+	Brown,
+	Red,
+	SunGlasses2,
+	Fashion,
+	FunnyGuy,
+	Tortoise,
+	Green,
+	RoundBlack,
+	SunGlasses1,
+	Visor,
+	Scanner,
+	Pilot,
+	Patch,
+	Beach,
+	Harry,
+	Reading,
+	SkyDiving
+}

@@ -1,0 +1,35 @@
+[package]
+name = "btb_core"
+version = "0.1.0"
+edition = "2021"
+description = "Beat the Boss Collection: the four games' C#, ported by hand onto a UnityEngine subset forked from juice/core/src/engine"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+# Pure-Rust libm: the same sin/pow results on PC, wasm32-wasip1 and (through wasm2c) the Wii U.
+libm = "0.2"
+glam = "0.29"
+# Inflate for data/juice.pak blobs (pure Rust).
+miniz_oxide = "0.8"
+# Physics (engine/physics): pure Rust, builds for wasm32-wasip1.
+rapier3d = { version = "0.36", default-features = false, features = ["dim3", "f32", "std"] }
+# Audio (engine/audio.rs): pure-Rust Vorbis decoder and the Ogg page reader it is built on.
+lewton = { version = "0.10", default-features = false }
+ogg = "0.8"
+# MP3 (Stuff/Audio/Hits/*.mp3, read by LoadSystem at runtime): symphonia's pure-Rust MPEG audio decoder.
+symphonia-core = "0.5"
+symphonia-bundle-mp3 = { version = "0.5", default-features = false, features = ["mp3"] }
+# glTF (Stuff/*.glb, glTFast stand-in): parsed from bytes, no std::fs / image import features.
+gltf = { version = "1.4", default-features = false, features = ["utils", "names", "KHR_materials_pbrSpecularGlossiness", "KHR_materials_unlit", "KHR_lights_punctual"] }
+# Textures inside the glb files (pure Rust decoders). Also used by examples/fontconv.rs.
+png = "0.17"
+jpeg-decoder = { version = "0.3", default-features = false }
+# System.Text.RegularExpressions.Regex (unity_compat::Regex): the patterns the game uses need no
+# lookaround except ItemMod's (ported by hand). No perf features: small, pure Rust.
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }
+
+[profile.release]
+opt-level = 3
+panic = "abort"

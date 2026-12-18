@@ -1,0 +1,19 @@
+public enum BossExpression
+{
+	Normal,
+	Happy,
+	Angry,
+	Sad,
+	Surprised,
+	Taunt,
+	Dizzy,
+	Dead,
+	Puke,
+	Rage,
+	Laugh,
+	Dazzled,
+	Hmm,
+	Possessed,
+	DumbDumb,
+	Ehehe
+}

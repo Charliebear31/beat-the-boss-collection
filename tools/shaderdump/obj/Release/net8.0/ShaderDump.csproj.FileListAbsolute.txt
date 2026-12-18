@@ -1,0 +1,15 @@
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\bin\out\shader_table_tail.rs
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\bin\out\ShaderDump.exe
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\bin\out\ShaderDump.deps.json
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\bin\out\ShaderDump.runtimeconfig.json
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\bin\out\ShaderDump.dll
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\bin\out\ShaderDump.pdb
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\obj\Release\net8.0\ShaderDump.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\obj\Release\net8.0\ShaderDump.AssemblyInfoInputs.cache
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\obj\Release\net8.0\ShaderDump.AssemblyInfo.cs
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\obj\Release\net8.0\ShaderDump.csproj.CoreCompileInputs.cache
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\obj\Release\net8.0\ShaderDump.dll
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\obj\Release\net8.0\refint\ShaderDump.dll
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\obj\Release\net8.0\ShaderDump.pdb
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\obj\Release\net8.0\ShaderDump.genruntimeconfig.cache
+C:\Users\ilove\pvz-wiiu-port\btb\tools\shaderdump\obj\Release\net8.0\ref\ShaderDump.dll

@@ -1,0 +1,37 @@
+//! Namespace folder `Assembly-CSharp-firstpass` of the decompiled code.
+
+pub mod animation;
+pub mod bitmap;
+pub mod bitmap_ex;
+pub mod button;
+pub mod button_condition;
+pub mod constant;
+pub mod control;
+pub mod control_move_c;
+pub mod control_move_m;
+pub mod control_move_mc;
+pub mod event;
+pub mod font;
+pub mod frame;
+pub mod graphic;
+pub mod graphic_object;
+pub mod header;
+pub mod instance_name;
+pub mod item_array;
+pub mod label;
+pub mod movie;
+pub mod movie_clip_event;
+pub mod movie_linkage;
+pub mod object;
+pub mod particle;
+pub mod particle_data;
+pub mod place;
+pub mod program_object;
+pub mod string;
+pub mod string_base;
+pub mod text;
+pub mod text_property;
+pub mod texture;
+pub mod texture_fragment;
+pub mod texture_fragment_replacement;
+pub mod texture_replacement;

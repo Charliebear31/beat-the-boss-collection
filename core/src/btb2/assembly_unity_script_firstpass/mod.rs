@@ -1,0 +1,34 @@
+//! Namespace folder `Assembly-UnityScript-firstpass` of the decompiled code.
+
+pub mod activate_with_delay;
+pub mod camera_rotate_around_target;
+pub mod destroy_this_timed;
+pub mod move_this;
+pub mod move_this_advanced;
+pub mod particle_scale;
+pub mod particle_window;
+pub mod prefab_generator;
+pub mod ramp_down_particle;
+pub mod random_rotate;
+pub mod raycast;
+pub mod rotate_this;
+pub mod scale_this_timed;
+pub mod sm_anim_randomizer;
+pub mod sm_anim_speed_randomizer;
+pub mod sm_anti_trans_rim_shader_in_out;
+pub mod sm_destroy_this_timed;
+pub mod sm_effect_caster;
+pub mod sm_material_alpha_fader;
+pub mod sm_material_color_randomizer;
+pub mod sm_move_this;
+pub mod sm_prefab_generator;
+pub mod sm_rando_m_move_in_box;
+pub mod sm_random_rotation;
+pub mod sm_random_scale;
+pub mod sm_rotate_this;
+pub mod sm_stohastic_arrow_movement;
+pub mod sm_trail_fade;
+pub mod sm_trans_rim_shader_fader;
+pub mod sm_trans_rim_shader_in_out;
+pub mod sm_trans_rim_shader_irisator;
+pub mod sm_uv_scroller;

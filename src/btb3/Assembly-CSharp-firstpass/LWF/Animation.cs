@@ -1,0 +1,17 @@
+namespace LWF;
+
+internal enum Animation
+{
+	END = 0,
+	PLAY = 1,
+	STOP = 2,
+	NEXTFRAME = 3,
+	PREVFRAME = 4,
+	GOTOFRAME = 5,
+	GOTOLABEL = 6,
+	SETTARGET = 7,
+	EVENT = 8,
+	CALL = 9,
+	INSTANCE_TARGET_ROOT = -1,
+	INSTANCE_TARGET_PARENT = -2
+}

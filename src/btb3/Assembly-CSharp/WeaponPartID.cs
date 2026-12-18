@@ -1,0 +1,24 @@
+public enum WeaponPartID
+{
+	None,
+	Gold,
+	Wood,
+	Water,
+	Fire,
+	Earth,
+	Silver,
+	Steel,
+	Platinum,
+	Life,
+	Plastic,
+	GunPowder,
+	Paint,
+	Stone,
+	Glass,
+	Energy,
+	Poison,
+	Grain,
+	Nuts,
+	Glue,
+	JoeBadge
+}

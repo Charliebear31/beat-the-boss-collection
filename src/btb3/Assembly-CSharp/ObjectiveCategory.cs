@@ -1,0 +1,20 @@
+public enum ObjectiveCategory
+{
+	Tutorial,
+	WeaponOffice,
+	WeaponGun,
+	WeaponExplosive,
+	WeaponKnife,
+	WeaponMagic,
+	BossCustomization,
+	WeaponCustomization,
+	WeaponUpgrade,
+	BossKill,
+	BossWakeUp,
+	Money,
+	ScratchCard,
+	CrownBoss,
+	OwnBoss,
+	Multiplier,
+	Level
+}

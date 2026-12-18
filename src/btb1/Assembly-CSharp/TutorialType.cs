@@ -1,0 +1,23 @@
+public enum TutorialType
+{
+	IntroDrag,
+	IntroChooseThumbtack,
+	IntroAimWeapon,
+	IntroBuyWeapon,
+	IntroGarbage,
+	IntroUpgrade,
+	IntroRevive,
+	IntroEgg,
+	None,
+	IntroPlates,
+	IntroGuns,
+	IntroGrenade,
+	IntroSilverBlade,
+	IntroDart,
+	IntroRedDagger,
+	IntroExactoKnife,
+	IntroEraser,
+	IntroPostIt,
+	IntroResetBoss,
+	IntroTortureWheel
+}

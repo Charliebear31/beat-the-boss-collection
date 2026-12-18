@@ -1,0 +1,21 @@
+public enum HatID
+{
+	None,
+	Army,
+	Cowboy,
+	Band,
+	Cap,
+	Construction,
+	Deer,
+	Dumbledore,
+	Empire,
+	HairBand,
+	Viking,
+	Golf,
+	Bucket,
+	CatEars,
+	Owl,
+	Party,
+	PriceTag,
+	Pumkin
+}

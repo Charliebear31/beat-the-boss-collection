@@ -1,0 +1,15 @@
+# Build output and big working folders (made by the tools, not source)
+/build-pc/
+/extract/
+/gen/
+/out/
+/wip/
+/work/
+/run/
+/glsl-out/
+target/
+tools/skelgen/bin/
+tools/skelgen/obj/
+*.zip
+*.apk
+*.xapk

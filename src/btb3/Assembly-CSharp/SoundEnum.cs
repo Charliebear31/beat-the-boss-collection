@@ -1,0 +1,22 @@
+public enum SoundEnum
+{
+	none,
+	soundRevive1,
+	soundPunch1,
+	soundPunch2,
+	soundDramaticKill,
+	soundBoneBreak1,
+	soundBoneBreak2,
+	soundPurchase,
+	soundButtonClick,
+	soundNotificationLoud,
+	soundImpact13,
+	soundImpact14,
+	soundImpact16,
+	soundImpact21,
+	soundFail,
+	soundGetItem,
+	soundTick,
+	DefaultVoiceClip,
+	Female1VoiceClip
+}

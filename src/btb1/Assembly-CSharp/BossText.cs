@@ -1,0 +1,20 @@
+public enum BossText
+{
+	None,
+	Other,
+	NeedMoreCash,
+	OhNo,
+	ArrowSelected,
+	DeadComment,
+	PhoneExploded,
+	MadComment,
+	Revived,
+	Swear,
+	NotDead,
+	NoMoreRevive,
+	WakeUp,
+	Fart,
+	StartUpComment,
+	YouFired,
+	Hi
+}

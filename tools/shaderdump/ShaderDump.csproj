@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <NoWarn>CS0162;CS0219;CS0168</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="shader_table_tail.rs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
